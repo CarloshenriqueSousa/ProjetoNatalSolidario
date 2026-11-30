@@ -1,238 +1,295 @@
 <?php
-require_once __DIR__ . '/../config/database.php';
+/**
+ * Rifas — controle consolidado por LOTE entregue à turma.
+ * Não existe controle individual por número de rifa ou por aluno.
+ */
+class Rifa
+{
+    public const STATUS = [
+        'disponivel'           => ['Disponível', 'neutral', 'Lote disponível para ser entregue.'],
+        'entregue'             => ['Entregue à turma', 'info', 'Lote entregue ao líder da turma.'],
+        'em_andamento'         => ['Em andamento', 'violet', 'Turma está realizando as vendas.'],
+        'aguardando_prestacao' => ['Aguardando prestação de contas', 'warning', 'Período de vendas encerrado ou data de prestação atingida.'],
+        'prestacao_realizada'  => ['Prestação realizada', 'teal', 'Líder informou os resultados do lote.'],
+        'com_divergencia'      => ['Com divergência', 'danger', 'Diferenças entre valores/quantidades informados e esperados.'],
+        'em_atraso'            => ['Em atraso', 'danger', 'Prestação de contas não realizada dentro da data estabelecida.'],
+        'finalizado'           => ['Finalizado', 'success', 'Prestação conferida e lote encerrado.'],
+        'cancelado'            => ['Cancelado', 'muted', 'Lote cancelado pelo responsável.'],
+    ];
 
-class Rifa {
+    public const CONFERENCIA = [
+        'aprovada'   => ['Aprovada', 'success'],
+        'pendente'   => ['Pendente', 'warning'],
+        'divergencia'=> ['Com divergência', 'danger'],
+        'rejeitada'  => ['Rejeitada', 'danger'],
+    ];
 
-    public static function getAll(): array {
-        $db = Database::getInstance();
-        $sql = "SELECT r.*, t.nome AS turma_nome, u.nome AS usuario_entrega_nome, p.valor_entregue, p.diferenca
-                FROM lotes_rifas r
-                JOIN turmas t ON r.turma_id = t.id
-                JOIN usuarios u ON r.usuario_entrega_id = u.id
-                LEFT JOIN prestacao_rifas p ON p.lote_rifa_id = r.id
-                ORDER BY r.id DESC";
-        return $db->query($sql)->fetchAll();
+    /** Status em que a turma ainda está com as rifas em mãos (antes da prestação). */
+    public const ABERTOS = ['entregue', 'em_andamento', 'aguardando_prestacao', 'em_atraso'];
+
+    public static function statusBadge(string $s): string
+    {
+        [$label, $tone] = self::STATUS[$s] ?? [$s, 'neutral'];
+        return badge($label, $tone);
     }
 
-    public static function getByTurma(int $turmaId): array {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT r.*, t.nome AS turma_nome, u.nome AS usuario_entrega_nome, p.valor_entregue, p.diferenca
-                              FROM lotes_rifas r
-                              JOIN turmas t ON r.turma_id = t.id
-                              JOIN usuarios u ON r.usuario_entrega_id = u.id
-                              LEFT JOIN prestacao_rifas p ON p.lote_rifa_id = r.id
-                              WHERE r.turma_id = :turma_id
-                              ORDER BY r.id DESC");
-        $stmt->execute([':turma_id' => $turmaId]);
-        return $stmt->fetchAll();
+    public static function find(int $id): ?array
+    {
+        return Database::one(
+            'SELECT r.*, t.nome AS turma_nome, ue.nome AS entregador_nome, ur.nome AS recebedor_nome, uc.nome AS conferente_nome
+             FROM lotes_rifas r
+             JOIN turmas t ON t.id = r.turma_id
+             LEFT JOIN usuarios ue ON ue.id = r.usuario_entrega_id
+             LEFT JOIN usuarios ur ON ur.id = r.usuario_recebimento_id
+             LEFT JOIN usuarios uc ON uc.id = r.conferido_por
+             WHERE r.id = :id',
+            [':id' => $id]
+        );
     }
 
-    public static function getById(int $id): ?array {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT r.*, t.nome AS turma_nome, u.nome AS usuario_entrega_nome,
-                                     p.quantidade_vendida, p.quantidade_devolvida, p.quantidade_perdida,
-                                     p.valor_esperado, p.valor_entregue, p.diferenca, p.observacoes
-                              FROM lotes_rifas r
-                              JOIN turmas t ON r.turma_id = t.id
-                              JOIN usuarios u ON r.usuario_entrega_id = u.id
-                              LEFT JOIN prestacao_rifas p ON p.lote_rifa_id = r.id
-                              WHERE r.id = :id LIMIT 1");
-        $stmt->execute([':id' => $id]);
-        $res = $stmt->fetch();
-        return $res ?: null;
+    public static function list(array $f = []): array
+    {
+        $where = ['1=1'];
+        $p = [];
+        if (!empty($f['turma_id'])) { $where[] = 'r.turma_id = :t'; $p[':t'] = $f['turma_id']; }
+        if (!empty($f['status']))   { $where[] = 'r.status = :s';   $p[':s'] = $f['status']; }
+        if (!empty($f['q'])) {
+            $where[] = '(r.codigo LIKE :q OR t.nome LIKE :q OR r.lider_nome LIKE :q)';
+            $p[':q'] = '%' . $f['q'] . '%';
+        }
+        return Database::all(
+            'SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
+             WHERE ' . implode(' AND ', $where) . ' ORDER BY r.id DESC',
+            $p
+        );
     }
 
-    public static function criarLote(array $data): int {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("INSERT INTO lotes_rifas 
-            (turma_id, lider_nome, quantidade_entregue, valor_unitario, data_prevista_prestacao, status, usuario_entrega_id)
-            VALUES (:turma_id, :lider_nome, :quantidade_entregue, :valor_unitario, :data_prevista_prestacao, 'entregue', :usuario_entrega_id)");
-        
-        $stmt->execute([
-            ':turma_id' => $data['turma_id'],
-            ':lider_nome' => $data['lider_nome'],
-            ':quantidade_entregue' => $data['quantidade_entregue'],
-            ':valor_unitario' => $data['valor_unitario'],
-            ':data_prevista_prestacao' => $data['data_prevista_prestacao'] ?: null,
-            ':usuario_entrega_id' => $data['usuario_entrega_id']
+    public static function nextCodigo(): string
+    {
+        $n = (int) Database::value('SELECT COUNT(*) FROM lotes_rifas') + 1;
+        do {
+            $code = 'RF-' . Settings::get('evento_ano', date('Y')) . '-' . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
+            $n++;
+        } while (Database::value('SELECT COUNT(*) FROM lotes_rifas WHERE codigo = :c', [':c' => $code]));
+        return $code;
+    }
+
+    /**
+     * Cálculo automático da prestação de contas.
+     * Valor esperado = (vendidas + perdidas*) × valor unitário   (*perdidas devem ser pagas, se configurado)
+     */
+    public static function calcular(array $lote, int $vendidas, int $devolvidas, int $perdidas, float $entregue): array
+    {
+        $qtd = (int) $lote['quantidade'];
+        $unit = (float) $lote['valor_unitario'];
+        $cobrarPerdidas = Settings::get('rifa_perdida_cobrar', '1') === '1';
+        $pendentes = $qtd - $vendidas - $devolvidas - $perdidas;
+        $esperado = round(($vendidas + ($cobrarPerdidas ? $perdidas : 0)) * $unit, 2);
+        $diferenca = round($entregue - $esperado, 2);
+        return [
+            'pendentes'  => $pendentes,
+            'esperado'   => $esperado,
+            'diferenca'  => $diferenca,
+            'divergente' => $pendentes !== 0 || abs($diferenca) >= 0.01,
+            'percentual' => $qtd > 0 ? round($vendidas / $qtd * 100, 1) : 0,
+        ];
+    }
+
+    public static function historico(int $loteId, string $acao, ?string $de, ?string $para, string $detalhes = ''): void
+    {
+        Database::insert('rifas_historico', [
+            'lote_id'         => $loteId,
+            'usuario_id'      => Auth::id(),
+            'acao'            => $acao,
+            'status_anterior' => $de,
+            'status_novo'     => $para,
+            'detalhes'        => $detalhes,
+            'criado_em'       => now(),
         ]);
-
-        return (int)$db->lastInsertId();
     }
 
-    public static function processarPrestacao(int $loteId, array $dados, int $usuarioRecebimentoId): array {
-        $db = Database::getInstance();
-        $lote = self::getById($loteId);
+    public static function mudarStatus(array $lote, string $novo, string $acao, string $detalhes = ''): void
+    {
+        if ($lote['status'] === $novo) return;
+        Database::update('lotes_rifas', (int) $lote['id'], ['status' => $novo, 'atualizado_em' => now()]);
+        self::historico((int) $lote['id'], $acao, $lote['status'], $novo, $detalhes);
+    }
 
-        if (!$lote) {
-            return ['success' => false, 'error' => 'Lote de rifas não encontrado.'];
+    /**
+     * Atualização automática de status por data:
+     *  - data prevista atingida  -> Aguardando prestação de contas
+     *  - data prevista ultrapassada sem prestação -> Em atraso
+     */
+    public static function sincronizarStatus(): void
+    {
+        $hoje = today();
+        $lotes = Database::all(
+            "SELECT * FROM lotes_rifas WHERE status IN ('entregue','em_andamento','aguardando_prestacao') AND data_prevista IS NOT NULL AND data_prevista <= :h",
+            [':h' => $hoje]
+        );
+        foreach ($lotes as $l) {
+            $novo = $l['data_prevista'] < $hoje ? 'em_atraso' : 'aguardando_prestacao';
+            if ($novo !== $l['status']) {
+                Database::update('lotes_rifas', (int) $l['id'], ['status' => $novo, 'atualizado_em' => now()]);
+                Database::insert('rifas_historico', [
+                    'lote_id' => $l['id'], 'usuario_id' => null, 'acao' => 'Atualização automática',
+                    'status_anterior' => $l['status'], 'status_novo' => $novo,
+                    'detalhes' => $novo === 'em_atraso' ? 'Data de prestação ultrapassada.' : 'Data de prestação atingida.',
+                    'criado_em' => now(),
+                ]);
+            }
         }
+    }
 
-        $qtdEntregue = (int)$lote['quantidade_entregue'];
-        $valorUnitario = (float)$lote['valor_unitario'];
+    public static function devolucoes(int $loteId): array
+    {
+        return Database::all(
+            'SELECT d.*, u.nome AS recebedor FROM rifas_devolucoes d LEFT JOIN usuarios u ON u.id = d.usuario_id
+             WHERE d.lote_id = :l ORDER BY d.data_devolucao DESC, d.id DESC',
+            [':l' => $loteId]
+        );
+    }
 
-        $qtdVendida = (int)$dados['quantidade_vendida'];
-        $qtdDevolvida = (int)$dados['quantidade_devolvida'];
-        $qtdPerdida = (int)$dados['quantidade_perdida'];
-        $valorEntregue = (float)$dados['valor_entregue'];
+    public static function historicoLote(int $loteId): array
+    {
+        return Database::all(
+            'SELECT h.*, u.nome AS usuario_nome FROM rifas_historico h LEFT JOIN usuarios u ON u.id = h.usuario_id
+             WHERE h.lote_id = :l ORDER BY h.id DESC',
+            [':l' => $loteId]
+        );
+    }
 
-        // 1. Verificação automática de divergência de quantidades
-        $totalConferido = $qtdVendida + $qtdDevolvida + $qtdPerdida;
-        $temDivergenciaQtd = ($totalConferido !== $qtdEntregue);
-
-        if ($temDivergenciaQtd) {
-            // Divergência encontrada — registrar mas NÃO bloquear
-            // O sistema marca automaticamente como 'com_divergencia'
+    /** Valor ainda pendente de recebimento de um lote. */
+    public static function valorPendente(array $l): float
+    {
+        if ($l['status'] === 'cancelado') return 0;
+        if (in_array($l['status'], self::ABERTOS, true) || $l['status'] === 'disponivel') {
+            return 0; // ainda não há base de cálculo (vendas não informadas)
         }
+        return max(0, (float) $l['valor_esperado'] - (float) $l['valor_entregue']);
+    }
 
-        // 2. Validação de Valores
-        $valorCalculado = $qtdVendida * $valorUnitario;
-        $valorEsperadoTotal = $qtdEntregue * $valorUnitario;
-        $diferenca = $valorEntregue - $valorCalculado;
-
-        // 3. Verificação automática de atraso na data
-        $temAtraso = false;
-        if (!empty($lote['data_prevista_prestacao'])) {
-            $dataPrevista = new DateTime($lote['data_prevista_prestacao']);
-            $hoje = new DateTime();
-            $temAtraso = ($hoje > $dataPrevista);
+    /** Lançamento financeiro do valor recebido do lote (cria ou atualiza). */
+    public static function sincronizarFinanceiro(array $lote): void
+    {
+        $valor = (float) $lote['valor_entregue'];
+        $existing = Database::one('SELECT id FROM financeiro WHERE lote_rifa_id = :l AND categoria = :c', [':l' => $lote['id'], ':c' => 'rifas']);
+        if ($lote['status'] === 'cancelado' || $valor <= 0) {
+            if ($existing) Database::run('DELETE FROM financeiro WHERE id = :id', [':id' => $existing['id']]);
+            return;
         }
-
-        // 4. Definição automática do Status
-        if ($temDivergenciaQtd || abs($diferenca) > 0.01 || $qtdPerdida > 0) {
-            $novoStatus = 'com_divergencia';
-        } elseif ($temAtraso) {
-            $novoStatus = 'em_atraso';
+        $data = [
+            'tipo'         => 'entrada',
+            'categoria'    => 'rifas',
+            'descricao'    => 'Prestação de contas — lote ' . $lote['codigo'],
+            'valor'        => $valor,
+            'data'         => $lote['data_prestacao'] ?: today(),
+            'turma_id'     => $lote['turma_id'],
+            'lote_rifa_id' => $lote['id'],
+        ];
+        if ($existing) {
+            Database::update('financeiro', (int) $existing['id'], $data);
         } else {
-            $novoStatus = 'prestacao_realizada';
-        }
-
-        // Início da Transação PDO
-        $db->beginTransaction();
-
-        try {
-            // Inserir ou atualizar na tabela prestacao_rifas
-            $stmt = $db->prepare("INSERT INTO prestacao_rifas 
-                (lote_rifa_id, quantidade_vendida, quantidade_devolvida, quantidade_perdida, valor_esperado, valor_entregue, diferenca, usuario_recebimento_id, observacoes)
-                VALUES (:lote_id, :q_vend, :q_dev, :q_per, :v_esp, :v_ent, :dif, :u_rec, :obs)
-                ON DUPLICATE KEY UPDATE 
-                quantidade_vendida = VALUES(quantidade_vendida),
-                quantidade_devolvida = VALUES(quantidade_devolvida),
-                quantidade_perdida = VALUES(quantidade_perdida),
-                valor_esperado = VALUES(valor_esperado),
-                valor_entregue = VALUES(valor_entregue),
-                diferenca = VALUES(diferenca),
-                usuario_recebimento_id = VALUES(usuario_recebimento_id),
-                observacoes = VALUES(observacoes)");
-
-            // Montar observações automáticas
-            $obsAuto = '';
-            if ($temDivergenciaQtd) {
-                $obsAuto .= "[DIVERGÊNCIA] Qtd conferida ({$totalConferido}) ≠ Qtd entregue ({$qtdEntregue}). ";
-            }
-            if ($temAtraso) {
-                $obsAuto .= "[ATRASO] Prestação após a data prevista ({$lote['data_prevista_prestacao']}). ";
-            }
-            $obsUsuario = htmlspecialchars($dados['observacoes'] ?? '', ENT_QUOTES, 'UTF-8');
-            $obsCompleta = trim($obsAuto . $obsUsuario);
-
-            $stmt->execute([
-                ':lote_id' => $loteId,
-                ':q_vend' => $qtdVendida,
-                ':q_dev' => $qtdDevolvida,
-                ':q_per' => $qtdPerdida,
-                ':v_esp' => $valorCalculado,
-                ':v_ent' => $valorEntregue,
-                ':dif'   => $diferenca,
-                ':u_rec' => $usuarioRecebimentoId,
-                ':obs'   => $obsCompleta
-            ]);
-
-            // Atualizar status do lote
-            $stmtUp = $db->prepare("UPDATE lotes_rifas SET status = :status WHERE id = :id");
-            $stmtUp->execute([':status' => $novoStatus, ':id' => $loteId]);
-
-            // Lançamento Automático no Financeiro
-            $origem = "Prestação de Contas Rifa - " . $lote['turma_nome'];
-            $stmtFin = $db->prepare("INSERT INTO financeiro_movimentacoes 
-                (tipo, origem_destino, descricao, valor, lote_rifa_id, usuario_id)
-                VALUES ('entrada', :origem, :desc, :valor, :lote_id, :uid)");
-
-            $stmtFin->execute([
-                ':origem'  => $origem,
-                ':desc'    => "Arrecadação de Rifa ({$qtdVendida} cartelas vendidas). Diferença apurada: R$ " . number_format($diferenca, 2, ',', '.'),
-                ':valor'   => $valorEntregue,
-                ':lote_id' => $loteId,
-                ':uid'     => $usuarioRecebimentoId
-            ]);
-
-            $db->commit();
-
-            return [
-                'success' => true,
-                'status' => $novoStatus,
-                'diferenca' => $diferenca,
-                'valor_calculado' => $valorCalculado,
-                'tem_divergencia' => $temDivergenciaQtd,
-                'tem_atraso' => $temAtraso
-            ];
-
-        } catch (Exception $e) {
-            $db->rollBack();
-            return ['success' => false, 'error' => 'Erro ao registrar prestação de contas: ' . $e->getMessage()];
+            $data['usuario_id'] = Auth::id();
+            $data['criado_em'] = now();
+            Database::insert('financeiro', $data);
         }
     }
 
-    /**
-     * Verifica e atualiza automaticamente lotes com data de prestação vencida para 'em_atraso'.
-     * Executado a cada acesso ao Dashboard ou lista de Rifas.
-     * Retorna a quantidade de lotes atualizados.
-     */
-    public static function verificarAtrasos(): int {
-        $db = Database::getInstance();
-
-        // Lotes que passaram da data prevista e ainda não foram finalizados/cancelados
-        $sql = "UPDATE lotes_rifas 
-                SET status = 'em_atraso' 
-                WHERE data_prevista_prestacao IS NOT NULL 
-                  AND data_prevista_prestacao < CURDATE()
-                  AND status NOT IN ('prestacao_realizada', 'com_divergencia', 'em_atraso', 'finalizado', 'cancelado')";
-
-        $stmt = $db->exec($sql);
-        return (int)$stmt;
+    /** Resumo consolidado por turma (usado em ranking, financeiro e relatórios). */
+    public static function resumoPorTurma(): array
+    {
+        $rows = Database::all(
+            "SELECT t.id AS turma_id, t.nome AS turma_nome,
+                    COUNT(r.id) AS lotes,
+                    COALESCE(SUM(r.quantidade),0) AS entregues,
+                    COALESCE(SUM(r.qtd_vendida),0) AS vendidas,
+                    COALESCE(SUM(r.qtd_devolvida),0) AS devolvidas,
+                    COALESCE(SUM(r.qtd_perdida),0) AS perdidas,
+                    COALESCE(SUM(r.valor_esperado),0) AS esperado,
+                    COALESCE(SUM(r.valor_entregue),0) AS arrecadado,
+                    COALESCE(SUM(CASE WHEN r.status IN ('aguardando_prestacao','em_atraso') THEN 1 ELSE 0 END),0) AS pendentes_prestacao,
+                    COALESCE(SUM(CASE WHEN r.status = 'em_atraso' THEN 1 ELSE 0 END),0) AS atrasados,
+                    COALESCE(SUM(CASE WHEN r.data_prestacao IS NOT NULL AND r.data_prestacao <= r.data_prevista THEN 1 ELSE 0 END),0) AS no_prazo,
+                    COALESCE(SUM(CASE WHEN r.data_prestacao IS NOT NULL AND r.data_prestacao > r.data_prevista THEN 1 ELSE 0 END),0) AS fora_prazo
+             FROM turmas t
+             LEFT JOIN lotes_rifas r ON r.turma_id = t.id AND r.status NOT IN ('cancelado','disponivel')
+             WHERE t.ativo = 1
+             GROUP BY t.id, t.nome
+             ORDER BY t.nome"
+        );
+        foreach ($rows as &$r) {
+            $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
+            $r['pendente_valor'] = max(0, (float) $r['esperado'] - (float) $r['arrecadado']);
+            $r['em_aberto'] = (int) $r['entregues'] - (int) $r['vendidas'] - (int) $r['devolvidas'] - (int) $r['perdidas'];
+        }
+        return $rows;
     }
 
-    /**
-     * Retorna o resumo de status de todos os lotes de rifas (para gráfico do Dashboard)
-     */
-    public static function getResumoStatus(): array {
-        $db = Database::getInstance();
-        $sql = "SELECT status, COUNT(*) AS total FROM lotes_rifas GROUP BY status ORDER BY total DESC";
-        return $db->query($sql)->fetchAll();
+    /** Pendências e alertas para o painel do administrador. */
+    public static function pendencias(): array
+    {
+        $hoje = today();
+        $tolerancia = Settings::int('rifa_prazo_pagamento_dias');
+        $prestacao = Database::all(
+            "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
+             WHERE r.status IN ('aguardando_prestacao','em_atraso') ORDER BY r.data_prevista"
+        );
+        $pagamentos = [];
+        foreach (Database::all(
+            "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
+             WHERE r.status IN ('prestacao_realizada','com_divergencia') AND r.valor_entregue < r.valor_esperado"
+        ) as $l) {
+            $limite = date('Y-m-d', strtotime(($l['data_prestacao'] ?: $l['data_prevista'] ?: $hoje) . " +$tolerancia days"));
+            $l['limite_pagamento'] = $limite;
+            $l['atrasado'] = $limite < $hoje;
+            $pagamentos[] = $l;
+        }
+        $divergencias = Database::all(
+            "SELECT d.*, r.codigo, t.nome AS turma_nome FROM rifas_devolucoes d
+             JOIN lotes_rifas r ON r.id = d.lote_id JOIN turmas t ON t.id = r.turma_id
+             WHERE d.divergencia = 1 ORDER BY d.id DESC LIMIT 20"
+        );
+        $naoDevolvidas = Database::all(
+            "SELECT r.id, r.codigo, t.nome AS turma_nome, r.quantidade, r.qtd_devolvida, r.qtd_vendida, r.qtd_perdida, r.status, r.data_prevista
+             FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
+             WHERE r.status NOT IN ('cancelado','disponivel','finalizado')
+               AND (r.quantidade - r.qtd_vendida - r.qtd_devolvida - r.qtd_perdida) > 0
+             ORDER BY r.data_prevista"
+        );
+        $conferir = Database::all(
+            "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
+             WHERE r.status IN ('prestacao_realizada','com_divergencia') AND (r.conferencia IS NULL OR r.conferencia = 'pendente')
+             ORDER BY r.data_prestacao"
+        );
+        $historico = Database::all(
+            "SELECT h.*, r.codigo, t.nome AS turma_nome, u.nome AS usuario_nome FROM rifas_historico h
+             JOIN lotes_rifas r ON r.id = h.lote_id JOIN turmas t ON t.id = r.turma_id
+             LEFT JOIN usuarios u ON u.id = h.usuario_id
+             WHERE h.status_novo IN ('em_atraso','com_divergencia','finalizado') OR h.acao LIKE 'Pagamento%'
+             ORDER BY h.id DESC LIMIT 30"
+        );
+        return compact('prestacao', 'pagamentos', 'divergencias', 'naoDevolvidas', 'conferir', 'historico');
     }
 
-    /**
-     * Retorna resumo de vendas por turma (vendidas vs devolvidas vs pendentes)
-     */
-    public static function getResumoVendasPorTurma(): array {
-        $db = Database::getInstance();
-        $sql = "
-            SELECT 
-                t.id AS turma_id,
-                t.nome AS turma_nome,
-                COALESCE(SUM(lr.quantidade_entregue), 0) AS total_entregue,
-                COALESCE(SUM(p.quantidade_vendida), 0) AS total_vendida,
-                COALESCE(SUM(p.quantidade_devolvida), 0) AS total_devolvida,
-                COALESCE(SUM(p.quantidade_perdida), 0) AS total_perdida,
-                COALESCE(SUM(p.valor_entregue), 0) AS valor_total_arrecadado
-            FROM turmas t
-            LEFT JOIN lotes_rifas lr ON lr.turma_id = t.id
-            LEFT JOIN prestacao_rifas p ON p.lote_rifa_id = lr.id
-            WHERE t.ativo = 1
-            GROUP BY t.id, t.nome
-            ORDER BY valor_total_arrecadado DESC
-        ";
-        return $db->query($sql)->fetchAll();
+    public static function totais(?int $turmaId = null): array
+    {
+        $w = "status NOT IN ('cancelado','disponivel')";
+        $p = [];
+        if ($turmaId) { $w .= ' AND turma_id = :t'; $p[':t'] = $turmaId; }
+        $r = Database::one(
+            "SELECT COUNT(*) AS lotes, COALESCE(SUM(quantidade),0) AS entregues, COALESCE(SUM(qtd_vendida),0) AS vendidas,
+                    COALESCE(SUM(qtd_devolvida),0) AS devolvidas, COALESCE(SUM(qtd_perdida),0) AS perdidas,
+                    COALESCE(SUM(valor_esperado),0) AS esperado, COALESCE(SUM(valor_entregue),0) AS arrecadado,
+                    COALESCE(SUM(CASE WHEN status IN ('aguardando_prestacao','em_atraso') THEN 1 ELSE 0 END),0) AS aguardando,
+                    COALESCE(SUM(CASE WHEN status = 'em_atraso' THEN 1 ELSE 0 END),0) AS atrasados,
+                    COALESCE(SUM(CASE WHEN status = 'com_divergencia' THEN 1 ELSE 0 END),0) AS divergentes
+             FROM lotes_rifas WHERE $w",
+            $p
+        );
+        $r['pendente'] = max(0, (float) $r['esperado'] - (float) $r['arrecadado']);
+        $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
+        $r['disponiveis'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status = 'disponivel'" . ($turmaId ? ' AND turma_id = :t' : ''), $p);
+        return $r;
     }
 }
-

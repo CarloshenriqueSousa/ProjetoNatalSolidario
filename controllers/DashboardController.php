@@ -1,109 +1,64 @@
 <?php
 /**
- * DashboardController — Painel principal integrado com dados reais do banco
- * 
- * Consome: Produto, Rifa, Financeiro, Pontuacao
- * Exibe gráficos, indicadores, ranking e pontuação (admin only)
+ * Dashboard — o administrador vê o evento inteiro; perfis de turma veem apenas a própria turma.
+ * O dashboard não cadastra nada: apenas apresenta os dados que os módulos já registraram.
  */
-require_once __DIR__ . '/../core/Controller.php';
-require_once __DIR__ . '/../core/Auth.php';
-require_once __DIR__ . '/../models/Financeiro.php';
-require_once __DIR__ . '/../models/Produto.php';
-require_once __DIR__ . '/../models/Rifa.php';
-require_once __DIR__ . '/../models/Pontuacao.php';
+class DashboardController extends Controller
+{
+    public function index(): void
+    {
+        Auth::require('dashboard');
+        Rifa::sincronizarStatus();
 
-class DashboardController extends Controller {
-
-    public function index(): void {
-        Auth::requireLogin();
-        $user = Auth::user();
-        $perfil = $user['perfil'];
-
-        // Atualizar automaticamente lotes de rifas em atraso
-        Rifa::verificarAtrasos();
-
-        $data = [
-            'user' => $user,
-            'perfil' => $perfil,
-            'isRestrito' => in_array($perfil, ['coleta', 'turma'], true)
-        ];
-
-        if (!$data['isRestrito']) {
-            // ═══════════════════════════════════════════
-            // ADMIN / SUBADMIN / COORDENADOR — Dashboard Completo
-            // ═══════════════════════════════════════════
-
-            // 1. Resumo Financeiro (cards de totais)
-            $data['resumoFinanceiro'] = Financeiro::getResumoDivisaoRecursos();
-
-            // 2. Produtos por categoria (gráfico donut)
-            $data['resumoCategorias'] = Produto::getResumoPorCategoria();
-
-            // 3. Evolução de doações últimos 30 dias (gráfico de barras temporal)
-            $data['evolucaoDoacoes'] = Produto::getEvolucaoDoacoes(30);
-
-            // 4. Status das rifas (gráfico de status)
-            $data['resumoStatusRifas'] = Rifa::getResumoStatus();
-
-            // 5. Resumo de vendas de rifas por turma
-            $data['vendaRifasTurma'] = Rifa::getResumoVendasPorTurma();
-
-            // 6. Ranking com pontuação completa (Motor de Pontuação)
-            $data['ranking'] = Pontuacao::getRankingCompleto();
-            $data['pesosPontuacao'] = Pontuacao::getConfiguracaoPesos();
-
-            // 7. Lotes de produtos recentes
-            $data['produtos'] = Produto::getAll();
-
-            // 8. Lotes de rifas recentes
-            $data['rifas'] = Rifa::getAll();
-
-        } else {
-            // ═══════════════════════════════════════════
-            // COLETA / TURMA — Dashboard Restrito (só a turma deles)
-            // ═══════════════════════════════════════════
-            $turmaId = $user['turma_id'];
-
-            $data['resumoCategorias'] = $turmaId ? Produto::getResumoPorCategoria($turmaId) : [];
-            $data['evolucaoDoacoes'] = $turmaId ? Produto::getEvolucaoDoacoes(30, $turmaId) : [];
-            $data['produtos'] = $turmaId ? Produto::getByTurma($turmaId) : [];
-            $data['rifas'] = $turmaId ? Rifa::getByTurma($turmaId) : [];
-
-            // BLOQUEADOS para perfil restrito
-            $data['ranking'] = [];
-            $data['resumoFinanceiro'] = [];
-            $data['resumoStatusRifas'] = [];
-            $data['vendaRifasTurma'] = [];
-            $data['pesosPontuacao'] = [];
+        if (Auth::isScoped()) {
+            $this->turma();
+            return;
         }
 
-        $this->render('dashboard/index', $data);
+        $data = ['title' => 'Dashboard'];
+        $data['produtos'] = Produto::totais();
+        $data['categorias'] = Produto::totaisPorCategoria();
+        $data['evolucao'] = Produto::evolucao(14);
+        $data['porTurma'] = Produto::porTurma();
+        $data['turmasAtivas'] = (int) Database::value('SELECT COUNT(*) FROM turmas WHERE ativo = 1');
+        $data['proximos'] = Produto::list(['validade' => 'proximo', 'em_estoque' => 1]);
+
+
+        if (Auth::can('rifas')) {
+            $data['rifas'] = Rifa::totais();
+            $data['pend'] = Rifa::pendencias();
+        }
+        if (Auth::can('financeiro')) {
+            $data['fin'] = Financeiro::resumo();
+            $data['fluxo'] = Financeiro::fluxo(14);
+        }
+        if (Auth::can('pontuacao')) {
+            $data['ranking'] = array_slice(Pontuacao::ranking(), 0, 6);
+            $data['evoPontos'] = Pontuacao::evolucao(14);
+        }
+        if (Auth::can('familias')) {
+            $data['familias'] = Database::one("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status='entregue' THEN 1 ELSE 0 END),0) AS entregues, COALESCE(SUM(CASE WHEN status='cesta_separada' THEN 1 ELSE 0 END),0) AS separadas FROM familias");
+            $data['cestasDestinadas'] = (int) Database::value('SELECT COALESCE(SUM(cestas_destinadas),0) FROM escolas');
+        }
+        if (Auth::isAdmin()) {
+            $data['atividade'] = Database::all('SELECT a.*, u.nome AS usuario_nome FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id ORDER BY a.id DESC LIMIT 7');
+        }
+        $this->view('dashboard/index', $data);
     }
 
-    /**
-     * API endpoint para atualização via AJAX (retorna JSON)
-     */
-    public function apiData(): void {
-        Auth::requireLogin();
-        $user = Auth::user();
-        $perfil = $user['perfil'];
-        $isRestrito = in_array($perfil, ['coleta', 'turma'], true);
-
-        Rifa::verificarAtrasos();
-
-        $response = [];
-
-        if (!$isRestrito) {
-            $response['resumoCategorias'] = Produto::getResumoPorCategoria();
-            $response['evolucaoDoacoes'] = Produto::getEvolucaoDoacoes(30);
-            $response['resumoStatusRifas'] = Rifa::getResumoStatus();
-            $response['ranking'] = Pontuacao::getRankingCompleto();
-        } else {
-            $turmaId = $user['turma_id'];
-            $response['resumoCategorias'] = $turmaId ? Produto::getResumoPorCategoria($turmaId) : [];
-            $response['evolucaoDoacoes'] = $turmaId ? Produto::getEvolucaoDoacoes(30, $turmaId) : [];
-        }
-
-        $this->json($response);
+    private function turma(): void
+    {
+        $tid = Auth::scopeTurma();
+        $turma = Database::one('SELECT * FROM turmas WHERE id = :id', [':id' => $tid]);
+        $this->view('dashboard/turma', [
+            'title'      => 'Painel da turma',
+            'turma'      => $turma,
+            'produtos'   => Produto::totais($tid),
+            'categorias' => Produto::totaisPorCategoria($tid),
+            'evolucao'   => Produto::evolucao(14, $tid),
+            'recentes'   => array_slice(Produto::list(['turma_id' => $tid]), 0, 8),
+            'rifas'      => Auth::can('rifas') ? Rifa::totais($tid) : null,
+            'lotesRifa'  => Auth::can('rifas') ? Rifa::list(['turma_id' => $tid]) : [],
+        ]);
     }
 }

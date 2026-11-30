@@ -1,67 +1,16 @@
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-    <div>
-        <h2>📊 Central de Relatórios Gerais</h2>
-        <p style="color: var(--text-muted);">Consolidação de Arrecadação, Rifas, Finanças e Entregas de Cestas.</p>
-    </div>
-    <button onclick="window.print()" class="btn btn-secondary">🖨️ Imprimir / Salvar PDF</button>
+<div class="page-head">
+  <div><div class="eyebrow"><?= icon('file', 'icon-sm') ?> Acompanhamento e prestação de contas</div><h1>Relatórios</h1><p>Visualize na tela ou exporte para PDF, Excel ou CSV.</p></div>
 </div>
-
-<div class="card">
-    <div class="card-header">
-        <h3 class="card-title">1. Resumo Financeiro e Divisão de Recursos</h3>
-    </div>
-    <div class="form-grid">
-        <div class="stat-card primary">
-            <div class="stat-info">
-                <h3>Total em Rifas</h3>
-                <div class="stat-value">R$ <?= number_format($resumoFinanceiro['total_rifas'] ?? 0, 2, ',', '.') ?></div>
-            </div>
-        </div>
-        <div class="stat-card warning">
-            <div class="stat-info">
-                <h3>Escola (<?= $resumoFinanceiro['percentual_escola'] ?>%)</h3>
-                <div class="stat-value">R$ <?= number_format($resumoFinanceiro['valor_escola'] ?? 0, 2, ',', '.') ?></div>
-            </div>
-        </div>
-        <div class="stat-card success">
-            <div class="stat-info">
-                <h3>Turmas (<?= $resumoFinanceiro['percentual_turma'] ?>%)</h3>
-                <div class="stat-value">R$ <?= number_format($resumoFinanceiro['valor_turmas'] ?? 0, 2, ',', '.') ?></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="card">
-    <div class="card-header">
-        <h3 class="card-title">2. Relatório de Desempenho e Ranking das Turmas</h3>
-    </div>
-    <div class="table-responsive">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Posição</th>
-                    <th>Turma</th>
-                    <th>Alimentos</th>
-                    <th>Roupas</th>
-                    <th>Brinquedos</th>
-                    <th>Rifas Vendidas</th>
-                    <th>Pontuação Total</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($ranking as $idx => $r): ?>
-                    <tr>
-                        <td><strong><?= $idx + 1 ?>º</strong></td>
-                        <td><?= htmlspecialchars($r['turma_nome'], ENT_QUOTES, 'UTF-8') ?></td>
-                        <td><?= $r['total_alimentos'] ?></td>
-                        <td><?= $r['total_roupas'] ?></td>
-                        <td><?= $r['total_brinquedos'] ?></td>
-                        <td><?= $r['total_rifas_vendidas'] ?></td>
-                        <td><strong style="color: var(--secondary);"><?= number_format($r['pontuacao_total'], 0, ',', '.') ?> pts</strong></td>
-                    </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
+<div class="grid grid-3">
+  <?php foreach ($tipos as $k => [$t, $d, $ic]): ?>
+    <div class="card"><div class="card-body">
+      <div class="row"><span class="kpi-icon"><?= icon($ic) ?></span><div><h3 style="font-size:15px"><?= e($t) ?></h3><p class="small muted"><?= e($d) ?></p></div></div>
+      <div class="row wrap mt-2" style="gap:6px">
+        <a class="btn btn-secondary btn-sm" href="<?= url('relatorios/ver', ['tipo' => $k]) ?>"><?= icon('eye') ?> Visualizar</a>
+        <a class="btn btn-ghost btn-sm" href="<?= url('relatorios/exportar', ['tipo' => $k, 'formato' => 'pdf']) ?>">PDF</a>
+        <a class="btn btn-ghost btn-sm" href="<?= url('relatorios/exportar', ['tipo' => $k, 'formato' => 'xlsx']) ?>">Excel</a>
+        <a class="btn btn-ghost btn-sm" href="<?= url('relatorios/exportar', ['tipo' => $k, 'formato' => 'csv']) ?>">CSV</a>
+      </div>
+    </div></div>
+  <?php endforeach; ?>
 </div>

@@ -1,0 +1,91 @@
+<?php
+$isAdminAcc = $u && $u['perfil'] === 'admin';
+$perfil = old('perfil', $u['perfil'] ?? 'coleta');
+$descr = [
+    'subadmin' => 'Acessa somente os módulos liberados abaixo pelo diretor.',
+    'coleta'   => 'Aluno do 3º ano. Registra e confere os produtos entregues pela sua turma. Não vê pontuação, ranking, relatórios nem dados de outras turmas.',
+    'turma'    => 'Acesso somente leitura aos produtos e às rifas da própria turma.',
+];
+?>
+<div class="page-head">
+  <div><a href="<?= url('usuarios') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Usuários</a>
+    <h1 class="mt-1"><?= $u ? 'Editar usuário' : 'Novo usuário' ?></h1><p>Defina o perfil de acesso e, se necessário, a turma vinculada.</p></div>
+</div>
+
+<form method="post" action="<?= url('usuarios/salvar') ?>" class="grid grid-side" data-scope>
+  <?= csrf_field() ?><input type="hidden" name="id" value="<?= e($u['id'] ?? '') ?>">
+  <div class="stack">
+    <div class="card"><div class="card-body">
+      <div class="form-section">
+        <div class="form-section-title">Dados da conta</div>
+        <div class="form-section-desc">O e-mail é usado para entrar no sistema.</div>
+        <div class="form-grid">
+          <div class="field col-6"><label class="req">Nome completo</label><input type="text" name="nome" value="<?= e(old('nome', $u['nome'] ?? '')) ?>" required></div>
+          <div class="field col-6"><label class="req">E-mail</label><input type="email" name="email" value="<?= e(old('email', $u['email'] ?? '')) ?>" required></div>
+          <div class="field col-6"><label>Telefone</label><input type="tel" name="telefone" value="<?= e(old('telefone', $u['telefone'] ?? '')) ?>"></div>
+          <div class="field col-6"><label class="<?= $u ? '' : 'req' ?>"><?= $u ? 'Nova senha' : 'Senha inicial' ?></label><input type="password" name="senha" minlength="6" <?= $u ? 'placeholder="Deixe em branco para manter"' : 'required' ?> autocomplete="new-password"></div>
+        </div>
+      </div>
+
+      <?php if (!$isAdminAcc): ?>
+      <div class="form-section">
+        <div class="form-section-title">Perfil de acesso</div>
+        <div class="form-section-desc">Cada usuário acessa somente as funções permitidas para sua função.</div>
+        <div class="choice-grid">
+          <?php foreach (['subadmin' => ['Sub-Administrador', 'key'], 'coleta' => ['Responsável de Coleta', 'box'], 'turma' => ['Turma (leitura)', 'users']] as $k => [$l, $ic]):
+              if ($k === 'subadmin' && !Auth::isAdmin()) continue; ?>
+            <label class="choice"><input type="radio" name="perfil" value="<?= $k ?>" <?= $perfil === $k ? 'checked' : '' ?>><span class="choice-body"><span class="ci"><?= icon($ic) ?></span><?= e($l) ?></span></label>
+          <?php endforeach; ?>
+        </div>
+        <?php foreach ($descr as $k => $d): ?><p class="small text-2 mt-2" data-show-when="perfil=<?= $k ?>"><?= icon('info', 'icon-sm') ?> <?= e($d) ?></p><?php endforeach; ?>
+        <div class="form-grid mt-2" data-show-when="perfil=coleta|turma">
+          <div class="field col-6"><label class="req">Turma vinculada</label>
+            <select name="turma_id"><option value="">Selecione…</option>
+              <?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected(old('turma_id', $u['turma_id'] ?? $turmaPre), $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?>
+            </select><span class="hint">Acesso somente aos dados desta turma.</span></div>
+        </div>
+      </div>
+      <?php else: ?>
+        <input type="hidden" name="perfil" value="admin">
+        <div class="alert alert-info"><?= icon('shield') ?><div>Esta é a conta única do <b>Administrador (Diretor)</b>, com acesso total ao sistema.</div></div>
+      <?php endif; ?>
+    </div></div>
+
+    <?php if (Auth::isAdmin() && !$isAdminAcc): ?>
+    <div class="card" data-show-when="perfil=subadmin">
+      <div class="card-head"><div><h3>Permissões do sub-administrador</h3><p>Escolha o que esta conta pode ver e editar.</p></div></div>
+      <div class="table-wrap">
+        <table class="table perm-table">
+          <thead><tr><th>Módulo</th><th class="center">Sem acesso</th><th class="center">Visualizar</th><th class="center">Editar</th></tr></thead>
+          <tbody>
+          <?php foreach (UsuariosController::MODULOS_SUBADMIN as $m): $cur = $perms[$m] ?? ''; ?>
+            <tr><td><span class="row"><?= icon(Auth::MODULES[$m][1], 'muted') ?><b><?= e(Auth::MODULES[$m][0]) ?></b></span></td>
+              <?php foreach (['' => 'Sem acesso', 'ver' => 'Visualizar', 'editar' => 'Editar'] as $v => $l): ?>
+                <td class="center"><input type="radio" name="perm[<?= $m ?>]" value="<?= $v ?>" <?= $cur === $v ? 'checked' : '' ?> aria-label="<?= e($l) ?>" style="accent-color:var(--primary);width:17px;height:17px"></td>
+              <?php endforeach; ?></tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <?php endif; ?>
+  </div>
+
+  <div class="stack">
+    <?php if (Auth::isAdmin() && !$isAdminAcc): ?>
+    <div class="card" data-show-when="perfil=subadmin">
+      <div class="card-head"><div><h3>Rifas</h3><p>Quem pode entregar e receber rifas das turmas</p></div></div>
+      <div class="card-body stack" style="gap:14px">
+        <label class="switch"><input type="checkbox" name="pode_entregar_rifas" value="1" <?= checked($u['pode_entregar_rifas'] ?? 0) ?>><span class="track"></span> <span>Pode <b>entregar</b> lotes às turmas</span></label>
+        <label class="switch"><input type="checkbox" name="pode_receber_rifas" value="1" <?= checked($u['pode_receber_rifas'] ?? 0) ?>><span class="track"></span> <span>Pode <b>receber</b> devoluções e prestações</span></label>
+        <p class="xs muted">Exige também a permissão “Rifas: Editar”.</p>
+      </div>
+    </div>
+    <?php endif; ?>
+    <div class="card"><div class="card-body">
+      <button class="btn btn-primary btn-block" type="submit"><?= icon('check') ?> <?= $u ? 'Salvar alterações' : 'Criar usuário' ?></button>
+      <a class="btn btn-ghost btn-block mt-1" href="<?= url('usuarios') ?>">Cancelar</a>
+      <?php if ($u): ?><p class="xs muted mt-2 center">Criado em <?= br_datetime($u['criado_em']) ?></p><?php endif; ?>
+    </div></div>
+  </div>
+</form>

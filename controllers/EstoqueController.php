@@ -1,0 +1,235 @@
+<?php
+/**
+ * Produtos e Estoque — cadastro por lote, entradas/saídas, validade e histórico.
+ * Responsáveis de Coleta registram e consultam somente a própria turma.
+ */
+class EstoqueController extends Controller
+{
+    private function turmas(): array
+    {
+        return Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome');
+    }
+
+    /** Garante que perfis restritos só acessem itens da própria turma. */
+    private function guardTurma(int $turmaId): void
+    {
+        if (Auth::isScoped() && $turmaId !== Auth::turmaId()) {
+            Auth::deny('Você só pode acessar os produtos da sua turma.');
+        }
+    }
+
+    public function index(): void
+    {
+        Auth::require('estoque');
+        $f = [
+            'turma_id'  => Auth::scopeTurma(input_int('turma_id')),
+            'categoria' => input('categoria', ''),
+            'validade'  => input('validade', ''),
+            'q'         => input('q', ''),
+            'em_estoque'=> input('em_estoque', ''),
+        ];
+        $this->view('estoque/index', [
+            'title'    => Auth::isScoped() ? 'Produtos da turma' : 'Produtos & Estoque',
+            'f'        => $f,
+            'produtos' => Produto::list($f),
+            'totais'   => Produto::totais($f['turma_id']),
+            'cats'     => Produto::totaisPorCategoria($f['turma_id']),
+            'turmas'   => $this->turmas(),
+        ]);
+    }
+
+    public function lotes(): void
+    {
+        Auth::require('estoque');
+        $tid = Auth::scopeTurma(input_int('turma_id'));
+        $this->view('estoque/lotes', ['title' => 'Lotes de produtos', 'lotes' => Produto::lotes($tid), 'turmas' => $this->turmas(), 'turmaId' => $tid]);
+    }
+
+    public function lote(): void
+    {
+        Auth::require('estoque');
+        $lote = Database::one(
+            'SELECT l.*, t.nome AS turma_nome, u.nome AS usuario_nome FROM lotes_produtos l JOIN turmas t ON t.id = l.turma_id
+             LEFT JOIN usuarios u ON u.id = l.usuario_id WHERE l.id = :id',
+            [':id' => input_int('id')]
+        );
+        if (!$lote) redirect('estoque/lotes');
+        $this->guardTurma((int) $lote['turma_id']);
+        $this->view('estoque/lote', ['title' => 'Lote ' . $lote['codigo'], 'lote' => $lote, 'produtos' => Produto::list(['lote_id' => $lote['id']])]);
+    }
+
+    public function novo(): void
+    {
+        Auth::require('estoque', 'editar');
+        $this->view('estoque/novo', [
+            'title'  => 'Registrar doação',
+            'turmas' => $this->turmas(),
+            'turmaFixa' => Auth::isScoped() ? Database::one('SELECT id, nome FROM turmas WHERE id = :id', [':id' => Auth::scopeTurma()]) : null,
+        ]);
+    }
+
+    /** Normaliza e valida um item do formulário conforme a categoria. */
+    private function item(array $it, string $cat, int $n, bool $aceitarValidade, array &$errors, ?string $validadeAtual = null): ?array
+    {
+        $desc = trim((string) ($it['descricao'] ?? ''));
+        $qtd = (int) ($it['quantidade'] ?? 0);
+        if ($desc === '' && $qtd === 0) return null; // linha vazia
+        if ($desc === '') $errors[] = "Item $n: informe a descrição.";
+        if ($qtd <= 0) $errors[] = "Item $n: a quantidade deve ser maior que zero.";
+        $row = ['descricao' => mb_substr($desc, 0, 160), 'quantidade' => $qtd, 'qualidade' => in_array($it['qualidade'] ?? '', ['boa', 'ruim'], true) ? $it['qualidade'] : null,
+                'faixa_etaria' => null, 'tamanho' => null, 'subcategoria' => null, 'validade' => null];
+        if ($cat === 'roupa') {
+            $row['faixa_etaria'] = isset(Produto::ROUPA_FAIXAS[$it['faixa_etaria'] ?? '']) ? $it['faixa_etaria'] : null;
+            if (!$row['faixa_etaria']) $errors[] = "Item $n: selecione a faixa etária da roupa.";
+            $tam = $it['tamanho'] ?? '';
+            $row['tamanho'] = ($row['faixa_etaria'] && in_array($tam, Produto::ROUPA_FAIXAS[$row['faixa_etaria']][1], true)) ? $tam : null;
+            $row['qualidade'] = $row['qualidade'] ?? 'boa';
+        } elseif ($cat === 'brinquedo') {
+            $row['faixa_etaria'] = isset(Produto::BRINQUEDO_FAIXAS[$it['faixa_etaria_b'] ?? '']) ? $it['faixa_etaria_b'] : null;
+            if (!$row['faixa_etaria']) $errors[] = "Item $n: selecione a faixa etária do brinquedo.";
+        } elseif ($cat === 'alimento') {
+            $row['subcategoria'] = isset(Produto::ALIMENTO_TIPOS[$it['subcategoria'] ?? '']) ? $it['subcategoria'] : 'outros';
+            $row['qualidade'] = $row['qualidade'] ?? 'boa';
+        }
+        if (in_array($cat, ['alimento', 'higiene'], true)) {
+            $v = (string) ($it['validade'] ?? '');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+                $row['validade'] = $v;
+                $min = date('Y-m-d', strtotime('+' . Settings::int('validade_minima_dias') . ' days'));
+                if ($v === $validadeAtual) {
+                    // validade já registrada anteriormente: permite corrigir os outros campos
+                } elseif ($v < today()) {
+                    $errors[] = "Item $n: produto vencido (" . br_date($v) . ') não deve ser recebido.';
+                } elseif ($v < $min && !$aceitarValidade) {
+                    $errors[] = "Item $n: validade (" . br_date($v) . ') abaixo do mínimo exigido (' . Settings::int('validade_minima_dias') . ' dias). Marque “registrar mesmo assim” para aceitar.';
+                }
+            } elseif ($cat === 'alimento') {
+                $errors[] = "Item $n: informe a data de validade do alimento.";
+            }
+        }
+        return $row;
+    }
+
+    public function salvarLote(): void
+    {
+        Auth::require('estoque', 'editar');
+        $this->post();
+        $turmaId = Auth::isScoped() ? Auth::scopeTurma() : input_int('turma_id');
+        $cat = (string) input('categoria');
+        $errors = [];
+        if (!$turmaId || !Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => $turmaId])) $errors[] = 'Selecione a turma.';
+        if (!isset(Produto::categorias()[$cat])) $errors[] = 'Selecione a categoria do lote.';
+        $itens = [];
+        foreach (array_values($_POST['itens'] ?? []) as $i => $it) {
+            if (!is_array($it)) continue;
+            $row = $this->item($it, $cat, $i + 1, (bool) input('aceitar_validade'), $errors);
+            if ($row) $itens[] = $row;
+        }
+        if (!$itens && !$errors) $errors[] = 'Adicione ao menos um item ao lote.';
+        if ($errors) $this->fail($errors, 'estoque/novo');
+
+        $loteId = Database::transaction(function () use ($turmaId, $cat, $itens) {
+            $loteId = Database::insert('lotes_produtos', [
+                'codigo' => Produto::nextLoteCodigo($cat), 'turma_id' => $turmaId, 'categoria' => $cat,
+                'observacoes' => input('observacoes'), 'usuario_id' => Auth::id(), 'criado_em' => now(),
+            ]);
+            foreach ($itens as $it) {
+                $pid = Database::insert('produtos', [
+                    'lote_id' => $loteId, 'turma_id' => $turmaId, 'categoria' => $cat, 'descricao' => $it['descricao'],
+                    'subcategoria' => $it['subcategoria'], 'faixa_etaria' => $it['faixa_etaria'], 'tamanho' => $it['tamanho'],
+                    'qualidade' => $it['qualidade'], 'quantidade_inicial' => $it['quantidade'], 'quantidade' => $it['quantidade'],
+                    'validade' => $it['validade'], 'usuario_id' => Auth::id(), 'criado_em' => now(),
+                ]);
+                Database::insert('movimentacoes_estoque', ['produto_id' => $pid, 'tipo' => 'entrada', 'quantidade' => $it['quantidade'], 'motivo' => 'Cadastro do lote', 'usuario_id' => Auth::id(), 'criado_em' => now()]);
+            }
+            return $loteId;
+        });
+        $total = array_sum(array_column($itens, 'quantidade'));
+        Audit::log('estoque', 'registrou_lote', $loteId, count($itens) . " itens · $total unidades");
+        flash('success', "Lote registrado com " . count($itens) . " produto(s) e $total unidade(s).");
+        if (input('continuar')) redirect('estoque/novo');
+        redirect('estoque/lote', ['id' => $loteId]);
+    }
+
+    public function produto(): void
+    {
+        Auth::require('estoque');
+        $p = Produto::find(input_int('id'));
+        if (!$p) redirect('estoque');
+        $this->guardTurma((int) $p['turma_id']);
+        $this->view('estoque/produto', ['title' => $p['descricao'], 'p' => $p, 'movs' => Produto::movimentacoes(['produto_id' => $p['id']])]);
+    }
+
+    /** Correção de um produto já registrado (conferência). */
+    public function salvarProduto(): void
+    {
+        Auth::require('estoque', 'editar');
+        $this->post();
+        $p = Produto::find(input_int('id'));
+        if (!$p) redirect('estoque');
+        $this->guardTurma((int) $p['turma_id']);
+        $errors = [];
+        $it = $_POST;
+        $row = $this->item($it, $p['categoria'], 1, true, $errors, $p['validade']);
+        $novaInicial = (int) ($it['quantidade'] ?? 0);
+        $saidas = $p['quantidade_inicial'] - $p['quantidade'];
+        if ($novaInicial < $saidas) $errors[] = "A quantidade recebida não pode ser menor que o total já destinado ($saidas).";
+        if ($errors || !$row) $this->fail($errors ?: ['Dados inválidos.'], 'estoque/produto', ['id' => $p['id']]);
+        $delta = $novaInicial - (int) $p['quantidade_inicial'];
+        Database::update('produtos', (int) $p['id'], [
+            'descricao' => $row['descricao'], 'subcategoria' => $row['subcategoria'], 'faixa_etaria' => $row['faixa_etaria'],
+            'tamanho' => $row['tamanho'], 'qualidade' => $row['qualidade'], 'validade' => $row['validade'],
+            'quantidade_inicial' => $novaInicial, 'quantidade' => (int) $p['quantidade'] + $delta, 'atualizado_em' => now(),
+        ]);
+        if ($delta !== 0) {
+            Database::insert('movimentacoes_estoque', ['produto_id' => $p['id'], 'tipo' => 'ajuste', 'quantidade' => $delta, 'motivo' => 'Correção da quantidade recebida', 'usuario_id' => Auth::id(), 'criado_em' => now()]);
+        }
+        Audit::log('estoque', 'corrigiu_produto', (int) $p['id'], $row['descricao']);
+        flash('success', 'Produto atualizado.');
+        redirect('estoque/produto', ['id' => $p['id']]);
+    }
+
+    public function excluir(): void
+    {
+        Auth::require('estoque', 'editar');
+        $this->post();
+        $p = Produto::find(input_int('id'));
+        if ($p) {
+            $this->guardTurma((int) $p['turma_id']);
+            if ($p['quantidade'] < $p['quantidade_inicial'] && !Auth::isAdmin()) {
+                flash('error', 'Este produto já teve saídas registradas. Somente o diretor pode excluí-lo.');
+                back();
+            }
+            Database::run('DELETE FROM produtos WHERE id = :id', [':id' => $p['id']]);
+            if (!Database::value('SELECT COUNT(*) FROM produtos WHERE lote_id = :l', [':l' => $p['lote_id']])) {
+                Database::run('DELETE FROM lotes_produtos WHERE id = :l', [':l' => $p['lote_id']]);
+            }
+            Audit::log('estoque', 'excluiu_produto', (int) $p['id'], $p['descricao'] . ' · lote ' . $p['lote_codigo']);
+            flash('success', 'Produto excluído.');
+        }
+        redirect('estoque');
+    }
+
+    public function movimentar(): void
+    {
+        Auth::require('estoque', 'editar');
+        $this->post();
+        if (Auth::isScoped()) Auth::deny('Saídas de estoque são registradas pela organização.');
+        $id = input_int('produto_id');
+        try {
+            Produto::movimentar($id, input('tipo') === 'entrada' ? 'entrada' : 'saida', input_int('quantidade'), (string) input('motivo'));
+            Audit::log('estoque', 'movimentou_estoque', $id, input('tipo') . ' ' . input_int('quantidade') . ' · ' . input('motivo'));
+            flash('success', 'Movimentação registrada.');
+        } catch (RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        back();
+    }
+
+    public function movimentacoes(): void
+    {
+        Auth::require('estoque');
+        $f = ['turma_id' => Auth::scopeTurma(input_int('turma_id')), 'tipo' => input('tipo', '')];
+        $this->view('estoque/movimentacoes', ['title' => 'Histórico de movimentações', 'movs' => Produto::movimentacoes($f, 500), 'f' => $f, 'turmas' => $this->turmas()]);
+    }
+}
