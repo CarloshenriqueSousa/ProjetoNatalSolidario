@@ -1,0 +1,3 @@
+# Protege as pastas internas quando o projeto está dentro do htdocs (XAMPP)
+RedirectMatch 403 ^/?.*/(config|core|controllers|models|views|database|storage|vendor)/
+DirectoryIndex index.php

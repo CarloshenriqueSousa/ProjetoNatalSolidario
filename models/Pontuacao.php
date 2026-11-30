@@ -1,161 +1,217 @@
 <?php
 /**
- * Pontuacao Model — Motor de Pontuação em Tempo Real
- * 
- * Fórmula: (Rifas vendidas × peso) + (Produtos entregues × peso por categoria) - (Penalidade por atraso)
- * Visível apenas para o Admin.
+ * Motor de pontuação totalmente configurável (exclusivo do administrador).
+ * O diretor cria/edita/ativa/desativa regras e metas sem alterar código.
  */
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../models/Financeiro.php';
+class Pontuacao
+{
+    /** Tipos de regra disponíveis: chave => [rótulo, descrição da unidade, aceita parâmetro de categoria] */
+    public const TIPOS = [
+        'doacao_item'        => ['Doações (por item)', 'pontos por item doado', true],
+        'rifa_vendida'       => ['Rifas vendidas', 'pontos por rifa vendida', false],
+        'percentual_vendas'  => ['Percentual de vendas', 'pontos por 1% vendido', false],
+        'valor_arrecadado'   => ['Valor arrecadado', 'pontos por R$ 1,00 arrecadado', false],
+        'prestacao_no_prazo' => ['Prestação/devolução no prazo', 'pontos por lote prestado no prazo', false],
+        'prestacao_atraso'   => ['Atraso na prestação', 'pontos por lote atrasado (use valor negativo)', false],
+        'pagamento_integral' => ['Pagamento integral', 'pontos por lote pago integralmente', false],
+        'pagamento_pendente' => ['Pagamento pendente', 'pontos por lote com valor pendente (use valor negativo)', false],
+    ];
 
-class Pontuacao {
+    public const META_TIPOS = [
+        'itens_total'       => 'Total de itens doados',
+        'itens_categoria'   => 'Itens doados de uma categoria',
+        'rifas_vendidas'    => 'Rifas vendidas',
+        'valor_arrecadado'  => 'Valor arrecadado (R$)',
+        'percentual_vendas' => 'Percentual de vendas (%)',
+    ];
 
-    /**
-     * Retorna os pesos configuráveis do sistema para pontuação
-     */
-    public static function getConfiguracaoPesos(): array {
-        $configs = Financeiro::getConfiguracoes();
-
-        return [
-            'alimento'          => (int)($configs['pontos_alimento_kilo'] ?? 10),
-            'roupa'             => (int)($configs['pontos_roupas_lote'] ?? 15),
-            'brinquedo'         => (int)($configs['pontos_brinquedo_lote'] ?? 20),
-            'higiene'           => (int)($configs['pontos_higiene_lote'] ?? 12),
-            'rifa_vendida'      => (int)($configs['pontos_rifa_vendida'] ?? 5),
-            'penalidade_atraso' => (int)($configs['penalidade_atraso'] ?? 50),
-        ];
+    public static function regras(bool $somenteAtivas = false): array
+    {
+        return Database::all('SELECT * FROM pontuacao_regras' . ($somenteAtivas ? ' WHERE ativo = 1' : '') . ' ORDER BY id');
     }
 
-    /**
-     * Calcula a pontuação detalhada de uma turma específica
-     */
-    public static function calcularPontuacaoTurma(int $turmaId): array {
-        $db = Database::getInstance();
-        $pesos = self::getConfiguracaoPesos();
-
-        // 1. Produtos por categoria
-        $stmtAli = $db->prepare("SELECT COALESCE(SUM(pa.quantidade), 0) FROM lotes_produtos lp JOIN produtos_alimentos pa ON pa.lote_id = lp.id WHERE lp.turma_id = :tid");
-        $stmtAli->execute([':tid' => $turmaId]);
-        $totalAlimentos = (int)$stmtAli->fetchColumn();
-
-        $stmtRou = $db->prepare("SELECT COALESCE(SUM(pr.quantidade), 0) FROM lotes_produtos lp JOIN produtos_roupas pr ON pr.lote_id = lp.id WHERE lp.turma_id = :tid");
-        $stmtRou->execute([':tid' => $turmaId]);
-        $totalRoupas = (int)$stmtRou->fetchColumn();
-
-        $stmtBri = $db->prepare("SELECT COALESCE(SUM(pb.quantidade), 0) FROM lotes_produtos lp JOIN produtos_brinquedos pb ON pb.lote_id = lp.id WHERE lp.turma_id = :tid");
-        $stmtBri->execute([':tid' => $turmaId]);
-        $totalBrinquedos = (int)$stmtBri->fetchColumn();
-
-        $stmtHig = $db->prepare("SELECT COALESCE(SUM(ph.quantidade), 0) FROM lotes_produtos lp JOIN produtos_higiene ph ON ph.lote_id = lp.id WHERE lp.turma_id = :tid");
-        $stmtHig->execute([':tid' => $turmaId]);
-        $totalHigiene = (int)$stmtHig->fetchColumn();
-
-        // 2. Rifas vendidas
-        $stmtRifas = $db->prepare("SELECT COALESCE(SUM(p.quantidade_vendida), 0) FROM lotes_rifas lr JOIN prestacao_rifas p ON p.lote_rifa_id = lr.id WHERE lr.turma_id = :tid");
-        $stmtRifas->execute([':tid' => $turmaId]);
-        $totalRifasVendidas = (int)$stmtRifas->fetchColumn();
-
-        // 3. Lotes em atraso (penalidade)
-        $stmtAtraso = $db->prepare("SELECT COUNT(*) FROM lotes_rifas WHERE turma_id = :tid AND status IN ('em_atraso', 'com_divergencia')");
-        $stmtAtraso->execute([':tid' => $turmaId]);
-        $lotesComProblema = (int)$stmtAtraso->fetchColumn();
-
-        // 4. Cálculo final
-        $pontosAlimentos = $totalAlimentos * $pesos['alimento'];
-        $pontosRoupas = $totalRoupas * $pesos['roupa'];
-        $pontosBrinquedos = $totalBrinquedos * $pesos['brinquedo'];
-        $pontosHigiene = $totalHigiene * $pesos['higiene'];
-        $pontosRifas = $totalRifasVendidas * $pesos['rifa_vendida'];
-        $penalidade = $lotesComProblema * $pesos['penalidade_atraso'];
-
-        $pontuacaoTotal = $pontosAlimentos + $pontosRoupas + $pontosBrinquedos + $pontosHigiene + $pontosRifas - $penalidade;
-        // Pontuação não pode ser negativa
-        $pontuacaoTotal = max(0, $pontuacaoTotal);
-
-        return [
-            'turma_id'              => $turmaId,
-            'total_alimentos'       => $totalAlimentos,
-            'total_roupas'          => $totalRoupas,
-            'total_brinquedos'      => $totalBrinquedos,
-            'total_higiene'         => $totalHigiene,
-            'total_rifas_vendidas'  => $totalRifasVendidas,
-            'lotes_com_problema'    => $lotesComProblema,
-            'pontos_alimentos'      => $pontosAlimentos,
-            'pontos_roupas'         => $pontosRoupas,
-            'pontos_brinquedos'     => $pontosBrinquedos,
-            'pontos_higiene'        => $pontosHigiene,
-            'pontos_rifas'          => $pontosRifas,
-            'penalidade'            => $penalidade,
-            'pontuacao_total'       => $pontuacaoTotal,
-        ];
+    public static function metas(bool $somenteAtivas = false): array
+    {
+        return Database::all('SELECT * FROM metas' . ($somenteAtivas ? ' WHERE ativo = 1' : '') . ' ORDER BY id');
     }
 
-    /**
-     * Retorna o ranking completo de todas as turmas ativas, com breakdown de pontuação
-     */
-    public static function getRankingCompleto(): array {
-        $db = Database::getInstance();
-        $pesos = self::getConfiguracaoPesos();
+    /** Coleta as métricas brutas por turma. */
+    public static function metricas(): array
+    {
+        $turmas = Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome');
+        $doacoes = [];
+        foreach (Database::all('SELECT turma_id, categoria, COALESCE(SUM(quantidade_inicial),0) AS q FROM produtos GROUP BY turma_id, categoria') as $r) {
+            $doacoes[$r['turma_id']][$r['categoria']] = (int) $r['q'];
+        }
+        $rifas = [];
+        foreach (Rifa::resumoPorTurma() as $r) {
+            $rifas[$r['turma_id']] = $r;
+        }
+        $lotes = [];
+        foreach (Database::all("SELECT turma_id, valor_esperado, valor_entregue, status, data_prestacao FROM lotes_rifas WHERE status NOT IN ('cancelado','disponivel')") as $l) {
+            $t = $l['turma_id'];
+            $lotes[$t] = $lotes[$t] ?? ['integral' => 0, 'pendente' => 0];
+            if ($l['data_prestacao']) {
+                if ((float) $l['valor_entregue'] + 0.009 >= (float) $l['valor_esperado']) $lotes[$t]['integral']++;
+                else $lotes[$t]['pendente']++;
+            }
+        }
+        $ajustes = [];
+        foreach (Database::all('SELECT turma_id, COALESCE(SUM(pontos),0) AS p FROM pontuacao_ajustes GROUP BY turma_id') as $a) {
+            $ajustes[$a['turma_id']] = (float) $a['p'];
+        }
+        $out = [];
+        foreach ($turmas as $t) {
+            $id = $t['id'];
+            $r = $rifas[$id] ?? [];
+            $atrasados = (int) ($r['atrasados'] ?? 0) + (int) ($r['fora_prazo'] ?? 0);
+            $out[$id] = [
+                'turma_id'    => $id,
+                'turma_nome'  => $t['nome'],
+                'doacoes'     => $doacoes[$id] ?? [],
+                'itens'       => array_sum($doacoes[$id] ?? []),
+                'entregues'   => (int) ($r['entregues'] ?? 0),
+                'vendidas'    => (int) ($r['vendidas'] ?? 0),
+                'percentual'  => (float) ($r['percentual'] ?? 0),
+                'arrecadado'  => (float) ($r['arrecadado'] ?? 0),
+                'no_prazo'    => (int) ($r['no_prazo'] ?? 0),
+                'atrasados'   => $atrasados,
+                'integral'    => $lotes[$id]['integral'] ?? 0,
+                'pag_pendente'=> $lotes[$id]['pendente'] ?? 0,
+                'ajustes'     => $ajustes[$id] ?? 0,
+            ];
+        }
+        return $out;
+    }
 
-        $sql = "
-            SELECT 
-                t.id AS turma_id,
-                t.nome AS turma_nome,
-                t.ano_modulo,
-                COALESCE(SUM(pa.quantidade), 0) AS total_alimentos,
-                COALESCE(SUM(pr.quantidade), 0) AS total_roupas,
-                COALESCE(SUM(pb.quantidade), 0) AS total_brinquedos,
-                COALESCE(SUM(ph.quantidade), 0) AS total_higiene,
-                COALESCE(rifa_agg.total_vendidas, 0) AS total_rifas_vendidas,
-                COALESCE(atraso_agg.lotes_problema, 0) AS lotes_com_problema,
-                (
-                    (COALESCE(SUM(pa.quantidade), 0) * :peso_ali) +
-                    (COALESCE(SUM(pr.quantidade), 0) * :peso_roup) +
-                    (COALESCE(SUM(pb.quantidade), 0) * :peso_brinq) +
-                    (COALESCE(SUM(ph.quantidade), 0) * :peso_hig) +
-                    (COALESCE(rifa_agg.total_vendidas, 0) * :peso_rifa) -
-                    (COALESCE(atraso_agg.lotes_problema, 0) * :penalidade)
-                ) AS pontuacao_total
-            FROM turmas t
-            LEFT JOIN lotes_produtos lp ON lp.turma_id = t.id
-            LEFT JOIN produtos_alimentos pa ON pa.lote_id = lp.id
-            LEFT JOIN produtos_roupas pr ON pr.lote_id = lp.id
-            LEFT JOIN produtos_brinquedos pb ON pb.lote_id = lp.id
-            LEFT JOIN produtos_higiene ph ON ph.lote_id = lp.id
-            LEFT JOIN (
-                SELECT lr.turma_id, SUM(prif.quantidade_vendida) AS total_vendidas
-                FROM lotes_rifas lr
-                JOIN prestacao_rifas prif ON prif.lote_rifa_id = lr.id
-                GROUP BY lr.turma_id
-            ) rifa_agg ON rifa_agg.turma_id = t.id
-            LEFT JOIN (
-                SELECT turma_id, COUNT(*) AS lotes_problema
-                FROM lotes_rifas
-                WHERE status IN ('em_atraso', 'com_divergencia')
-                GROUP BY turma_id
-            ) atraso_agg ON atraso_agg.turma_id = t.id
-            WHERE t.ativo = 1
-            GROUP BY t.id, t.nome, t.ano_modulo, rifa_agg.total_vendidas, atraso_agg.lotes_problema
-            ORDER BY pontuacao_total DESC
-        ";
-
-        $stmt = $db->prepare($sql);
-        $stmt->execute([
-            ':peso_ali'    => $pesos['alimento'],
-            ':peso_roup'   => $pesos['roupa'],
-            ':peso_brinq'  => $pesos['brinquedo'],
-            ':peso_hig'    => $pesos['higiene'],
-            ':peso_rifa'   => $pesos['rifa_vendida'],
-            ':penalidade'  => $pesos['penalidade_atraso'],
-        ]);
-
-        $results = $stmt->fetchAll();
-
-        // Garantir que pontuação não seja negativa
-        foreach ($results as &$row) {
-            $row['pontuacao_total'] = max(0, (int)$row['pontuacao_total']);
+    /** Calcula a pontuação de todas as turmas com detalhamento por regra. */
+    public static function ranking(string $ordem = 'pontos'): array
+    {
+        $regras = self::regras(true);
+        $metas = self::metas(true);
+        $rows = [];
+        foreach (self::metricas() as $m) {
+            $det = [];
+            $total = 0.0;
+            foreach ($regras as $rg) {
+                $pts = (float) $rg['pontos'];
+                $base = 0;
+                switch ($rg['tipo']) {
+                    case 'doacao_item':
+                        $base = (!$rg['parametro'] || $rg['parametro'] === 'todas') ? $m['itens'] : ($m['doacoes'][$rg['parametro']] ?? 0);
+                        break;
+                    case 'rifa_vendida':       $base = $m['vendidas']; break;
+                    case 'percentual_vendas':  $base = $m['percentual']; break;
+                    case 'valor_arrecadado':   $base = $m['arrecadado']; break;
+                    case 'prestacao_no_prazo': $base = $m['no_prazo']; break;
+                    case 'prestacao_atraso':   $base = $m['atrasados']; break;
+                    case 'pagamento_integral': $base = $m['integral']; break;
+                    case 'pagamento_pendente': $base = $m['pag_pendente']; break;
+                }
+                $v = round($base * $pts, 2);
+                if ($v != 0) {
+                    $det[] = ['nome' => $rg['nome'], 'base' => $base, 'pontos' => $v];
+                }
+                $total += $v;
+            }
+            $metasAtingidas = [];
+            foreach ($metas as $mt) {
+                $valor = match ($mt['tipo']) {
+                    'itens_total'       => $m['itens'],
+                    'itens_categoria'   => $m['doacoes'][$mt['categoria']] ?? 0,
+                    'rifas_vendidas'    => $m['vendidas'],
+                    'valor_arrecadado'  => $m['arrecadado'],
+                    'percentual_vendas' => $m['percentual'],
+                    default             => 0,
+                };
+                // Metas só somam pontos: não alcançar não tira pontos.
+                if ($valor >= (float) $mt['alvo'] && (float) $mt['alvo'] > 0) {
+                    $metasAtingidas[] = $mt['nome'];
+                    $det[] = ['nome' => 'Meta: ' . $mt['nome'], 'base' => $valor, 'pontos' => (float) $mt['pontos']];
+                    $total += (float) $mt['pontos'];
+                }
+            }
+            if ($m['ajustes'] != 0) {
+                $det[] = ['nome' => 'Ajustes manuais', 'base' => null, 'pontos' => $m['ajustes']];
+                $total += $m['ajustes'];
+            }
+            $rows[] = $m + ['pontos' => round($total, 2), 'detalhes' => $det, 'metas' => $metasAtingidas];
         }
 
-        return $results;
+        $key = [
+            'pontos'     => 'pontos',
+            'vendidas'   => 'vendidas',
+            'arrecadado' => 'arrecadado',
+            'percentual' => 'percentual',
+            'prazos'     => 'no_prazo',
+            'itens'      => 'itens',
+        ][$ordem] ?? 'pontos';
+        usort($rows, function ($a, $b) use ($key) {
+            $c = $b[$key] <=> $a[$key];
+            if ($c === 0 && $key === 'no_prazo') $c = $a['atrasados'] <=> $b['atrasados'];
+            return $c !== 0 ? $c : $b['pontos'] <=> $a['pontos'];
+        });
+        foreach ($rows as $i => &$r) {
+            $r['posicao'] = $i + 1;
+        }
+        unset($r);
+        self::registrarDia($rows);
+        return $rows;
+    }
+
+    /** Guarda a pontuação do dia de cada turma (base do gráfico de evolução). */
+    private static function registrarDia(array $rows): void
+    {
+        static $feito = false;
+        if ($feito) return;
+        $feito = true;
+        try {
+            Database::transaction(function () use ($rows) {
+                Database::run('DELETE FROM pontuacao_historico WHERE data = :d', [':d' => today()]);
+                foreach ($rows as $r) {
+                    Database::insert('pontuacao_historico', ['turma_id' => $r['turma_id'], 'data' => today(), 'pontos' => $r['pontos']]);
+                }
+            });
+        } catch (Throwable $e) {
+            // tabela ainda não criada (instalação antiga): rode php database/install.php
+        }
+    }
+
+    /** Evolução da pontuação das turmas nos últimos N dias (dias sem registro repetem o último valor). */
+    public static function evolucao(int $dias = 14, int $maxTurmas = 5): array
+    {
+        $inicio = date('Y-m-d', strtotime('-' . ($dias - 1) . ' days'));
+        try {
+            $rows = Database::all(
+                'SELECT h.turma_id, t.nome, h.data, h.pontos FROM pontuacao_historico h JOIN turmas t ON t.id = h.turma_id
+                 WHERE h.data >= :i ORDER BY h.data',
+                [':i' => $inicio]
+            );
+        } catch (Throwable $e) {
+            return ['labels' => [], 'series' => []];
+        }
+        $map = [];
+        $nomes = [];
+        foreach ($rows as $r) {
+            $map[$r['turma_id']][$r['data']] = (float) $r['pontos'];
+            $nomes[$r['turma_id']] = $r['nome'];
+        }
+        // turmas com mais pontos hoje
+        uasort($map, fn($a, $b) => end($b) <=> end($a));
+        $labels = [];
+        $series = [];
+        $cores = ['#c99712', '#7457e0', '#2f6fe4', '#0f9d6b', '#d42a42'];
+        for ($i = 0; $i < $dias; $i++) $labels[] = date('d/m', strtotime("$inicio +$i days"));
+        foreach (array_slice($map, 0, $maxTurmas, true) as $tid => $dados) {
+            $vals = [];
+            $ult = 0;
+            for ($i = 0; $i < $dias; $i++) {
+                $d = date('Y-m-d', strtotime("$inicio +$i days"));
+                $ult = $dados[$d] ?? $ult;
+                $vals[] = $ult;
+            }
+            $series[] = ['name' => $nomes[$tid], 'color' => $cores[count($series) % 5], 'values' => $vals];
+        }
+        return ['labels' => $labels, 'series' => $series];
     }
 }

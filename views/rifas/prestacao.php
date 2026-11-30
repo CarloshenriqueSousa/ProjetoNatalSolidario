@@ -1,86 +1,52 @@
-<div class="card" style="max-width: 750px; margin: 0 auto;">
-    <div class="card-header">
-        <h3 class="card-title">💰 Prestação de Contas de Rifa - Lote #<?= $rifa['id'] ?></h3>
-        <a href="/rifas" class="btn btn-secondary">Voltar</a>
-    </div>
-
-    <!-- METADADOS DO LOTE -->
-    <input type="hidden" id="meta_quantidade_entregue" value="<?= $rifa['quantidade_entregue'] ?>">
-    <input type="hidden" id="meta_valor_unitario" value="<?= $rifa['valor_unitario'] ?>">
-
-    <div class="division-widget" style="margin-bottom: 24px;">
-        <div class="division-card">
-            <h4>Turma / Responsável</h4>
-            <div class="amount" style="font-size: 1.2rem;"><?= htmlspecialchars($rifa['turma_nome'], ENT_QUOTES, 'UTF-8') ?></div>
-            <p style="font-size: 0.85rem; color: var(--text-muted);"><?= htmlspecialchars($rifa['lider_nome'], ENT_QUOTES, 'UTF-8') ?></p>
-        </div>
-        <div class="division-card">
-            <h4>Cartelas Entregues</h4>
-            <div class="amount" style="font-size: 1.2rem; color: var(--info);"><?= $rifa['quantidade_entregue'] ?> un</div>
-            <p style="font-size: 0.85rem; color: var(--text-muted);">Valor Unitário: R$ <?= number_format($rifa['valor_unitario'], 2, ',', '.') ?></p>
-        </div>
-    </div>
-
-    <form action="/rifas/prestacao/salvar" method="POST">
-        <input type="hidden" name="lote_id" value="<?= $rifa['id'] ?>">
-
-        <h4 style="margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">1. Conferência Física de Cartelas</h4>
-        
-        <div class="form-grid">
-            <div class="form-group">
-                <label for="quantidade_vendida" class="form-label">Cartelas Vendidas *</label>
-                <input type="number" id="quantidade_vendida" name="quantidade_vendida" class="form-control" min="0" max="<?= $rifa['quantidade_entregue'] ?>" value="<?= $rifa['quantidade_vendida'] ?? $rifa['quantidade_entregue'] ?>" required>
-            </div>
-
-            <div class="form-group">
-                <label for="quantidade_devolvida" class="form-label">Cartelas Devolvidas (Intactas)</label>
-                <input type="number" id="quantidade_devolvida" name="quantidade_devolvida" class="form-control" min="0" max="<?= $rifa['quantidade_entregue'] ?>" value="<?= $rifa['quantidade_devolvida'] ?? 0 ?>" required>
-            </div>
-
-            <div class="form-group">
-                <label for="quantidade_perdida" class="form-label">Cartelas Extravidadas / Perdidas</label>
-                <input type="number" id="quantidade_perdida" name="quantidade_perdida" class="form-control" min="0" max="<?= $rifa['quantidade_entregue'] ?>" value="<?= $rifa['quantidade_perdida'] ?? 0 ?>" required>
-            </div>
-        </div>
-
-        <h4 style="margin: 14px 0; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;">2. Valor em Dinheiro Arrecadado</h4>
-
-        <div class="form-group">
-            <label for="valor_entregue" class="form-label">Valor Total Efetivamente Entregue em Mãos (R$) *</label>
-            <input type="number" id="valor_entregue" name="valor_entregue" class="form-control" step="0.01" min="0" value="<?= $rifa['valor_entregue'] ?? ($rifa['quantidade_entregue'] * $rifa['valor_unitario']) ?>" required>
-        </div>
-
-        <div class="form-group">
-            <label for="observacoes" class="form-label">Observações / Justificativas de Divergência</label>
-            <textarea id="observacoes" name="observacoes" class="form-control" rows="3" placeholder="Caso haja divergência ou cartelas perdidas, mencione os detalhes aqui..."><?= htmlspecialchars($rifa['observacoes'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
-        </div>
-
-        <!-- PAINEL DE VALIDAÇÃO EM TEMPO REAL -->
-        <div class="card" style="background: var(--bg-input); border-color: var(--border-color); margin-bottom: 20px;">
-            <h4 style="font-size: 0.95rem; margin-bottom: 10px; color: var(--text-muted);">Validação Automática em Tempo Real:</h4>
-            
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                <span>Soma de Cartelas (Vendidas + Dev + Perdidas):</span>
-                <strong id="calc_soma_quantidades">0 / 0</strong>
-            </div>
-
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                <span>Valor Calculado pelas Cartelas Vendidas:</span>
-                <strong id="calc_valor_calculado" style="color: var(--info);">R$ 0,00</strong>
-            </div>
-
-            <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
-                <span>Diferença Apurada (Entregue - Calculado):</span>
-                <strong id="calc_diferenca">R$ 0,00</strong>
-            </div>
-
-            <div style="text-align: center; margin-top: 10px;">
-                <span id="calc_status_badge" class="badge badge-info">Aguardando Validação</span>
-            </div>
-        </div>
-
-        <button type="submit" class="btn btn-success" style="width: 100%; justify-content: center; padding: 12px; font-size: 1rem;">
-            💾 Finalizar & Registrar Prestação de Contas
-        </button>
-    </form>
+<?php $cobrar = Settings::get('rifa_perdida_cobrar') === '1'; ?>
+<div class="page-head">
+  <div><a href="<?= url('rifas/ver', ['id' => $l['id']]) ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Lote <?= e($l['codigo']) ?></a>
+    <h1 class="mt-1">Prestação de contas</h1>
+    <p><?= e($l['turma_nome']) ?> · <?= num($l['quantidade']) ?> rifas entregues em <?= br_date($l['data_entrega']) ?> · prazo <?= br_date($l['data_prevista']) ?></p></div>
 </div>
+
+<form method="post" action="<?= url('rifas/prestacao', ['id' => $l['id']]) ?>" class="grid grid-side" data-rifa-calc data-quantidade="<?= (int) $l['quantidade'] ?>" data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar-perdidas="<?= $cobrar ? 1 : 0 ?>">
+  <?= csrf_field() ?>
+  <div class="card"><div class="card-body">
+    <div class="form-section">
+      <div class="form-section-title">Resultado informado pelo líder</div>
+      <div class="form-section-desc">Comparação automática entre rifas entregues, vendidas, devolvidas e pendentes.</div>
+      <div class="form-grid">
+        <div class="field col-4"><label class="req">Rifas vendidas</label><input type="number" name="qtd_vendida" min="0" max="<?= $l['quantidade'] ?>" value="<?= e(old('qtd_vendida', $l['qtd_vendida'] ?: '')) ?>" required autofocus></div>
+        <div class="field col-4"><label>Rifas devolvidas (total)</label><input type="number" name="qtd_devolvida" min="<?= (int) $l['qtd_devolvida'] ?>" value="<?= e(old('qtd_devolvida', $l['qtd_devolvida'])) ?>">
+          <span class="hint"><?= (int) $l['qtd_devolvida'] ?> já registrada(s)</span></div>
+        <div class="field col-4"><label>Rifas perdidas</label><input type="number" name="qtd_perdida" min="0" value="<?= e(old('qtd_perdida', $l['qtd_perdida'])) ?>">
+          <span class="hint"><?= $cobrar ? 'Devem ser pagas pela turma' : 'Não são cobradas' ?></span></div>
+      </div>
+    </div>
+    <div class="form-section">
+      <div class="form-section-title">Valores</div>
+      <div class="form-grid mt-2">
+        <div class="field col-6"><label class="req">Valor efetivamente entregue</label>
+          <div class="input-group"><span class="addon">R$</span><input type="text" name="valor_entregue" inputmode="decimal" value="<?= e(old('valor_entregue', $l['valor_entregue'] > 0 ? number_format($l['valor_entregue'], 2, ',', '') : '')) ?>" required></div>
+          <button class="btn btn-ghost btn-xs mt-1" data-fill-esperado style="align-self:flex-start"><?= icon('check', 'icon-sm') ?> Preencher com o valor esperado</button></div>
+        <div class="field col-6"><label class="req">Responsável pela prestação</label><input type="text" name="prestacao_responsavel" value="<?= e(old('prestacao_responsavel', $l['prestacao_responsavel'] ?: $l['lider_nome'])) ?>" required><span class="hint">Quem veio prestar contas</span></div>
+        <div class="field col-12"><label>Observações</label><textarea name="observacoes" placeholder="Registre qualquer divergência encontrada"><?= e(old('observacoes')) ?></textarea></div>
+      </div>
+      <p class="xs muted mt-2">Data da prestação registrada automaticamente: <b><?= date('d/m/Y') ?></b> · recebido por <b><?= e(Auth::user()['nome']) ?></b></p>
+    </div>
+  </div></div>
+
+  <div class="stack">
+    <div class="calc-box">
+      <div class="row-between"><b>Cálculo automático</b><span data-out="status" class="badge">—</span></div>
+      <dl class="dl mt-2">
+        <dt>Entregues</dt><dd><?= num($l['quantidade']) ?></dd>
+        <dt>Valor unitário</dt><dd><?= money($l['valor_unitario']) ?></dd>
+        <dt>% vendido</dt><dd data-out="percentual">0%</dd>
+        <dt class="total">Rifas pendentes</dt><dd class="total" data-out="pendentes">0</dd>
+      </dl>
+      <div class="mt-3 small text-2">Valor esperado</div>
+      <div class="calc-big" data-out="esperado">R$ 0,00</div>
+      <div class="row-between mt-2"><span class="small text-2">Diferença (entregue − esperado)</span><b data-out="diferenca">R$ 0,00</b></div>
+      <p class="xs muted mt-2">Fórmula: (vendidas<?= $cobrar ? ' + perdidas' : '' ?>) × <?= money($l['valor_unitario']) ?></p>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit"><?= icon('check') ?> Registrar prestação</button>
+    <div class="alert alert-info"><?= icon('info') ?><div class="small">Se houver rifas pendentes ou diferença de valor, o lote fica como <b>Com divergência</b> e aparece no painel de pendências.</div></div>
+  </div>
+</form>

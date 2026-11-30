@@ -1,0 +1,39 @@
+<?php $edit = Auth::can('patrocinio', 'editar'); $T = PatrocinioController::TIPOS; ?>
+<div class="page-head">
+  <div><div class="eyebrow"><?= icon('handshake', 'icon-sm') ?> Parcerias</div><h1>Patrocínio</h1><p>Patrocinadores e contribuições em dinheiro, cestas, produtos e outros.</p></div>
+  <?php if ($edit): ?><div class="page-actions"><button class="btn btn-primary" data-open="#modal-pat" data-fill='{"id":"","nome":"","documento":"","contato_nome":"","telefone":"","email":"","observacoes":"","ativo":1}'><?= icon('plus') ?> Novo patrocinador</button></div><?php endif; ?>
+</div>
+
+<div class="kpis">
+  <?= kpi('Patrocinadores', num(count($pats)), 'handshake', '', num(count(array_filter($pats, fn($p) => $p['ativo']))) . ' ativos') ?>
+  <?php foreach ($T as $k => [$l, $ic, $tone]): $r = $porTipo[$k] ?? ['n' => 0, 'v' => 0, 'q' => 0]; ?>
+    <?= kpi($l, $k === 'dinheiro' ? money($r['v']) : num($r['q']) . ' <span class="muted" style="font-size:14px">un.</span>', $ic, $tone, $r['n'] . ' contribuição(ões)' . ($k !== 'dinheiro' && $r['v'] > 0 ? ' · ~' . money($r['v']) : '')) ?>
+  <?php endforeach; ?>
+</div>
+
+<div class="grid grid-main">
+  <div class="card">
+    <div class="table-toolbar"><div class="input-icon search"><?= icon('search') ?><input type="search" placeholder="Buscar patrocinador…" data-table-search="#tbl-pat"></div></div>
+    <div class="table-wrap"><table class="table" id="tbl-pat" data-sortable>
+      <thead><tr><th data-sort>Patrocinador</th><th data-sort>Contato</th><th data-sort="num" class="num">Contribuições</th><th data-sort="num" class="num">Dinheiro</th><th data-sort="num" class="num">Itens</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($pats as $p): ?>
+        <tr><td><div class="cell-user"><span class="avatar" style="background:linear-gradient(135deg,#0f9d6b,#0e9aa7)"><?= e(initials($p['nome'])) ?></span><div><a class="cell-title" href="<?= url('patrocinio/ver', ['id' => $p['id']]) ?>"><?= e($p['nome']) ?></a><div class="cell-sub"><?= e($p['documento'] ?: '') ?></div></div></div></td>
+          <td class="small"><?= e($p['contato_nome'] ?: '—') ?><div class="cell-sub"><?= e($p['telefone']) ?></div></td>
+          <td class="num"><?= $p['contribuicoes'] ?></td><td class="num strong"><?= money($p['total_dinheiro']) ?></td><td class="num"><?= num($p['total_itens']) ?></td>
+          <td><?= $p['ativo'] ? badge('Ativo', 'success') : badge('Inativo', 'muted') ?></td>
+          <td class="actions"><a class="btn btn-ghost btn-icon btn-sm" href="<?= url('patrocinio/ver', ['id' => $p['id']]) ?>"><?= icon('chevron-right') ?></a></td></tr>
+      <?php endforeach; ?>
+      <?php if (!$pats): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhum patrocinador', 'Cadastre empresas e pessoas que apoiam o evento.', 'handshake') ?></td></tr><?php endif; ?>
+      </tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h3>Contribuições recentes</h3></div></div>
+    <?php if ($recentes): ?><ul class="list"><?php foreach ($recentes as $c): [$l, $ic, $tone] = $T[$c['tipo']]; ?>
+      <li class="list-item"><span class="li-icon" style="background:var(--<?= $tone ?>-soft);color:var(--<?= $tone ?>-ink)"><?= icon($ic) ?></span>
+        <div class="li-main"><div class="li-title"><?= e($c['nome']) ?></div><div class="li-sub"><?= e($c['descricao'] ?: $l) ?> · <?= br_date($c['data']) ?></div></div>
+        <b class="small"><?= $c['tipo'] === 'dinheiro' ? money($c['valor']) : num($c['quantidade']) . ' un.' ?></b></li>
+    <?php endforeach; ?></ul><?php else: ?><?= empty_state('Sem contribuições', '', 'gift') ?><?php endif; ?>
+  </div>
+</div>
+<?php if ($edit) require __DIR__ . '/_modal.php'; ?>

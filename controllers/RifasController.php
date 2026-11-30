@@ -1,100 +1,385 @@
 <?php
-require_once __DIR__ . '/../core/Controller.php';
-require_once __DIR__ . '/../core/Auth.php';
-require_once __DIR__ . '/../models/Rifa.php';
-require_once __DIR__ . '/../models/Turma.php';
-
-class RifasController extends Controller {
-
-    public function index(): void {
-        Auth::requireLogin();
-        Rifa::verificarAtrasos();
-        $perfil = Auth::getPerfil();
-
-        if (in_array($perfil, ['admin', 'subadmin', 'coordenador'])) {
-            $rifas = Rifa::getAll();
-        } else {
-            $turmaId = Auth::getTurmaId();
-            $rifas = $turmaId ? Rifa::getByTurma($turmaId) : [];
+/**
+ * Rifas — entrega, venda, devolução, prestação de contas, conferência, pagamento e pendências.
+ * Controle consolidado por lote entregue à turma (sem controle individual por número ou aluno).
+ */
+class RifasController extends Controller
+{
+    private function lote(): array
+    {
+        $l = Rifa::find(input_int('id'));
+        if (!$l) {
+            flash('error', 'Lote de rifas não encontrado.');
+            redirect('rifas');
         }
-
-        $this->render('rifas/index', ['rifas' => $rifas, 'perfil' => $perfil]);
+        if (Auth::isScoped() && (int) $l['turma_id'] !== Auth::turmaId()) {
+            Auth::deny('Você só pode visualizar as rifas da sua turma.');
+        }
+        return $l;
     }
 
-    public function create(): void {
-        Auth::requireRole(['admin', 'subadmin', 'coordenador']);
-        $turmas = Turma::getAll();
-        $this->render('rifas/create', ['turmas' => $turmas]);
+    private function exige(string $acao): void
+    {
+        Auth::require('rifas', 'editar');
+        if (!Auth::canHandleRifas($acao)) {
+            Auth::deny($acao === 'entregar'
+                ? 'Somente pessoas autorizadas pelo diretor podem entregar e editar lotes de rifas.'
+                : 'Somente pessoas autorizadas pelo diretor podem receber devoluções e prestações de contas.');
+        }
     }
 
-    public function store(): void {
-        Auth::requireRole(['admin', 'subadmin', 'coordenador']);
-
-        $turmaId = (int)($_POST['turma_id'] ?? 0);
-        $liderNome = trim(htmlspecialchars($_POST['lider_nome'] ?? '', ENT_QUOTES, 'UTF-8'));
-        $qtdEntregue = (int)($_POST['quantidade_entregue'] ?? 0);
-        $valorUnitario = (float)($_POST['valor_unitario'] ?? 0.00);
-        $dataPrevista = $_POST['data_prevista_prestacao'] ?? null;
-
-        if ($turmaId <= 0 || empty($liderNome) || $qtdEntregue <= 0 || $valorUnitario <= 0) {
-            $_SESSION['error'] = 'Preencha todos os campos obrigatórios corretamente.';
-            $this->redirect('/rifas/nova');
+    public function index(): void
+    {
+        Auth::require('rifas');
+        Rifa::sincronizarStatus();
+        $f = ['turma_id' => Auth::scopeTurma(input_int('turma_id')), 'status' => input('status', ''), 'q' => input('q', '')];
+        $lotes = Rifa::list($f);
+        $porStatus = [];
+        foreach (Database::all('SELECT status, COUNT(*) c FROM lotes_rifas' . ($f['turma_id'] ? ' WHERE turma_id = :t' : '') . ' GROUP BY status', $f['turma_id'] ? [':t' => $f['turma_id']] : []) as $r) {
+            $porStatus[$r['status']] = (int) $r['c'];
         }
-
-        $usuarioId = Auth::user()['id'];
-
-        Rifa::criarLote([
-            'turma_id' => $turmaId,
-            'lider_nome' => $liderNome,
-            'quantidade_entregue' => $qtdEntregue,
-            'valor_unitario' => $valorUnitario,
-            'data_prevista_prestacao' => $dataPrevista,
-            'usuario_entrega_id' => $usuarioId
+        $this->view('rifas/index', [
+            'title' => Auth::isScoped() ? 'Rifas da turma' : 'Rifas',
+            'f' => $f, 'lotes' => $lotes, 'totais' => Rifa::totais($f['turma_id']), 'porStatus' => $porStatus,
+            'turmas' => Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome'),
+            'resumo' => Auth::isScoped() ? [] : Rifa::resumoPorTurma(),
         ]);
-
-        $_SESSION['success'] = 'Lote de rifas registrado com sucesso!';
-        $this->redirect('/rifas');
     }
 
-    public function showPrestacao(string $id): void {
-        Auth::requireRole(['admin', 'subadmin', 'coordenador']);
-        $loteId = (int)$id;
-        $rifa = Rifa::getById($loteId);
+    public function novo(): void
+    {
+        $this->exige('entregar');
+        $this->view('rifas/form', [
+            'title' => 'Entregar rifas',
+            'l' => null,
+            'turmas' => Database::all('SELECT id, nome, lider_nome FROM turmas WHERE ativo = 1 ORDER BY nome'),
+        ]);
+    }
 
-        if (!$rifa) {
-            $_SESSION['error'] = 'Lote de rifas não encontrado.';
-            $this->redirect('/rifas');
+    public function editar(): void
+    {
+        $this->exige('entregar');
+        $l = $this->lote();
+        if (in_array($l['status'], ['finalizado', 'cancelado'], true)) {
+            flash('error', 'Lotes finalizados ou cancelados não podem ser editados.');
+            redirect('rifas/ver', ['id' => $l['id']]);
         }
-
-        $this->render('rifas/prestacao', ['rifa' => $rifa]);
+        $this->view('rifas/form', [
+            'title' => 'Editar lote ' . $l['codigo'], 'l' => $l,
+            'turmas' => Database::all('SELECT id, nome, lider_nome FROM turmas WHERE ativo = 1 OR id = :t ORDER BY nome', [':t' => $l['turma_id']]),
+        ]);
     }
 
-    public function salvarPrestacao(): void {
-        Auth::requireRole(['admin', 'subadmin', 'coordenador']);
+    public function salvar(): void
+    {
+        $this->exige('entregar');
+        $this->post();
+        $id = input_int('id');
+        $atual = $id ? Rifa::find($id) : null;
+        $back = $id ? ['rifas/editar', ['id' => $id]] : ['rifas/novo', []];
 
-        $loteId = (int)($_POST['lote_id'] ?? 0);
-        $usuarioRecebimentoId = Auth::user()['id'];
+        $errors = $this->required(['turma_id' => 'Turma', 'quantidade' => 'Quantidade de rifas', 'data_prevista' => 'Prazo para prestação de contas']);
+        $qtd = input_int('quantidade');
+        if ($qtd <= 0) $errors[] = 'A quantidade de rifas deve ser maior que zero.';
+        $unit = Auth::isAdmin() ? input_money('valor_unitario') : ($atual ? (float) $atual['valor_unitario'] : Settings::float('rifa_valor'));
+        if ($unit <= 0) $errors[] = 'O valor unitário da rifa deve ser maior que zero.';
+        $dataEntrega = input_date('data_entrega') ?: today();
+        $prevista = input_date('data_prevista');
+        if ($prevista && $prevista < $dataEntrega) $errors[] = 'O prazo de prestação não pode ser anterior à data de entrega.';
+        if ($atual && $qtd < ($atual['qtd_vendida'] + $atual['qtd_devolvida'] + $atual['qtd_perdida'])) $errors[] = 'A quantidade não pode ser menor que o total já vendido/devolvido/perdido.';
+        $ni = (string) input('numero_inicial', '') !== '' ? input_int('numero_inicial') : null;
+        $nf = (string) input('numero_final', '') !== '' ? input_int('numero_final') : null;
+        if ($ni !== null && $nf !== null && ($nf - $ni + 1) !== $qtd) $errors[] = 'A numeração inicial/final não confere com a quantidade de rifas.';
+        if ($errors) $this->fail($errors, ...$back);
 
-        $dados = [
-            'quantidade_vendida' => (int)($_POST['quantidade_vendida'] ?? 0),
-            'quantidade_devolvida' => (int)($_POST['quantidade_devolvida'] ?? 0),
-            'quantidade_perdida' => (int)($_POST['quantidade_perdida'] ?? 0),
-            'valor_entregue' => (float)($_POST['valor_entregue'] ?? 0.00),
-            'observacoes' => trim($_POST['observacoes'] ?? '')
+        $data = [
+            'turma_id'        => input_int('turma_id'),
+            'lider_nome'      => input('lider_nome'),
+            'recebedor_turma' => input('recebedor_turma'),
+            'quantidade'      => $qtd,
+            'numero_inicial'  => $ni,
+            'numero_final'    => $nf,
+            'valor_unitario'  => $unit,
+            'data_prevista'   => $prevista,
+            'observacoes'     => input('observacoes'),
+            'atualizado_em'   => now(),
         ];
 
-        $res = Rifa::processarPrestacao($loteId, $dados, $usuarioRecebimentoId);
-
-        if ($res['success']) {
-            if ($res['status'] === 'com_divergencia') {
-                $_SESSION['warning'] = "Prestação registrada com DIVERGÊNCIA! Diferença apurada: R$ " . number_format($res['diferenca'], 2, ',', '.');
-            } else {
-                $_SESSION['success'] = "Prestação de contas concluída e aprovada com sucesso! Lançamento financeiro realizado.";
+        if ($atual) {
+            $data['data_entrega'] = $atual['status'] === 'disponivel' ? null : $dataEntrega;
+            // Registra no histórico tudo que foi alterado
+            $labels = ['turma_id' => 'Turma', 'lider_nome' => 'Líder', 'recebedor_turma' => 'Responsável pelo recebimento', 'quantidade' => 'Quantidade',
+                       'valor_unitario' => 'Valor unitário', 'data_prevista' => 'Prazo', 'data_entrega' => 'Data de entrega', 'observacoes' => 'Observações',
+                       'numero_inicial' => 'Nº inicial', 'numero_final' => 'Nº final'];
+            $diff = [];
+            foreach ($labels as $k => $lb) {
+                if ((string) ($atual[$k] ?? '') !== (string) ($data[$k] ?? '') && !($k === 'valor_unitario' && (float) $atual[$k] == (float) $data[$k])) {
+                    $diff[] = "$lb: \"" . ($atual[$k] ?? '—') . '" → "' . ($data[$k] ?? '—') . '"';
+                }
             }
-            $this->redirect('/rifas');
+            Database::update('lotes_rifas', $id, $data);
+            if ($diff) Rifa::historico($id, 'Lote editado', $atual['status'], $atual['status'], implode('; ', $diff));
+            // Recalcula prestação se já existir
+            if ($atual['data_prestacao']) $this->recalcular($id);
+            Audit::log('rifas', 'editou_lote', $id, implode('; ', $diff));
+            flash('success', 'Lote atualizado. As alterações foram registradas no histórico.');
         } else {
-            $_SESSION['error'] = $res['error'];
-            $this->redirect("/rifas/prestacao/{$loteId}");
+            $entregar = (bool) input('entregar_agora');
+            $data += [
+                'codigo' => Rifa::nextCodigo(),
+                'status' => $entregar ? 'entregue' : 'disponivel',
+                'data_entrega' => $entregar ? $dataEntrega : null,
+                'usuario_entrega_id' => $entregar ? Auth::id() : null,
+                'criado_em' => now(),
+            ];
+            $id = Database::insert('lotes_rifas', $data);
+            Rifa::historico($id, 'Lote cadastrado', null, 'disponivel', "$qtd rifas × " . money($unit) . ' = ' . money($qtd * $unit));
+            if ($entregar) {
+                Rifa::historico($id, 'Entrega à turma', 'disponivel', 'entregue', 'Recebido por ' . ($data['recebedor_turma'] ?: $data['lider_nome'] ?: '—'));
+            }
+            Audit::log('rifas', 'criou_lote', $id, $data['codigo']);
+            flash('success', $entregar ? "Lote {$data['codigo']} entregue à turma." : "Lote {$data['codigo']} cadastrado como disponível.");
         }
+        redirect('rifas/ver', ['id' => $id]);
+    }
+
+    public function ver(): void
+    {
+        Auth::require('rifas');
+        Rifa::sincronizarStatus();
+        $l = $this->lote();
+        $this->view('rifas/ver', [
+            'title' => 'Lote ' . $l['codigo'], 'l' => $l,
+            'devolucoes' => Rifa::devolucoes((int) $l['id']),
+            'historico' => Rifa::historicoLote((int) $l['id']),
+            'calc' => Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], (float) $l['valor_entregue']),
+        ]);
+    }
+
+    public function entregar(): void
+    {
+        $this->exige('entregar');
+        $this->post();
+        $l = $this->lote();
+        if ($l['status'] !== 'disponivel') { flash('error', 'Este lote já foi entregue.'); back(); }
+        Database::update('lotes_rifas', (int) $l['id'], [
+            'status' => 'entregue', 'data_entrega' => today(), 'usuario_entrega_id' => Auth::id(),
+            'recebedor_turma' => input('recebedor_turma') ?: $l['recebedor_turma'], 'atualizado_em' => now(),
+        ]);
+        Rifa::historico((int) $l['id'], 'Entrega à turma', 'disponivel', 'entregue', 'Recebido por ' . (input('recebedor_turma') ?: $l['recebedor_turma'] ?: '—'));
+        Audit::log('rifas', 'entregou_lote', (int) $l['id'], $l['codigo']);
+        flash('success', 'Lote entregue à turma.');
+        Rifa::sincronizarStatus();
+        back();
+    }
+
+    public function iniciar(): void
+    {
+        Auth::require('rifas', 'editar');
+        $this->post();
+        $l = $this->lote();
+        if ($l['status'] === 'entregue') {
+            Rifa::mudarStatus($l, 'em_andamento', 'Vendas iniciadas');
+            flash('success', 'Lote marcado como “Em andamento”.');
+        }
+        back();
+    }
+
+    public function encerrar(): void
+    {
+        Auth::require('rifas', 'editar');
+        $this->post();
+        $l = $this->lote();
+        if (in_array($l['status'], ['entregue', 'em_andamento'], true)) {
+            Rifa::mudarStatus($l, 'aguardando_prestacao', 'Período de vendas encerrado');
+            flash('success', 'Vendas encerradas. O lote aguarda a prestação de contas.');
+        }
+        back();
+    }
+
+    /** Devolução parcial ou total de rifas (sem venda). */
+    public function devolucao(): void
+    {
+        $this->exige('receber');
+        $this->post();
+        $l = $this->lote();
+        $qtd = input_int('quantidade');
+        $restante = (int) $l['quantidade'] - (int) $l['qtd_vendida'] - (int) $l['qtd_devolvida'] - (int) $l['qtd_perdida'];
+        if (!in_array($l['status'], array_merge(Rifa::ABERTOS, ['com_divergencia']), true)) {
+            flash('error', 'Não é possível registrar devolução neste status.');
+        } elseif ($qtd <= 0 || $qtd > $restante) {
+            flash('error', "Quantidade inválida. A turma ainda tem $restante rifa(s) em aberto.");
+        } else {
+            $div = input('divergencia') ? 1 : 0;
+            Database::transaction(function () use ($l, $qtd, $div) {
+                Database::insert('rifas_devolucoes', [
+                    'lote_id' => $l['id'], 'quantidade' => $qtd, 'numeros' => input('numeros'), 'data_devolucao' => today(),
+                    'devolvido_por' => input('devolvido_por'), 'usuario_id' => Auth::id(), 'observacoes' => input('observacoes'),
+                    'divergencia' => $div, 'criado_em' => now(),
+                ]);
+                Database::run('UPDATE lotes_rifas SET qtd_devolvida = qtd_devolvida + :q, atualizado_em = :n WHERE id = :id', [':q' => $qtd, ':n' => now(), ':id' => $l['id']]);
+                Rifa::historico((int) $l['id'], 'Devolução de rifas', $l['status'], $l['status'],
+                    "$qtd rifa(s) devolvida(s) por " . (input('devolvido_por') ?: '—') . ($div ? ' · DIVERGÊNCIA: ' : '') . (input('observacoes') ? ' · ' . input('observacoes') : ''));
+            });
+            if ($l['data_prestacao']) $this->recalcular((int) $l['id']);
+            Audit::log('rifas', 'registrou_devolucao', (int) $l['id'], "$qtd rifas");
+            flash('success', "Devolução de $qtd rifa(s) registrada. Rifas devolvidas não contam como vendidas.");
+        }
+        redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    /** Prestação de contas do lote (formulário com cálculo automático). */
+    public function prestacao(): void
+    {
+        $this->exige('receber');
+        $l = $this->lote();
+        $permitidos = array_merge(Rifa::ABERTOS, ['prestacao_realizada', 'com_divergencia']);
+        if (!in_array($l['status'], $permitidos, true) || $l['conferencia'] === 'aprovada') {
+            flash('error', 'Este lote não aceita prestação de contas no status atual.');
+            redirect('rifas/ver', ['id' => $l['id']]);
+        }
+        if (!is_post()) {
+            $this->view('rifas/prestacao', ['title' => 'Prestação de contas · ' . $l['codigo'], 'l' => $l]);
+            return;
+        }
+        csrf_verify();
+        $v = input_int('qtd_vendida');
+        $d = input_int('qtd_devolvida');
+        $p = input_int('qtd_perdida');
+        $ent = input_money('valor_entregue');
+        $errors = [];
+        if ($v < 0 || $d < 0 || $p < 0 || $ent < 0) $errors[] = 'Os valores não podem ser negativos.';
+        if ($d < (int) $l['qtd_devolvida']) $errors[] = 'Já existem ' . $l['qtd_devolvida'] . ' rifas devolvidas registradas. O total devolvido não pode ser menor.';
+        if ($v + $d + $p > (int) $l['quantidade']) $errors[] = 'Vendidas + devolvidas + perdidas ultrapassam a quantidade entregue (' . $l['quantidade'] . ').';
+        if (!input('prestacao_responsavel')) $errors[] = 'Informe quem está prestando contas.';
+        if ($ent > 0 && $ent < Settings::float('rifa_valor_minimo')) $errors[] = 'Valor abaixo do mínimo configurado para prestação (' . money(Settings::float('rifa_valor_minimo')) . ').';
+        if ($errors) $this->fail($errors, 'rifas/prestacao', ['id' => $l['id']]);
+
+        $calc = Rifa::calcular($l, $v, $d, $p, $ent);
+        $novo = $calc['divergente'] ? 'com_divergencia' : 'prestacao_realizada';
+        $hoje = today();
+        Database::transaction(function () use ($l, $v, $d, $p, $ent, $calc, $novo, $hoje) {
+            if ($d > (int) $l['qtd_devolvida']) {
+                Database::insert('rifas_devolucoes', [
+                    'lote_id' => $l['id'], 'quantidade' => $d - (int) $l['qtd_devolvida'], 'data_devolucao' => $hoje,
+                    'devolvido_por' => input('prestacao_responsavel'), 'usuario_id' => Auth::id(),
+                    'observacoes' => 'Devolução registrada na prestação de contas', 'divergencia' => 0, 'criado_em' => now(),
+                ]);
+            }
+            Database::update('lotes_rifas', (int) $l['id'], [
+                'qtd_vendida' => $v, 'qtd_devolvida' => $d, 'qtd_perdida' => $p,
+                'valor_esperado' => $calc['esperado'], 'valor_entregue' => $ent, 'diferenca' => $calc['diferenca'],
+                'data_prestacao' => $l['data_prestacao'] && $l['conferencia'] !== 'rejeitada' ? $l['data_prestacao'] : $hoje,
+                'prestacao_responsavel' => input('prestacao_responsavel'), 'usuario_recebimento_id' => Auth::id(),
+                'conferencia' => 'pendente', 'status' => $novo,
+                'observacoes' => trim(($l['observacoes'] ? $l['observacoes'] . "\n" : '') . (string) input('observacoes')) ?: null,
+                'atualizado_em' => now(),
+            ]);
+            Rifa::historico((int) $l['id'], 'Prestação de contas', $l['status'], $novo, sprintf(
+                'Prestado por %s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, entregue %s, diferença %s%s',
+                input('prestacao_responsavel'), $v, $d, $p, money($calc['esperado']), money($ent), money($calc['diferenca']),
+                input('observacoes') ? ' · ' . input('observacoes') : ''
+            ));
+            Rifa::sincronizarFinanceiro(Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $l['id']]));
+        });
+        Audit::log('rifas', 'prestacao_contas', (int) $l['id'], $l['codigo'] . ' · ' . money($ent));
+        flash($calc['divergente'] ? 'warning' : 'success', $calc['divergente']
+            ? 'Prestação registrada COM DIVERGÊNCIA. O lote aparecerá no painel de pendências para conferência.'
+            : 'Prestação registrada. Aguardando conferência para finalizar o lote.');
+        redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    /** Conferência: Aprovada | Pendente | Com divergência | Rejeitada */
+    public function conferir(): void
+    {
+        $this->exige('receber');
+        $this->post();
+        $l = $this->lote();
+        $res = (string) input('conferencia');
+        if (!isset(Rifa::CONFERENCIA[$res]) || !in_array($l['status'], ['prestacao_realizada', 'com_divergencia'], true)) {
+            flash('error', 'Conferência inválida para este lote.');
+            back();
+        }
+        $obs = (string) input('observacoes');
+        $novo = match ($res) {
+            'aprovada'    => 'finalizado',
+            'divergencia' => 'com_divergencia',
+            'rejeitada'   => ($l['data_prevista'] && $l['data_prevista'] < today()) ? 'em_atraso' : 'aguardando_prestacao',
+            default       => $l['status'],
+        };
+        if ($res === 'aprovada' && $l['valor_entregue'] < $l['valor_esperado'] && !input('aprovar_com_pendencia')) {
+            flash('error', 'Há ' . money($l['valor_esperado'] - $l['valor_entregue']) . ' pendente. Registre o pagamento complementar ou confirme a aprovação com pendência.');
+            back();
+        }
+        Database::update('lotes_rifas', (int) $l['id'], [
+            'conferencia' => $res, 'conferido_por' => Auth::id(), 'conferido_em' => now(), 'status' => $novo, 'atualizado_em' => now(),
+        ]);
+        Rifa::historico((int) $l['id'], 'Conferência: ' . Rifa::CONFERENCIA[$res][0], $l['status'], $novo, $obs);
+        Audit::log('rifas', 'conferiu_lote', (int) $l['id'], $res . ($obs ? " · $obs" : ''));
+        flash('success', $res === 'aprovada' ? 'Prestação aprovada. Lote finalizado.' : 'Conferência registrada: ' . Rifa::CONFERENCIA[$res][0] . '.');
+        redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    /** Pagamento complementar (regularização de valor pendente). */
+    public function pagamento(): void
+    {
+        $this->exige('receber');
+        $this->post();
+        $l = $this->lote();
+        $valor = input_money('valor');
+        if ($valor <= 0 || !$l['data_prestacao'] || $l['status'] === 'cancelado') {
+            flash('error', 'Informe um valor válido. O pagamento só pode ser registrado após a prestação de contas.');
+            back();
+        }
+        Database::run('UPDATE lotes_rifas SET valor_entregue = valor_entregue + :v, atualizado_em = :n WHERE id = :id', [':v' => $valor, ':n' => now(), ':id' => $l['id']]);
+        $novoStatus = $this->recalcular((int) $l['id']);
+        Rifa::historico((int) $l['id'], 'Pagamento complementar', $l['status'], $novoStatus, money($valor) . ' recebido de ' . (input('pago_por') ?: '—') . (input('observacoes') ? ' · ' . input('observacoes') : ''));
+        Audit::log('rifas', 'pagamento_complementar', (int) $l['id'], money($valor));
+        flash('success', 'Pagamento de ' . money($valor) . ' registrado.');
+        redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    /** Recalcula valores após alterações; retorna o status resultante. */
+    private function recalcular(int $id): string
+    {
+        $l = Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $id]);
+        $c = Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], (float) $l['valor_entregue']);
+        $status = $l['status'];
+        if (in_array($status, ['prestacao_realizada', 'com_divergencia'], true)) {
+            $status = $c['divergente'] ? 'com_divergencia' : 'prestacao_realizada';
+        }
+        Database::update('lotes_rifas', $id, ['valor_esperado' => $c['esperado'], 'diferenca' => $c['diferenca'], 'status' => $status]);
+        $l['valor_esperado'] = $c['esperado'];
+        $l['status'] = $status;
+        Rifa::sincronizarFinanceiro($l);
+        return $status;
+    }
+
+    public function cancelar(): void
+    {
+        $this->exige('entregar');
+        $this->post();
+        $l = $this->lote();
+        $motivo = trim((string) input('motivo'));
+        if (in_array($l['status'], ['finalizado', 'cancelado'], true) || $motivo === '') {
+            flash('error', 'Informe o motivo. Lotes finalizados não podem ser cancelados.');
+            back();
+        }
+        $anterior = $l['status'];
+        Database::update('lotes_rifas', (int) $l['id'], ['status' => 'cancelado', 'motivo_cancelamento' => $motivo, 'atualizado_em' => now()]);
+        $l['status'] = 'cancelado';
+        Rifa::sincronizarFinanceiro($l);
+        Rifa::historico((int) $l['id'], 'Lote cancelado/anulado', $anterior, 'cancelado', $motivo);
+        Audit::log('rifas', 'cancelou_lote', (int) $l['id'], $motivo);
+        flash('success', 'Lote cancelado. O registro foi mantido no histórico.');
+        redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    public function pendencias(): void
+    {
+        Auth::require('rifas');
+        if (Auth::isScoped()) Auth::deny();
+        Rifa::sincronizarStatus();
+        $this->view('rifas/pendencias', ['title' => 'Pendências e atrasos', 'p' => Rifa::pendencias()]);
     }
 }

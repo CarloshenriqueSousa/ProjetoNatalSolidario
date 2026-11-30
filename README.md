@@ -1,120 +1,146 @@
-# 🎄 Natal Solidário - Sistema de Gerenciamento
+# 🎄 Natal Solidário — Sistema de Gerenciamento
 
-Sistema web completo para gerenciamento de arrecadação de doações, estoque, turmas, rifas, prestação de contas, famílias beneficiárias, finanças e ranking do **Natal Solidário**.
+Sistema web para gerenciar o **Natal Solidário**: arrecadação de doações por turma, estoque por lote e validade, rifas com prestação de contas, financeiro com divisão turma/escola, patrocínios, entrega de cestas às famílias, pontuação e ranking, relatórios (PDF/Excel/CSV) e auditoria completa.
 
-Desenvolvido em **PHP Puro (sem frameworks)**, **JavaScript Vanilla**, **HTML5**, **CSS3 (sem bibliotecas de estilo)** e **MySQL / MariaDB (via PDO Nativo)**.
-
----
-
-## 🛑 Regra Zero (Diretrizes Técnicas e Restritivas)
-
-1. **Sem Frameworks Backend**: PHP Puro em arquitetura MVC modular.
-2. **Sem Frameworks Frontend**: Interface construída do zero em CSS3 Puro e JavaScript Vanilla sem Bootstrap, Tailwind, React, Vue, jQuery ou similares.
-3. **Sem ORMs**: Uso de **PDO (PHP Data Objects)** nativo com *Prepared Statements* em 100% das consultas para prevenir SQL Injection.
-4. **Segurança Avançada**:
-   - Criptografia de senhas via `password_hash()` (bcrypt) e validação via `password_verify()`.
-   - Sanitização de saída na View com `htmlspecialchars()` contra XSS.
-   - Proteção de sessão contra sequestro (*Session Hijacking*) através de verificação de IP e User-Agent.
-   - Controle de Acesso Baseado em Papéis (**RBAC - Role Based Access Control**) rígido com retorno HTTP 403 para acessos não autorizados.
+Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CSS3 + JavaScript vanilla**: sem frameworks e sem bibliotecas de interface. Funciona com **MySQL/MariaDB (XAMPP)** ou **SQLite** (para testar sem servidor de banco).
 
 ---
 
-## 👥 Perfis de Acesso & Contas de Teste
+## 🚀 Como rodar
 
-| Perfil / Função | E-mail de Login | Senha | Nível de Acesso & Permissões |
-| :--- | :--- | :--- | :--- |
-| **Administrador / Diretor** | `admin@natal.local` | `admin123` | **Acesso Total**: Ranking, Finanças, Rifas, Famílias, Relatórios e Configurações. |
-| **Sub-Administrador** | `subadmin@natal.local` | `subadmin123` | **Permissões Granulares**: Módulos atribuídos via tabela `permissoes_subadmin`. |
-| **Coordenador de Rifas** | `coordenador@natal.local` | `coord123` | **Operacional**: Entrega, recebimento, prestação de contas de rifas e famílias. |
-| **Responsável de Coleta 3º A** | `coleta.3a@natal.local` | `coleta123` | **Restrito à Turma 1**: Cadastro e consulta de produtos da sua turma. **Bloqueio 403** para Ranking e Finanças. |
-| **Responsável de Coleta 3º B** | `coleta.3b@natal.local` | `coleta123` | **Restrito à Turma 2**: Cadastro e consulta de produtos da sua turma. |
-| **Acesso Alunos (Turma)** | `turma.3a@natal.local` | `turma123` | **Somente Leitura**: Produtos e rifas da sua turma. Sem acesso a rankings ou dados gerais. |
+### Opção A: XAMPP (MySQL)
+1. Copie a pasta do projeto para `C:\xampp\htdocs\natal-solidario`.
+2. No phpMyAdmin, crie o banco: `CREATE DATABASE natal_solidario CHARACTER SET utf8mb4;`
+3. Se o seu MySQL tem senha, crie `config/config.local.php` (veja `config/config.local.example.php`).
+4. Acesse `http://localhost/natal-solidario/public/`.
+5. Na primeira vez, o **assistente de instalação** cria as tabelas e a conta do diretor. Marque *"Carregar dados de demonstração"* para testar com dados prontos.
 
----
-
-## 📦 Estrutura do Projeto
-
-```text
-natal-solidario/
- ├── config/
- │   ├── config.php          # Configurações gerais e segurança de sessão
- │   └── database.php        # Conexão PDO Singleton com MySQL
- ├── core/
- │   ├── Router.php          # Roteador nativo em PHP
- │   ├── Auth.php            # Middleware RBAC e Autenticação
- │   └── Controller.php      # Controller Base
- ├── controllers/
- │   ├── AuthController.php
- │   ├── DashboardController.php
- │   ├── ProdutosController.php
- │   ├── RifasController.php
- │   ├── FinanceiroController.php
- │   ├── FamiliasController.php
- │   └── RelatoriosController.php
- ├── models/
- │   ├── Usuario.php
- │   ├── Turma.php
- │   ├── Produto.php
- │   ├── Rifa.php
- │   ├── Financeiro.php
- │   └── Familia.php
- ├── views/
- │   ├── layouts/
- │   │   ├── header.php      # Menu adaptativo por perfil RBAC
- │   │   └── footer.php
- │   ├── auth/
- │   ├── dashboard/
- │   ├── produtos/
- │   ├── rifas/
- │   ├── familias/
- │   ├── financeiro/
- │   └── relatorios/
- ├── public/
- │   ├── css/
- │   │   ├── style.css       # CSS Global e Design System
- │   │   └── dashboard.css   # Estilos para dashboards e rankings
- │   ├── js/
- │   │   ├── app.js          # Scripts globais Vanilla
- │   │   ├── rifas.js        # Cálculos dinâmicos em tempo real
- │   │   └── estoque.js      # Alternância de campos de formulário
- │   └── index.php           # Front Controller (Ponto de entrada único)
- └── sql/
-     ├── schema.sql          # Script DDL completo de tabelas MySQL
-     └── seed_users.php      # Script de população de contas de teste
+### Opção B: linha de comando
+```bash
+php database/install.php --demo
 ```
 
----
+```bash
+php -S 127.0.0.1:8000 -t public
+```
+Acesse `http://127.0.0.1:8000`.
 
-## 🛠️ Como Executar Localmente
+### Opção C: SQLite (sem MySQL)
+Crie `config/config.local.php` com `<?php return ['DB_DRIVER' => 'sqlite'];` e rode:
+```bash
+php database/install.php --fresh --demo
+```
 
-### Pré-requisitos
-- PHP 8.0+
-- MySQL / MariaDB (ex: XAMPP)
+### Contas de demonstração (com `--demo`)
+| Perfil | E-mail | Senha |
+|---|---|---|
+| Administrador (Diretor) | `admin@natal.local` | `admin123` |
+| Sub-Administrador | `subadmin@natal.local` | `subadmin123` |
+| Responsável de Coleta 3º A | `coleta.3a@natal.local` | `coleta123` |
+| Turma 3º A (leitura) | `turma.3a@natal.local` | `turma123` |
 
-### Passo a Passo
-
-1. **Clonar o Repositório**:
-   ```bash
-   git clone <URL_DO_REPOSITORIO>
-   cd natal-solidario
-   ```
-
-2. **Importar o Banco de Dados**:
-   Execute o script DDL em `sql/schema.sql` no MySQL / MariaDB ou rode o arquivo de população:
-   ```bash
-   php sql/seed_users.php
-   ```
-
-3. **Iniciar o Servidor PHP**:
-   ```bash
-   php -S 127.0.0.1:8000 -t public
-   ```
-
-4. **Acessar no Navegador**:
-   Navegue até `http://127.0.0.1:8000/login` e utilize um dos e-mails e senhas listados na tabela de contas de teste.
+> Em produção, **não** carregue os dados de demonstração.
 
 ---
 
-## 📜 Licença
+## 🧩 Módulos e responsáveis
 
-Projeto desenvolvido para o evento **Natal Solidário**. Todos os direitos reservados.
+| Módulo | Responsável | Arquivos principais |
+|---|---|---|
+| Login e recuperar senha | Euclaudio | `controllers/AuthController.php`, `views/auth/` |
+| Banco de dados | Carlos | `database/schema.php`, `database/Installer.php`, `core/Database.php` |
+| Usuários e permissões | PH / Lorenzo | `controllers/UsuariosController.php`, `core/Auth.php` |
+| Rifas | Brenno | `controllers/RifasController.php`, `models/Rifa.php`, `views/rifas/` |
+| Estoque / Produtos | Samuel | `controllers/EstoqueController.php`, `models/Produto.php`, `views/estoque/` |
+| Financeiro | Thiago | `controllers/FinanceiroController.php`, `models/Financeiro.php` |
+| Famílias | Lorenzo | `controllers/FamiliasController.php`, `views/familias/` |
+| Patrocínio | Euclaudio | `controllers/PatrocinioController.php`, `views/patrocinio/` |
+| Admin: Dashboard, Turmas, Pontuação, Relatórios, Configurações | Todos | `DashboardController`, `TurmasController`, `PontuacaoController`, `RelatoriosController`, `ConfiguracoesController` |
+
+---
+
+## 👥 Perfis de acesso
+
+| Perfil | Pode | Não pode |
+|---|---|---|
+| **Administrador (Diretor)** | Tudo. Conta única. Cria sub-admins e define o que cada um acessa. Habilita quem entrega/recebe rifas. | — |
+| **Sub-Administrador** | Apenas os módulos liberados (nível *Visualizar* ou *Editar*). | O que não foi liberado. |
+| **Responsável de Coleta** | Registrar e conferir produtos **da sua turma**. | Pontuação, ranking, gráficos gerais, relatórios, outras turmas, configurações. |
+| **Turma** | Ver produtos e rifas **da própria turma** e valores pendentes. | Editar, ranking, dados financeiros de outras turmas. |
+
+Acessos indevidos retornam **HTTP 403**.
+
+---
+
+## 🎟️ Rifas: controle consolidado por lote
+
+O controle é feito **por lote entregue à turma**, sem acompanhar cada rifa ou aluno individualmente.
+
+**Status:** Disponível → Entregue à turma → Em andamento → Aguardando prestação de contas → Prestação realizada → Finalizado.
+Desvios: **Com divergência**, **Em atraso** e **Cancelado**.
+
+- *Aguardando prestação* e *Em atraso* são definidos **automaticamente** pela data prevista.
+- **Fórmula:** `(vendidas + perdidas) × valor unitário = valor esperado`. A cobrança das perdidas pode ser desligada em Configurações.
+- `pendentes = entregues − vendidas − devolvidas − perdidas`. Se houver pendentes ou diferença de valor, o lote fica **Com divergência**.
+- Rifas devolvidas **nunca** contam como vendidas.
+- Devolução parcial ou total, pagamento complementar e conferência (**Aprovada / Pendente / Com divergência / Rejeitada**).
+- Toda entrega, edição, devolução, prestação, conferência e cancelamento fica no **histórico do lote**.
+- O valor recebido entra automaticamente no Financeiro.
+- O painel **Pendências e atrasos** reúne prestações pendentes, pagamentos atrasados, rifas não devolvidas e divergências.
+
+---
+
+## 🏆 Pontuação configurável
+
+Em **Pontuação & Ranking → Regras e metas**, o diretor cria, edita, ativa ou desativa regras sem mexer no código:
+doações por item (por categoria), rifas vendidas, percentual de vendas, valor arrecadado, prestação no prazo, atraso (penalidade), pagamento integral e pagamento pendente (penalidade).
+**Metas** dão bônus a quem atinge e não tiram pontos de quem não atinge. Também é possível aplicar **bônus ou penalidades manuais**.
+O ranking pode ser ordenado por pontuação, quantidade vendida, valor arrecadado, percentual de vendas, prazos ou itens doados.
+
+---
+
+## 📁 Estrutura
+
+```text
+config/        config.php (+ config.local.php opcional, ignorado pelo Git)
+core/          bootstrap, Database (PDO), Auth (RBAC), helpers, View/Settings/Audit
+controllers/   um controller por módulo
+models/        Rifa, Produto, Financeiro, Pontuacao, Relatorio
+views/         layouts/ + uma pasta por módulo
+database/      schema.php (DDL MySQL/SQLite), Installer.php, install.php (CLI)
+public/        index.php (front controller) + assets/css, assets/js
+storage/       banco SQLite (quando usado)
+vendor/        dompdf (PDF) e PhpSpreadsheet (Excel)
+```
+
+Rotas: `public/index.php?r=modulo/acao`. Funciona em qualquer servidor, inclusive em subpastas do XAMPP, sem configurar `.htaccess`.
+
+---
+
+## 🎨 Interface
+
+Design system próprio em `public/assets/css/app.css`:
+- tokens de cor, **tema claro e escuro** (botão no topo; segue o sistema por padrão);
+- layout responsivo com menu lateral recolhível no celular;
+- componentes reutilizáveis: KPIs, tabelas com busca e ordenação, modais, toasts, stepper de status, linha do tempo e pódio;
+- gráficos em **SVG puro** (`assets/js/charts.js`): linha, barras (empilhadas), donut, barras horizontais e sparklines.
+
+---
+
+## 🔐 Segurança
+
+- Senhas com `password_hash` (bcrypt).
+- **CSRF** em todos os formulários.
+- Saída escapada com `htmlspecialchars`.
+- Consultas 100% preparadas.
+- Sessão com `httponly` e `SameSite`, regeneração no login e expiração por inatividade.
+- Limite de tentativas de login.
+- Recuperação de senha por token de uso único (1 hora), armazenado como hash. Sem servidor de e-mail, o diretor gera o link em **Usuários**.
+- Auditoria de todas as ações em **Histórico**.
+
+---
+
+## 🔄 Fluxo no GitHub
+
+Desenvolvimento → GitHub → Avaliação → Aprovação → Projeto Oficial.
+Cada integrante trabalha em uma branch do seu módulo (ex.: `rifas/prestacao`) e abre um Pull Request para revisão do grupo.

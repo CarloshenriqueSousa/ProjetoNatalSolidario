@@ -1,21 +1,40 @@
 <?php
-// Configurações Globais do Sistema
+/**
+ * Natal Solidário — Configuração global
+ *
+ * Para configurar sem alterar este arquivo (ex.: senha do MySQL da sua máquina),
+ * crie config/config.local.php retornando um array com as chaves que deseja sobrescrever:
+ *
+ *   <?php return ['DB_DRIVER' => 'mysql', 'DB_PASS' => 'minhasenha'];
+ */
 
-define('DB_HOST', '127.0.0.1');
-define('DB_PORT', '3306');
-define('DB_NAME', 'natal_solidario');
-define('DB_USER', 'root');
-define('DB_PASS', '');
-define('DB_CHARSET', 'utf8mb4');
+$defaults = [
+    // 'mysql' (produção / XAMPP) ou 'sqlite' (desenvolvimento rápido, sem servidor)
+    'DB_DRIVER'   => 'mysql',
+    'DB_HOST'     => '127.0.0.1',
+    'DB_PORT'     => '3306',
+    'DB_NAME'     => 'natal_solidario',
+    'DB_USER'     => 'root',
+    'DB_PASS'     => '',
+    'DB_SQLITE'   => __DIR__ . '/../storage/natal_solidario.sqlite',
 
-define('APP_NAME', 'Natal Solidário - Sistema de Gerenciamento');
-define('BASE_URL', '/'); // Ajustar se rodar em subpasta
+    'APP_NAME'    => 'Natal Solidário',
+    'APP_TIMEZONE'=> 'America/Sao_Paulo',
+    'APP_DEBUG'   => false,
 
-// Configurações de Sessão e Segurança
-ini_set('session.cookie_httponly', 1);
-ini_set('session.use_only_cookies', 1);
-ini_set('session.cookie_samesite', 'Lax');
+    // Tempo máximo de inatividade da sessão (segundos)
+    'SESSION_TIMEOUT' => 60 * 60 * 2,
+];
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+$local = file_exists(__DIR__ . '/config.local.php') ? (require __DIR__ . '/config.local.php') : [];
+foreach (array_merge($defaults, is_array($local) ? $local : []) as $k => $v) {
+    if (!defined($k)) {
+        define($k, getenv('NS_' . $k) !== false ? getenv('NS_' . $k) : $v);
+    }
 }
+
+define('ROOT_PATH', dirname(__DIR__));
+date_default_timezone_set(APP_TIMEZONE);
+
+ini_set('display_errors', APP_DEBUG ? '1' : '0');
+error_reporting(E_ALL);

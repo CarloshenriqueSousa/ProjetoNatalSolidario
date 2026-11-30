@@ -1,130 +1,211 @@
 <?php
-require_once __DIR__ . '/../config/database.php';
+/**
+ * Autenticação, sessão e controle de acesso (RBAC).
+ *
+ * Perfis:
+ *  - admin     : diretor. Conta única, acesso total, cria sub-admins e define permissões.
+ *  - subadmin  : acesso apenas aos módulos liberados pelo diretor (nível "ver" ou "editar").
+ *  - coleta    : Responsável de Coleta (aluno do 3º ano) — registra produtos somente da sua turma.
+ *  - turma     : líder/turma — somente leitura dos produtos e rifas da própria turma.
+ */
+class Auth
+{
+    /** Módulos do sistema: chave => [rótulo, ícone] */
+    public const MODULES = [
+        'dashboard'     => ['Dashboard', 'grid'],
+        'turmas'        => ['Turmas', 'school'],
+        'usuarios'      => ['Usuários', 'users'],
+        'estoque'       => ['Produtos & Estoque', 'box'],
+        'rifas'         => ['Rifas', 'ticket'],
+        'financeiro'    => ['Financeiro', 'wallet'],
+        'patrocinio'    => ['Patrocínio', 'handshake'],
+        'familias'      => ['Famílias', 'home'],
+        'pontuacao'     => ['Pontuação & Ranking', 'trophy'],
+        'relatorios'    => ['Relatórios', 'file'],
+        'configuracoes' => ['Configurações', 'settings'],
+        'auditoria'     => ['Histórico', 'history'],
+    ];
 
-class Auth {
+    public const ROLES = [
+        'admin'    => 'Administrador (Diretor)',
+        'subadmin' => 'Sub-Administrador',
+        'coleta'   => 'Responsável de Coleta',
+        'turma'    => 'Turma (somente leitura)',
+    ];
 
-    public static function check(): bool {
-        if (!isset($_SESSION['user_id']) || !isset($_SESSION['user_ip']) || !isset($_SESSION['user_agent'])) {
+    /** Módulos que cada perfil restrito pode acessar e o nível. */
+    private const RESTRICTED = [
+        'coleta' => ['dashboard' => 'ver', 'estoque' => 'editar'],
+        'turma'  => ['dashboard' => 'ver', 'estoque' => 'ver', 'rifas' => 'ver'],
+    ];
+
+    private static ?array $user = null;
+    private static ?array $perms = null;
+
+    public static function attempt(string $email, string $senha): bool
+    {
+        $u = Database::one('SELECT * FROM usuarios WHERE LOWER(email) = LOWER(:e) LIMIT 1', [':e' => $email]);
+        if (!$u || !(int) $u['ativo'] || !password_verify($senha, $u['senha_hash'])) {
             return false;
         }
-
-        // Validação de IP e User-Agent para mitigação de sequestro de sessão
-        if ($_SESSION['user_ip'] !== $_SERVER['REMOTE_ADDR'] || $_SESSION['user_agent'] !== ($_SERVER['HTTP_USER_AGENT'] ?? '')) {
-            self::logout();
-            return false;
+        if (password_needs_rehash($u['senha_hash'], PASSWORD_DEFAULT)) {
+            Database::update('usuarios', (int) $u['id'], ['senha_hash' => password_hash($senha, PASSWORD_DEFAULT)]);
         }
-
+        session_regenerate_id(true);
+        $_SESSION['uid'] = (int) $u['id'];
+        $_SESSION['ua'] = hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '');
+        $_SESSION['last'] = time();
+        Database::update('usuarios', (int) $u['id'], ['ultimo_login' => now()]);
+        Audit::log('auth', 'login', (int) $u['id'], 'Login realizado');
         return true;
     }
 
-    public static function requireLogin(): void {
-        if (!self::check()) {
-            header('Location: /login');
-            exit;
-        }
-    }
-
-    public static function login(string $email, string $senha): bool {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT id, nome, email, senha_hash, perfil, ativo FROM usuarios WHERE email = :email LIMIT 1");
-        $stmt->execute([':email' => $email]);
-        $user = $stmt->fetch();
-
-        if ($user && (int)$user['ativo'] === 1 && password_verify($senha, $user['senha_hash'])) {
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $user['id'];
-            $_SESSION['user_nome'] = $user['nome'];
-            $_SESSION['user_email'] = $user['email'];
-            $_SESSION['user_perfil'] = $user['perfil'];
-            $_SESSION['user_ip'] = $_SERVER['REMOTE_ADDR'];
-            $_SESSION['user_agent'] = $_SERVER['HTTP_USER_AGENT'] ?? '';
-
-            // Buscar turma vinculada se for perfil 'coleta' ou 'turma'
-            $_SESSION['turma_id'] = self::fetchTurmaId($user['id']);
-
-            return true;
-        }
-
-        return false;
-    }
-
-    public static function logout(): void {
+    public static function logout(): void
+    {
         $_SESSION = [];
-        if (ini_get("session.use_cookies")) {
-            $params = session_get_cookie_params();
-            setcookie(session_name(), '', time() - 42000,
-                $params["path"], $params["domain"],
-                $params["secure"], $params["httponly"]
-            );
+        if (ini_get('session.use_cookies')) {
+            $p = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
         }
         session_destroy();
     }
 
-    public static function user(): ?array {
-        if (!self::check()) return null;
-        return [
-            'id' => $_SESSION['user_id'],
-            'nome' => $_SESSION['user_nome'],
-            'email' => $_SESSION['user_email'],
-            'perfil' => $_SESSION['user_perfil'],
-            'turma_id' => $_SESSION['turma_id'] ?? null
-        ];
+    public static function user(): ?array
+    {
+        if (self::$user !== null) {
+            return self::$user;
+        }
+        if (empty($_SESSION['uid'])) {
+            return null;
+        }
+        // Proteção básica contra sequestro de sessão e expiração por inatividade
+        if (PHP_SAPI !== 'cli' && (($_SESSION['ua'] ?? '') !== hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '')
+            || (time() - ($_SESSION['last'] ?? 0)) > SESSION_TIMEOUT)) {
+            self::logout();
+            return null;
+        }
+        $_SESSION['last'] = time();
+        $u = Database::one(
+            'SELECT u.*, t.nome AS turma_nome FROM usuarios u LEFT JOIN turmas t ON t.id = u.turma_id WHERE u.id = :id',
+            [':id' => $_SESSION['uid']]
+        );
+        if (!$u || !(int) $u['ativo']) {
+            self::logout();
+            return null;
+        }
+        unset($u['senha_hash']);
+        return self::$user = $u;
     }
 
-    public static function getPerfil(): ?string {
-        return $_SESSION['user_perfil'] ?? null;
+    public static function id(): ?int
+    {
+        return self::user()['id'] ?? null;
     }
 
-    public static function getTurmaId(): ?int {
-        return $_SESSION['turma_id'] ?? null;
+    public static function role(): ?string
+    {
+        return self::user()['perfil'] ?? null;
     }
 
-    public static function fetchTurmaId(int $usuarioId): ?int {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT turma_id FROM usuarios_turmas WHERE usuario_id = :uid LIMIT 1");
-        $stmt->execute([':uid' => $usuarioId]);
-        $res = $stmt->fetch();
-        return $res ? (int)$res['turma_id'] : null;
+    public static function isAdmin(): bool
+    {
+        return self::role() === 'admin';
     }
 
-    // RBAC: Verificação de Papéis
-    public static function requireRole(array $allowedRoles): void {
+    /** Perfis presos a uma turma (coleta/turma). */
+    public static function isScoped(): bool
+    {
+        return in_array(self::role(), ['coleta', 'turma'], true);
+    }
+
+    public static function turmaId(): ?int
+    {
+        $t = self::user()['turma_id'] ?? null;
+        return $t ? (int) $t : null;
+    }
+
+    /** Nível de acesso do usuário ao módulo: null | 'ver' | 'editar' */
+    public static function level(string $module): ?string
+    {
+        $role = self::role();
+        if ($role === null) return null;
+        if ($role === 'admin') return 'editar';
+        if (isset(self::RESTRICTED[$role])) {
+            return self::RESTRICTED[$role][$module] ?? null;
+        }
+        // subadmin: permissões definidas pelo diretor
+        if (self::$perms === null) {
+            self::$perms = [];
+            foreach (Database::all('SELECT modulo, nivel FROM permissoes WHERE usuario_id = :u', [':u' => self::id()]) as $p) {
+                self::$perms[$p['modulo']] = $p['nivel'];
+            }
+            self::$perms['dashboard'] = self::$perms['dashboard'] ?? 'ver';
+        }
+        // Configurações e usuários nunca são editáveis por sub-admin além do que o diretor liberou
+        return self::$perms[$module] ?? null;
+    }
+
+    public static function can(string $module, string $need = 'ver'): bool
+    {
+        $lvl = self::level($module);
+        if ($lvl === null) return false;
+        return $need === 'ver' || $lvl === 'editar';
+    }
+
+    /** Usuário pode entregar/receber rifas? (diretor habilita quem faz isso) */
+    public static function canHandleRifas(string $what = 'entregar'): bool
+    {
+        if (self::isAdmin()) return true;
+        $u = self::user();
+        if (!$u || !self::can('rifas', 'editar')) return false;
+        return $what === 'entregar' ? (bool) $u['pode_entregar_rifas'] : (bool) $u['pode_receber_rifas'];
+    }
+
+    public static function requireLogin(): void
+    {
+        if (!self::user()) {
+            if (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])) {
+                http_response_code(401);
+                exit;
+            }
+            redirect('login');
+        }
+    }
+
+    public static function require(string $module, string $need = 'ver'): void
+    {
         self::requireLogin();
-        $perfil = self::getPerfil();
-
-        if (!in_array($perfil, $allowedRoles, true)) {
-            http_response_code(403);
-            require_once __DIR__ . '/../views/layouts/header.php';
-            echo "<div class='container' style='margin-top: 50px;'><div class='alert alert-danger'><h2>Acesso Negado (403)</h2><p>Seu perfil ('{$perfil}') não possui permissão para acessar este recurso.</p></div></div>";
-            require_once __DIR__ . '/../views/layouts/footer.php';
-            exit;
+        if (!self::can($module, $need)) {
+            self::deny();
         }
     }
 
-    // RBAC: Verificação para Sub-Admin
-    public static function checkSubadminPermission(string $modulo, string $acao): bool {
-        if (self::getPerfil() === 'admin') return true;
-        if (self::getPerfil() !== 'subadmin') return false;
-
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT COUNT(*) FROM permissoes_subadmin WHERE usuario_id = :uid AND modulo = :modulo AND acao = :acao");
-        $stmt->execute([
-            ':uid' => $_SESSION['user_id'],
-            ':modulo' => $modulo,
-            ':acao' => $acao
-        ]);
-        return (int)$stmt->fetchColumn() > 0;
+    public static function requireAdmin(): void
+    {
+        self::requireLogin();
+        if (!self::isAdmin()) {
+            self::deny();
+        }
     }
 
-    // Regra Zero - Bloqueio de Acesso Restrito a 'coleta' e 'turma'
-    public static function checkBlockColetaTurma(): void {
-        $perfil = self::getPerfil();
-        if (in_array($perfil, ['coleta', 'turma'], true)) {
-            http_response_code(403);
-            require_once __DIR__ . '/../views/layouts/header.php';
-            echo "<div class='container' style='margin-top: 50px;'><div class='alert alert-danger'><h2>Acesso Restrito (403)</h2><p>Usuários de Coleta e Turma não possuem permissão para visualizar Financeiro, Ranking ou Pontuações Gerais.</p></div></div>";
-            require_once __DIR__ . '/../views/layouts/footer.php';
-            exit;
+    public static function deny(string $msg = 'Seu perfil não tem permissão para acessar este recurso.'): void
+    {
+        http_response_code(403);
+        View::render('errors/403', ['title' => 'Acesso negado', 'message' => $msg]);
+        exit;
+    }
+
+    /**
+     * Para perfis restritos, força o filtro na própria turma.
+     * Para os demais, retorna o filtro solicitado (ou null = todas).
+     */
+    public static function scopeTurma(?int $requested = null): ?int
+    {
+        if (self::isScoped()) {
+            $t = self::turmaId();
+            if (!$t) self::deny('Sua conta ainda não está vinculada a uma turma. Procure a direção.');
+            return $t;
         }
+        return $requested ?: null;
     }
 }

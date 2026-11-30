@@ -1,0 +1,55 @@
+<?php $edit = Auth::can('configuracoes', 'editar'); $dis = $edit ? '' : 'disabled'; $v = fn($k) => e($cfg[$k] ?? ''); ?>
+<div class="page-head">
+  <div><div class="eyebrow"><?= icon('settings', 'icon-sm') ?> Regras do evento</div><h1>Configurações</h1><p>Altere valores, prazos, percentuais e critérios sem precisar modificar o sistema.</p></div>
+  <div class="page-actions"><a class="btn btn-secondary" href="<?= url('pontuacao/regras') ?>"><?= icon('trophy') ?> Pontuação e metas</a></div>
+</div>
+<form method="post" action="<?= url('configuracoes/salvar') ?>" class="grid grid-side">
+  <?= csrf_field() ?><input type="hidden" name="_completo" value="1">
+  <div class="stack">
+    <div class="card"><div class="card-head"><div><h3>Evento</h3><p>Identificação exibida no sistema e nos relatórios</p></div></div>
+      <div class="card-body form-grid">
+        <div class="field col-6"><label class="req">Nome do evento</label><input type="text" name="cfg[evento_nome]" value="<?= $v('evento_nome') ?>" <?= $dis ?>></div>
+        <div class="field col-2"><label class="req">Ano</label><input type="number" name="cfg[evento_ano]" value="<?= $v('evento_ano') ?>" <?= $dis ?>></div>
+        <div class="field col-4"><label class="req">Escola organizadora</label><input type="text" name="cfg[escola_nome]" value="<?= $v('escola_nome') ?>" <?= $dis ?>></div>
+      </div></div>
+
+    <div class="card"><div class="card-head"><div><h3>Rifas</h3><p>Valores e prazos usados nos cálculos automáticos</p></div><?= icon('ticket', 'muted') ?></div>
+      <div class="card-body form-grid">
+        <div class="field col-4"><label class="req">Valor da rifa</label><div class="input-group"><span class="addon">R$</span><input type="text" inputmode="decimal" name="cfg[rifa_valor]" value="<?= number_format((float) $cfg['rifa_valor'], 2, ',', '') ?>" <?= $dis ?>></div><span class="hint">Padrão para novos lotes</span></div>
+        <div class="field col-4"><label class="req">Quantidade padrão por turma</label><input type="number" min="0" name="cfg[rifa_qtd_padrao]" value="<?= $v('rifa_qtd_padrao') ?>" <?= $dis ?>></div>
+        <div class="field col-4"><label>Valor mínimo de prestação</label><div class="input-group"><span class="addon">R$</span><input type="text" inputmode="decimal" name="cfg[rifa_valor_minimo]" value="<?= number_format((float) $cfg['rifa_valor_minimo'], 2, ',', '') ?>" <?= $dis ?>></div></div>
+        <div class="field col-6"><label class="req">Prazo para devolução / prestação de contas</label><div class="input-group"><input type="number" min="0" name="cfg[rifa_prazo_dias]" value="<?= $v('rifa_prazo_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Após a entrega do lote</span></div>
+        <div class="field col-6"><label class="req">Tolerância para pagamento</label><div class="input-group"><input type="number" min="0" name="cfg[rifa_prazo_pagamento_dias]" value="<?= $v('rifa_prazo_pagamento_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Após a prestação, para quitar valores pendentes</span></div>
+        <label class="switch col-6"><input type="checkbox" name="cfg[rifa_perdida_cobrar]" value="1" <?= checked($cfg['rifa_perdida_cobrar'] === '1') ?> <?= $dis ?>><span class="track"></span> Rifas perdidas devem ser pagas</label>
+        <label class="switch col-6"><input type="checkbox" name="cfg[rifa_usar_numeracao]" value="1" <?= checked($cfg['rifa_usar_numeracao'] === '1') ?> <?= $dis ?>><span class="track"></span> Usar numeração inicial/final (verificação)</label>
+      </div></div>
+
+    <div class="card"><div class="card-head"><div><h3>Divisão dos recursos</h3><p>Aplicada sobre a arrecadação das rifas</p></div><?= icon('pie', 'muted') ?></div>
+      <div class="card-body form-grid">
+        <div class="field col-6"><label class="req">Percentual destinado à turma</label><div class="input-group"><input type="number" step="0.5" min="0" max="100" id="pt" name="cfg[perc_turma]" value="<?= $v('perc_turma') ?>" data-perc-pair="#pe" <?= $dis ?>><span class="addon end">%</span></div></div>
+        <div class="field col-6"><label class="req">Percentual destinado à escola / organização</label><div class="input-group"><input type="number" step="0.5" min="0" max="100" id="pe" name="cfg[perc_escola]" value="<?= $v('perc_escola') ?>" <?= $dis ?>><span class="addon end">%</span></div></div>
+      </div></div>
+
+    <div class="card"><div class="card-head"><div><h3>Produtos e estoque</h3><p>Validade e categorias</p></div><?= icon('box', 'muted') ?></div>
+      <div class="card-body form-grid">
+        <div class="field col-6"><label class="req">Alertar vencimento com antecedência de</label><div class="input-group"><input type="number" min="0" name="cfg[validade_alerta_dias]" value="<?= $v('validade_alerta_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div></div>
+        <div class="field col-6"><label class="req">Validade mínima exigida pelo edital</label><div class="input-group"><input type="number" min="0" name="cfg[validade_minima_dias]" value="<?= $v('validade_minima_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Produtos abaixo disso exigem confirmação ao registrar</span></div>
+        <label class="switch col-12"><input type="checkbox" name="cfg[modulo_higiene]" value="1" <?= checked($cfg['modulo_higiene'] === '1') ?> <?= $dis ?>><span class="track"></span> Habilitar a categoria <b>Higiene</b> (opcional)</label>
+      </div></div>
+  </div>
+  <div class="stack">
+    <div class="card highlight"><div class="card-body">
+      <h3 style="font-size:15px">Aplicação imediata</h3>
+      <p class="small text-2 mt-1">As novas regras valem imediatamente para cálculos, alertas e relatórios. Lotes de rifas já entregues mantêm o valor unitário registrado na entrega.</p>
+      <?php if ($edit): ?><button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> Salvar configurações</button><?php else: ?><div class="alert alert-info mt-2"><?= icon('lock') ?><div class="small">Somente leitura.</div></div><?php endif; ?>
+    </div></div>
+    <div class="card"><div class="card-body">
+      <h3 style="font-size:15px">Outras regras</h3>
+      <ul class="list mt-1" style="margin:0 -20px">
+        <li class="list-item"><span class="li-icon"><?= icon('trophy') ?></span><div class="li-main"><a class="li-title" href="<?= url('pontuacao/regras') ?>">Pontuação e metas</a><div class="li-sub">Critérios da competição</div></div></li>
+        <li class="list-item"><span class="li-icon"><?= icon('users') ?></span><div class="li-main"><a class="li-title" href="<?= url('usuarios') ?>">Usuários e permissões</a><div class="li-sub">Quem pode acessar o sistema</div></div></li>
+        <li class="list-item"><span class="li-icon"><?= icon('home') ?></span><div class="li-main"><a class="li-title" href="<?= url('familias/escolas') ?>">Cestas por escola</a><div class="li-sub">Cotas definidas pelo Liceu</div></div></li>
+      </ul>
+    </div></div>
+  </div>
+</form>

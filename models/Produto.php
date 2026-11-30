@@ -1,189 +1,260 @@
 <?php
-require_once __DIR__ . '/../config/database.php';
+/**
+ * Produtos, lotes de produtos e movimentações de estoque.
+ */
+class Produto
+{
+    public const CATEGORIAS = [
+        'alimento'  => ['Alimentos', 'apple', '#16a34a'],
+        'roupa'     => ['Roupas', 'shirt', '#2563eb'],
+        'brinquedo' => ['Brinquedos', 'gift', '#d97706'],
+        'higiene'   => ['Higiene', 'droplet', '#0891b2'],
+    ];
 
-class Produto {
+    public const QUALIDADE = ['boa' => 'Boa', 'ruim' => 'Ruim'];
 
-    public static function getAll(): array {
-        $db = Database::getInstance();
-        $sql = "SELECT lp.*, t.nome as turma_nome, u.nome as usuario_nome 
-                FROM lotes_produtos lp
-                JOIN turmas t ON lp.turma_id = t.id
-                JOIN usuarios u ON lp.usuario_registro_id = u.id
-                ORDER BY lp.id DESC";
-        return $db->query($sql)->fetchAll();
+    /** Faixas etárias e tamanhos de roupa definidos no planejamento. */
+    public const ROUPA_FAIXAS = [
+        'bebe'        => ['Bebê', ['RN', 'PP', 'MM', 'GG']],
+        'crianca'     => ['Criança', ['PP', 'MM', 'GG']],
+        'adolescente' => ['Adolescente', ['P', 'M', 'G']],
+        'adulto'      => ['Adulto', ['P', 'M', 'G']],
+    ];
+
+    public const BRINQUEDO_FAIXAS = ['0-4' => '0–4 anos', '5+' => '5+ anos'];
+
+    public const ALIMENTO_TIPOS = [
+        'nao_perecivel' => 'Não perecível',
+        'perecivel'     => 'Perecível',
+        'bebida'        => 'Bebidas',
+        'outros'        => 'Outros',
+    ];
+
+    public static function categorias(): array
+    {
+        $c = self::CATEGORIAS;
+        if (Settings::get('modulo_higiene', '1') !== '1') unset($c['higiene']);
+        return $c;
     }
 
-    public static function getByTurma(int $turmaId): array {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT lp.*, t.nome as turma_nome, u.nome as usuario_nome 
-                              FROM lotes_produtos lp
-                              JOIN turmas t ON lp.turma_id = t.id
-                              JOIN usuarios u ON lp.usuario_registro_id = u.id
-                              WHERE lp.turma_id = :turma_id
-                              ORDER BY lp.id DESC");
-        $stmt->execute([':turma_id' => $turmaId]);
-        return $stmt->fetchAll();
+    public static function catLabel(?string $c): string
+    {
+        return self::CATEGORIAS[$c][0] ?? (string) $c;
     }
 
-    public static function criarLote(array $dados, array $detalhes): bool {
-        $db = Database::getInstance();
-        $db->beginTransaction();
+    public static function detalhe(array $p): string
+    {
+        $parts = [];
+        if ($p['categoria'] === 'roupa') {
+            if ($p['faixa_etaria']) $parts[] = self::ROUPA_FAIXAS[$p['faixa_etaria']][0] ?? $p['faixa_etaria'];
+            if ($p['tamanho']) $parts[] = 'Tam. ' . $p['tamanho'];
+        } elseif ($p['categoria'] === 'brinquedo') {
+            if ($p['faixa_etaria']) $parts[] = self::BRINQUEDO_FAIXAS[$p['faixa_etaria']] ?? $p['faixa_etaria'];
+        } elseif ($p['categoria'] === 'alimento') {
+            if ($p['subcategoria']) $parts[] = self::ALIMENTO_TIPOS[$p['subcategoria']] ?? $p['subcategoria'];
+        }
+        return implode(' · ', $parts);
+    }
 
-        try {
-            $codigo = 'LOTE-' . strtoupper(substr(uniqid(), -6));
-            $stmt = $db->prepare("INSERT INTO lotes_produtos (codigo_lote, turma_id, usuario_registro_id, categoria) 
-                                  VALUES (:codigo, :turma_id, :usuario_id, :categoria)");
-            $stmt->execute([
-                ':codigo' => $codigo,
-                ':turma_id' => $dados['turma_id'],
-                ':usuario_id' => $dados['usuario_registro_id'],
-                ':categoria' => $dados['categoria']
-            ]);
-            $loteId = (int)$db->lastInsertId();
+    /** Situação de validade: ok | proximo | vencido | null */
+    public static function situacaoValidade(?string $validade): ?string
+    {
+        if (!$validade) return null;
+        $hoje = today();
+        if ($validade < $hoje) return 'vencido';
+        $limite = date('Y-m-d', strtotime('+' . Settings::int('validade_alerta_dias') . ' days'));
+        return $validade <= $limite ? 'proximo' : 'ok';
+    }
 
-            if ($dados['categoria'] === 'roupa') {
-                $stmtR = $db->prepare("INSERT INTO produtos_roupas (lote_id, quantidade, qualidade, faixa_etaria) VALUES (:lote_id, :qtd, :qual, :faixa)");
-                $stmtR->execute([
-                    ':lote_id' => $loteId,
-                    ':qtd' => $detalhes['quantidade'],
-                    ':qual' => $detalhes['qualidade'],
-                    ':faixa' => $detalhes['faixa_etaria']
-                ]);
-            } elseif ($dados['categoria'] === 'brinquedo') {
-                $stmtB = $db->prepare("INSERT INTO produtos_brinquedos (lote_id, quantidade, faixa_etaria) VALUES (:lote_id, :qtd, :faixa)");
-                $stmtB->execute([
-                    ':lote_id' => $loteId,
-                    ':qtd' => $detalhes['quantidade'],
-                    ':faixa' => $detalhes['faixa_etaria']
-                ]);
-            } elseif ($dados['categoria'] === 'alimento') {
-                $stmtA = $db->prepare("INSERT INTO produtos_alimentos (lote_id, quantidade, tipo_alimento, data_validade, qualidade) VALUES (:lote_id, :qtd, :tipo, :validade, :qual)");
-                $stmtA->execute([
-                    ':lote_id' => $loteId,
-                    ':qtd' => $detalhes['quantidade'],
-                    ':tipo' => $detalhes['tipo_alimento'],
-                    ':validade' => $detalhes['data_validade'] ?: null,
-                    ':qual' => $detalhes['qualidade']
-                ]);
-            } elseif ($dados['categoria'] === 'higiene') {
-                $stmtH = $db->prepare("INSERT INTO produtos_higiene (lote_id, quantidade, descricao) VALUES (:lote_id, :qtd, :desc)");
-                $stmtH->execute([
-                    ':lote_id' => $loteId,
-                    ':qtd' => $detalhes['quantidade'],
-                    ':desc' => htmlspecialchars($detalhes['descricao'] ?? '', ENT_QUOTES, 'UTF-8')
+    public static function validadeBadge(?string $validade): string
+    {
+        $s = self::situacaoValidade($validade);
+        if ($s === null) return '<span class="muted">—</span>';
+        $txt = br_date($validade);
+        if ($s === 'vencido') return badge('Vencido · ' . $txt, 'danger');
+        if ($s === 'proximo') {
+            $d = days_between(today(), $validade);
+            return badge($txt . ' · ' . $d . 'd', 'warning');
+        }
+        return '<span>' . e($txt) . '</span>';
+    }
+
+    public static function nextLoteCodigo(string $categoria): string
+    {
+        $prefix = strtoupper(substr($categoria, 0, 3));
+        $n = (int) Database::value('SELECT COUNT(*) FROM lotes_produtos') + 1;
+        do {
+            $code = 'LT-' . $prefix . '-' . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
+            $n++;
+        } while (Database::value('SELECT COUNT(*) FROM lotes_produtos WHERE codigo = :c', [':c' => $code]));
+        return $code;
+    }
+
+    public static function find(int $id): ?array
+    {
+        return Database::one(
+            'SELECT p.*, l.codigo AS lote_codigo, t.nome AS turma_nome, u.nome AS usuario_nome
+             FROM produtos p JOIN lotes_produtos l ON l.id = p.lote_id JOIN turmas t ON t.id = p.turma_id
+             LEFT JOIN usuarios u ON u.id = p.usuario_id WHERE p.id = :id',
+            [':id' => $id]
+        );
+    }
+
+    public static function list(array $f = []): array
+    {
+        $w = ['1=1'];
+        $p = [];
+        if (!empty($f['turma_id']))  { $w[] = 'p.turma_id = :t'; $p[':t'] = $f['turma_id']; }
+        if (!empty($f['categoria'])) { $w[] = 'p.categoria = :c'; $p[':c'] = $f['categoria']; }
+        if (!empty($f['lote_id']))   { $w[] = 'p.lote_id = :l'; $p[':l'] = $f['lote_id']; }
+        if (!empty($f['q'])) {
+            $w[] = '(p.descricao LIKE :q OR l.codigo LIKE :q)';
+            $p[':q'] = '%' . $f['q'] . '%';
+        }
+        if (!empty($f['validade'])) {
+            $limite = date('Y-m-d', strtotime('+' . Settings::int('validade_alerta_dias') . ' days'));
+            if ($f['validade'] === 'vencido') { $w[] = 'p.validade < :h'; $p[':h'] = today(); }
+            if ($f['validade'] === 'proximo') { $w[] = 'p.validade >= :h AND p.validade <= :lim'; $p[':h'] = today(); $p[':lim'] = $limite; }
+        }
+        if (!empty($f['em_estoque'])) $w[] = 'p.quantidade > 0';
+        return Database::all(
+            'SELECT p.*, l.codigo AS lote_codigo, t.nome AS turma_nome
+             FROM produtos p JOIN lotes_produtos l ON l.id = p.lote_id JOIN turmas t ON t.id = p.turma_id
+             WHERE ' . implode(' AND ', $w) . ' ORDER BY p.id DESC',
+            $p
+        );
+    }
+
+    public static function lotes(?int $turmaId = null): array
+    {
+        $w = $turmaId ? 'WHERE l.turma_id = :t' : '';
+        return Database::all(
+            "SELECT l.*, t.nome AS turma_nome, u.nome AS usuario_nome,
+                    COUNT(p.id) AS itens, COALESCE(SUM(p.quantidade_inicial),0) AS total_inicial, COALESCE(SUM(p.quantidade),0) AS total_atual
+             FROM lotes_produtos l JOIN turmas t ON t.id = l.turma_id
+             LEFT JOIN usuarios u ON u.id = l.usuario_id
+             LEFT JOIN produtos p ON p.lote_id = l.id
+             $w GROUP BY l.id, l.codigo, l.turma_id, l.categoria, l.observacoes, l.usuario_id, l.criado_em, t.nome, u.nome
+             ORDER BY l.id DESC",
+            $turmaId ? [':t' => $turmaId] : []
+        );
+    }
+
+    /** Registra uma movimentação e atualiza o saldo do produto. */
+    public static function movimentar(int $produtoId, string $tipo, int $qtd, string $motivo = ''): void
+    {
+        $p = Database::one('SELECT * FROM produtos WHERE id = :id', [':id' => $produtoId]);
+        if (!$p) throw new RuntimeException('Produto não encontrado.');
+        if ($qtd <= 0) throw new RuntimeException('Informe uma quantidade maior que zero.');
+        $saldo = (int) $p['quantidade'];
+        $novo = $tipo === 'saida' ? $saldo - $qtd : $saldo + $qtd;
+        if ($novo < 0) throw new RuntimeException("Saldo insuficiente. Disponível: $saldo.");
+        Database::update('produtos', $produtoId, ['quantidade' => $novo, 'atualizado_em' => now()]);
+        Database::insert('movimentacoes_estoque', [
+            'produto_id' => $produtoId, 'tipo' => $tipo, 'quantidade' => $qtd,
+            'motivo' => $motivo, 'usuario_id' => Auth::id(), 'criado_em' => now(),
+        ]);
+    }
+
+    public static function movimentacoes(array $f = [], int $limit = 300): array
+    {
+        $w = ['1=1'];
+        $p = [];
+        if (!empty($f['turma_id']))   { $w[] = 'pr.turma_id = :t'; $p[':t'] = $f['turma_id']; }
+        if (!empty($f['produto_id'])) { $w[] = 'm.produto_id = :p'; $p[':p'] = $f['produto_id']; }
+        if (!empty($f['tipo']))       { $w[] = 'm.tipo = :tp'; $p[':tp'] = $f['tipo']; }
+        return Database::all(
+            'SELECT m.*, pr.descricao, pr.categoria, t.nome AS turma_nome, u.nome AS usuario_nome, l.codigo AS lote_codigo
+             FROM movimentacoes_estoque m
+             JOIN produtos pr ON pr.id = m.produto_id
+             JOIN lotes_produtos l ON l.id = pr.lote_id
+             JOIN turmas t ON t.id = pr.turma_id
+             LEFT JOIN usuarios u ON u.id = m.usuario_id
+             WHERE ' . implode(' AND ', $w) . ' ORDER BY m.id DESC LIMIT ' . (int) $limit,
+            $p
+        );
+    }
+
+    /** Totais por categoria (doado = quantidade inicial; estoque = saldo atual). */
+    public static function totaisPorCategoria(?int $turmaId = null): array
+    {
+        $w = $turmaId ? 'WHERE turma_id = :t' : '';
+        $rows = Database::all(
+            "SELECT categoria, COUNT(*) AS itens, COALESCE(SUM(quantidade_inicial),0) AS doado, COALESCE(SUM(quantidade),0) AS estoque
+             FROM produtos $w GROUP BY categoria",
+            $turmaId ? [':t' => $turmaId] : []
+        );
+        $out = [];
+        foreach (self::CATEGORIAS as $k => $c) {
+            $out[$k] = ['label' => $c[0], 'color' => $c[2], 'itens' => 0, 'doado' => 0, 'estoque' => 0];
+        }
+        foreach ($rows as $r) {
+            if (isset($out[$r['categoria']])) {
+                $out[$r['categoria']] = array_merge($out[$r['categoria']], [
+                    'itens' => (int) $r['itens'], 'doado' => (int) $r['doado'], 'estoque' => (int) $r['estoque'],
                 ]);
             }
-
-            // Registrar Movimentação de Estoque (Entrada)
-            $stmtM = $db->prepare("INSERT INTO movimentacoes_estoque (lote_id, tipo, quantidade, motivo, usuario_id) VALUES (:lote_id, 'entrada', :qtd, 'Cadastro Inicial', :uid)");
-            $stmtM->execute([
-                ':lote_id' => $loteId,
-                ':qtd' => $detalhes['quantidade'],
-                ':uid' => $dados['usuario_registro_id']
-            ]);
-
-            $db->commit();
-            return true;
-        } catch (Exception $e) {
-            $db->rollBack();
-            return false;
         }
+        return $out;
     }
 
-    /**
-     * Retorna o total de produtos agrupados por categoria
-     * Usado pelo Dashboard para gráfico de distribuição
-     */
-    public static function getResumoPorCategoria(?int $turmaId = null): array {
-        $db = Database::getInstance();
-
-        $cond = '';
-        $params = [];
-        if ($turmaId !== null) {
-            $cond = ' WHERE lp.turma_id = :tid';
-            $params[':tid'] = $turmaId;
-        }
-
-        $sql = "
-            SELECT 
-                lp.categoria,
-                COUNT(lp.id) AS total_lotes,
-                COALESCE(SUM(
-                    CASE lp.categoria
-                        WHEN 'roupa' THEN pr.quantidade
-                        WHEN 'brinquedo' THEN pb.quantidade
-                        WHEN 'alimento' THEN pa.quantidade
-                        WHEN 'higiene' THEN ph.quantidade
-                        ELSE 0
-                    END
-                ), 0) AS total_quantidade
-            FROM lotes_produtos lp
-            LEFT JOIN produtos_roupas pr ON pr.lote_id = lp.id
-            LEFT JOIN produtos_brinquedos pb ON pb.lote_id = lp.id
-            LEFT JOIN produtos_alimentos pa ON pa.lote_id = lp.id
-            LEFT JOIN produtos_higiene ph ON ph.lote_id = lp.id
-            {$cond}
-            GROUP BY lp.categoria
-            ORDER BY total_quantidade DESC
-        ";
-
-        $stmt = $db->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
+    public static function totais(?int $turmaId = null): array
+    {
+        $p = $turmaId ? [':t' => $turmaId] : [];
+        $w = $turmaId ? ' AND turma_id = :t' : '';
+        $limite = date('Y-m-d', strtotime('+' . Settings::int('validade_alerta_dias') . ' days'));
+        return [
+            'doado'    => (int) Database::value("SELECT COALESCE(SUM(quantidade_inicial),0) FROM produtos WHERE 1=1$w", $p),
+            'estoque'  => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE 1=1$w", $p),
+            'lotes'    => (int) Database::value('SELECT COUNT(*) FROM lotes_produtos WHERE 1=1' . $w, $p),
+            'itens'    => (int) Database::value("SELECT COUNT(*) FROM produtos WHERE 1=1$w", $p),
+            'proximos' => (int) Database::value("SELECT COUNT(*) FROM produtos WHERE quantidade > 0 AND validade >= :h AND validade <= :l$w", $p + [':h' => today(), ':l' => $limite]),
+            'vencidos' => (int) Database::value("SELECT COUNT(*) FROM produtos WHERE quantidade > 0 AND validade < :h$w", $p + [':h' => today()]),
+            'ruins'    => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE qualidade = 'ruim'$w", $p),
+        ];
     }
 
-    /**
-     * Retorna a evolução temporal de doações (agrupado por dia)
-     * Usado pelo Dashboard para gráfico de evolução
-     */
-    public static function getEvolucaoDoacoes(int $dias = 30, ?int $turmaId = null): array {
-        $db = Database::getInstance();
-
-        $cond = '';
-        $params = [':dias' => $dias];
-        if ($turmaId !== null) {
-            $cond = ' AND lp.turma_id = :tid';
-            $params[':tid'] = $turmaId;
+    /** Arrecadação (quantidade doada) por turma e categoria. */
+    public static function porTurma(): array
+    {
+        $rows = Database::all(
+            "SELECT t.id, t.nome, p.categoria, COALESCE(SUM(p.quantidade_inicial),0) AS doado, COALESCE(SUM(p.quantidade),0) AS estoque
+             FROM turmas t LEFT JOIN produtos p ON p.turma_id = t.id
+             WHERE t.ativo = 1 GROUP BY t.id, t.nome, p.categoria ORDER BY t.nome"
+        );
+        $out = [];
+        foreach ($rows as $r) {
+            $id = $r['id'];
+            if (!isset($out[$id])) {
+                $out[$id] = ['id' => $id, 'nome' => $r['nome'], 'total' => 0, 'estoque' => 0, 'cats' => array_fill_keys(array_keys(self::CATEGORIAS), 0)];
+            }
+            if ($r['categoria']) {
+                $out[$id]['cats'][$r['categoria']] = (int) $r['doado'];
+                $out[$id]['total'] += (int) $r['doado'];
+                $out[$id]['estoque'] += (int) $r['estoque'];
+            }
         }
-
-        $sql = "
-            SELECT 
-                DATE(lp.criado_em) AS data_registro,
-                COUNT(lp.id) AS total_lotes,
-                COALESCE(SUM(
-                    CASE lp.categoria
-                        WHEN 'roupa' THEN pr.quantidade
-                        WHEN 'brinquedo' THEN pb.quantidade
-                        WHEN 'alimento' THEN pa.quantidade
-                        WHEN 'higiene' THEN ph.quantidade
-                        ELSE 0
-                    END
-                ), 0) AS total_itens
-            FROM lotes_produtos lp
-            LEFT JOIN produtos_roupas pr ON pr.lote_id = lp.id
-            LEFT JOIN produtos_brinquedos pb ON pb.lote_id = lp.id
-            LEFT JOIN produtos_alimentos pa ON pa.lote_id = lp.id
-            LEFT JOIN produtos_higiene ph ON ph.lote_id = lp.id
-            WHERE lp.criado_em >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)
-            {$cond}
-            GROUP BY DATE(lp.criado_em)
-            ORDER BY data_registro ASC
-        ";
-
-        $stmt = $db->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
+        return array_values($out);
     }
 
-    /**
-     * Retorna detalhes de um lote específico (para validação de propriedade/RBAC)
-     */
-    public static function getDetalhesLote(int $loteId): ?array {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT * FROM lotes_produtos WHERE id = :id LIMIT 1");
-        $stmt->execute([':id' => $loteId]);
-        $res = $stmt->fetch();
-        return $res ?: null;
+    /** Evolução diária das doações (últimos N dias). */
+    public static function evolucao(int $dias = 14, ?int $turmaId = null): array
+    {
+        $inicio = date('Y-m-d', strtotime('-' . ($dias - 1) . ' days'));
+        $p = [':i' => $inicio . ' 00:00:00'];
+        $w = '';
+        if ($turmaId) { $w = ' AND turma_id = :t'; $p[':t'] = $turmaId; }
+        $rows = Database::all(
+            "SELECT SUBSTR(criado_em,1,10) AS dia, COALESCE(SUM(quantidade_inicial),0) AS total
+             FROM produtos WHERE criado_em >= :i$w GROUP BY SUBSTR(criado_em,1,10)",
+            $p
+        );
+        $map = array_column($rows, 'total', 'dia');
+        $out = [];
+        for ($i = 0; $i < $dias; $i++) {
+            $d = date('Y-m-d', strtotime("$inicio +$i days"));
+            $out[] = ['label' => date('d/m', strtotime($d)), 'value' => (int) ($map[$d] ?? 0)];
+        }
+        return $out;
     }
 }
-

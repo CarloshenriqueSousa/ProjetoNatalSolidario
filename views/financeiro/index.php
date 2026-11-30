@@ -1,63 +1,146 @@
-<div style="margin-bottom: 24px;">
-    <h2>💰 Módulo Financeiro & Divisão de Recursos</h2>
-    <p style="color: var(--text-muted);">Consolidação de Arrecadação de Rifas, Patrocinadores e Divisão Percentual de Verba.</p>
+<?php
+$edit = Auth::can('financeiro', 'editar');
+$pal = ['#0f9d6b', '#2f6fe4', '#7457e0', '#0e9aa7', '#d98a00', '#d42a42'];
+$mapCat = fn($rows) => array_values(array_map(fn($r, $i) => ['label' => Financeiro::catLabel($r['categoria']), 'value' => (float) $r['total'], 'color' => $pal[$i % 6]], $rows, array_keys($rows)));
+?>
+<div class="page-head">
+  <div><div class="eyebrow"><?= icon('wallet', 'icon-sm') ?> Recursos</div><h1>Financeiro</h1><p>Entradas, saídas, patrocínios e prestação de contas — com divisão automática entre turmas e escola.</p></div>
+  <div class="page-actions">
+    <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'financeiro', 'formato' => 'xlsx']) ?>"><?= icon('download') ?> Excel</a><?php endif; ?>
+    <?php if ($edit): ?>
+      <button class="btn btn-secondary" data-open="#modal-lanc" data-fill='{"id":"","tipo":"saida","categoria":"compras","descricao":"","valor":"","data":"<?= today() ?>","turma_id":"","observacoes":""}'><?= icon('arrow-up') ?> Nova saída</button>
+      <button class="btn btn-primary" data-open="#modal-lanc" data-fill='{"id":"","tipo":"entrada","categoria":"doacao","descricao":"","valor":"","data":"<?= today() ?>","turma_id":"","observacoes":""}'><?= icon('arrow-down') ?> Nova entrada</button>
+    <?php endif; ?>
+  </div>
 </div>
 
-<div class="division-widget" style="margin-bottom: 24px;">
-    <div class="division-card" style="border-top: 4px solid var(--accent);">
-        <h4>🏫 Cota Destinada à Escola (<?= $resumo['percentual_escola'] ?>%)</h4>
-        <div class="amount" style="color: var(--accent);">R$ <?= number_format($resumo['valor_escola'], 2, ',', '.') ?></div>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px;">Calculado sobre R$ <?= number_format($resumo['total_rifas'], 2, ',', '.') ?> de Rifas</p>
-    </div>
-
-    <div class="division-card" style="border-top: 4px solid var(--secondary);">
-        <h4>🎓 Cota Destinada às Turmas (<?= $resumo['percentual_turma'] ?>%)</h4>
-        <div class="amount" style="color: var(--secondary);">R$ <?= number_format($resumo['valor_turmas'], 2, ',', '.') ?></div>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px;">Verba proporcional a ser dividida entre as turmas</p>
-    </div>
+<div class="kpis">
+  <?= kpi('Total arrecadado', money($resumo['entradas']), 'arrow-down', 'success', money($resumo['rifas']) . ' em rifas') ?>
+  <?= kpi('Total utilizado', money($resumo['saidas']), 'arrow-up', 'danger', money($resumo['repasses']) . ' em repasses') ?>
+  <?= kpi('Saldo final', money($resumo['saldo']), 'wallet', $resumo['saldo'] >= 0 ? 'info' : 'danger', 'Entradas − saídas') ?>
+  <?= kpi('A receber (rifas)', money($rifas['pendente']), 'ticket', 'warning', $rifas['aguardando'] . ' lote(s) aguardando prestação') ?>
 </div>
 
+<div class="grid grid-main mb-3">
+  <div class="card">
+    <div class="card-head"><div><h3>Fluxo de caixa</h3><p>Últimos 30 dias</p></div><div class="legend"><span><i style="background:#0f9d6b"></i>Entradas</span><span><i style="background:#dc2f45"></i>Saídas</span></div></div>
+    <div class="card-body"><div class="chart" data-chart="bar" data-format="money" data-height="240" data-config="<?= chart_config(['labels' => array_column($fluxo, 'label'), 'series' => [['name' => 'Entradas', 'color' => '#0f9d6b', 'values' => array_column($fluxo, 'entrada')], ['name' => 'Saídas', 'color' => '#dc2f45', 'values' => array_column($fluxo, 'saida')]]]) ?>"></div></div>
+  </div>
+  <div class="card highlight">
+    <div class="card-head"><div><h3>Divisão dos recursos</h3><p>Sobre a arrecadação das rifas</p></div>
+      <?php if (Auth::can('configuracoes', 'editar')): ?><button class="btn btn-ghost btn-sm" data-open="#modal-perc"><?= icon('sliders') ?> Alterar</button><?php endif; ?></div>
+    <div class="card-body">
+      <div class="stacked-bar" style="height:14px"><span style="width:<?= $resumo['perc_turma'] ?>%;background:var(--violet)"></span><span style="width:<?= $resumo['perc_escola'] ?>%;background:var(--teal)"></span></div>
+      <div class="legend mt-1"><span><i style="background:var(--violet)"></i>Turmas <?= pct($resumo['perc_turma'], 0) ?></span><span><i style="background:var(--teal)"></i>Escola <?= pct($resumo['perc_escola'], 0) ?></span></div>
+      <dl class="dl mt-3">
+        <dt>Arrecadado em rifas</dt><dd><?= money($resumo['rifas']) ?></dd>
+        <dt>Destinado às turmas</dt><dd><?= money($resumo['parte_turmas']) ?></dd>
+        <dt>Já repassado</dt><dd><?= money($resumo['repasses']) ?></dd>
+        <dt>A repassar</dt><dd class="<?= $resumo['repasse_pendente'] > 0 ? 'neg' : '' ?>"><?= money($resumo['repasse_pendente']) ?></dd>
+        <dt class="total">Destinado à escola</dt><dd class="total"><?= money($resumo['parte_escola']) ?></dd>
+        <dt>Gastos da organização</dt><dd>− <?= money($resumo['gastos_escola']) ?></dd>
+        <dt class="total">Saldo da escola</dt><dd class="total <?= $resumo['saldo_escola'] < 0 ? 'neg' : 'pos' ?>"><?= money($resumo['saldo_escola']) ?></dd>
+      </dl>
+      <p class="xs muted mt-2">A parte da escola inclui patrocínios, doações e demais entradas.</p>
+    </div>
+  </div>
+</div>
+
+<div class="tabs" data-tabs>
+  <button data-tab="tab-lanc" class="active"><?= icon('receipt', 'icon-sm') ?> Lançamentos</button>
+  <button data-tab="tab-div"><?= icon('pie', 'icon-sm') ?> Divisão por turma</button>
+  <button data-tab="tab-cat"><?= icon('chart', 'icon-sm') ?> Por categoria</button>
+</div>
+
+<div class="tab-panel active" id="tab-lanc">
 <div class="card">
-    <div class="card-header">
-        <h3 class="card-title">📜 Extrato de Movimentações Financeiras Automatizadas</h3>
-    </div>
-
-    <div class="table-responsive">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Tipo</th>
-                    <th>Origem / Destino</th>
-                    <th>Descrição</th>
-                    <th>Valor</th>
-                    <th>Registrado Por</th>
-                    <th>Data</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($movimentacoes)): ?>
-                    <tr><td colspan="7" style="text-align: center; color: var(--text-muted);">Nenhuma movimentação registrada.</td></tr>
-                <?php else: ?>
-                    <?php foreach ($movimentacoes as $m): ?>
-                        <tr>
-                            <td>#<?= $m['id'] ?></td>
-                            <td>
-                                <span class="badge <?= ($m['tipo'] === 'entrada') ? 'badge-success' : 'badge-danger' ?>">
-                                    <?= htmlspecialchars(strtoupper($m['tipo']), ENT_QUOTES, 'UTF-8') ?>
-                                </span>
-                            </td>
-                            <td><strong><?= htmlspecialchars($m['origem_destino'], ENT_QUOTES, 'UTF-8') ?></strong></td>
-                            <td><?= htmlspecialchars($m['descricao'] ?? '-', ENT_QUOTES, 'UTF-8') ?></td>
-                            <td style="color: <?= ($m['tipo'] === 'entrada') ? '#2ecc71' : '#e74c3c' ?>; font-weight: bold;">
-                                <?= ($m['tipo'] === 'entrada') ? '+' : '-' ?> R$ <?= number_format($m['valor'], 2, ',', '.') ?>
-                            </td>
-                            <td><?= htmlspecialchars($m['usuario_nome'], ENT_QUOTES, 'UTF-8') ?></td>
-                            <td><?= date('d/m/Y H:i', strtotime($m['data_movimentacao'])) ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-            </tbody>
-        </table>
-    </div>
+  <form class="table-toolbar" method="get" data-autosubmit>
+    <input type="hidden" name="r" value="financeiro">
+    <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar descrição…" data-table-search="#tbl-fin"></div>
+    <select name="tipo"><option value="">Entradas e saídas</option><option value="entrada" <?= selected($f['tipo'], 'entrada') ?>>Entradas</option><option value="saida" <?= selected($f['tipo'], 'saida') ?>>Saídas</option></select>
+    <select name="categoria"><option value="">Todas as categorias</option>
+      <?php foreach (Financeiro::CATEGORIAS as $t => $cats): ?><optgroup label="<?= $t === 'entrada' ? 'Entradas' : 'Saídas' ?>"><?php foreach ($cats as $k => $l): ?><option value="<?= $k ?>" <?= selected($f['categoria'], $k) ?>><?= e($l) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select>
+    <input type="date" name="de" value="<?= e($f['de']) ?>" title="De"><input type="date" name="ate" value="<?= e($f['ate']) ?>" title="Até">
+  </form>
+  <div class="table-wrap">
+    <table class="table" id="tbl-fin" data-sortable>
+      <thead><tr><th data-sort>Data</th><th data-sort>Descrição</th><th data-sort>Categoria</th><th data-sort>Turma</th><th data-sort="num" class="num">Valor</th><th>Origem</th><th></th></tr></thead>
+      <tbody>
+      <?php $tot = 0; foreach ($movs as $m): $tot += $m['tipo'] === 'entrada' ? $m['valor'] : -$m['valor']; $auto = $m['lote_rifa_id'] || $m['patrocinio_id']; ?>
+        <tr>
+          <td class="small nowrap" data-value="<?= e($m['data']) ?>"><?= br_date($m['data']) ?></td>
+          <td><div class="cell-title"><?= e($m['descricao']) ?></div><?php if ($m['observacoes']): ?><div class="cell-sub"><?= e($m['observacoes']) ?></div><?php endif; ?></td>
+          <td><?= badge(Financeiro::catLabel($m['categoria']), $m['tipo'] === 'entrada' ? 'success' : 'danger') ?></td>
+          <td class="small"><?= e($m['turma_nome'] ?? '—') ?></td>
+          <td class="num strong <?= $m['tipo'] === 'entrada' ? 'pos' : 'neg' ?>" data-value="<?= $m['tipo'] === 'entrada' ? $m['valor'] : -$m['valor'] ?>"><?= $m['tipo'] === 'entrada' ? '+' : '−' ?> <?= money($m['valor']) ?></td>
+          <td class="small"><?php if ($m['lote_rifa_id']): ?><a href="<?= url('rifas/ver', ['id' => $m['lote_rifa_id']]) ?>" class="tag mono"><?= e($m['lote_codigo']) ?></a><?php elseif ($m['patrocinio_id']): ?><a href="<?= url('patrocinio') ?>" class="tag">Patrocínio</a><?php else: ?><span class="muted"><?= e($m['usuario_nome'] ?? 'Manual') ?></span><?php endif; ?></td>
+          <td class="actions"><?php if ($edit && !$auto): ?>
+            <button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-lanc" data-fill='<?= e(json_encode(['id' => $m['id'], 'tipo' => $m['tipo'], 'categoria' => $m['categoria'], 'descricao' => $m['descricao'], 'valor' => number_format($m['valor'], 2, ',', ''), 'data' => $m['data'], 'turma_id' => $m['turma_id'], 'observacoes' => $m['observacoes']])) ?>'><?= icon('edit') ?></button>
+            <form method="post" action="<?= url('financeiro/excluir') ?>" style="display:inline" data-confirm="Excluir este lançamento?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $m['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm"><?= icon('trash') ?></button></form>
+          <?php elseif ($auto): ?><span class="muted" title="Lançamento automático"><?= icon('lock', 'icon-sm') ?></span><?php endif; ?></td>
+        </tr>
+      <?php endforeach; ?>
+      <?php if (!$movs): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhum lançamento', '', 'receipt') ?></td></tr><?php endif; ?>
+      </tbody>
+      <?php if ($movs): ?><tfoot><tr><td colspan="4">Saldo do período filtrado</td><td class="num <?= $tot < 0 ? 'neg' : 'pos' ?>"><?= money($tot) ?></td><td colspan="2"></td></tr></tfoot><?php endif; ?>
+    </table>
+  </div>
 </div>
+</div>
+
+<div class="tab-panel" id="tab-div">
+  <div class="card">
+    <div class="card-head"><div><h3>Divisão por turma</h3><p>Cálculo automático: arrecadado em rifas × <?= pct($resumo['perc_turma'], 0) ?> para a turma</p></div></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Turma</th><th class="num">Arrecadado</th><th class="num">Parte da turma</th><th class="num">Parte da escola</th><th class="num">Repassado</th><th class="num">A repassar</th><th></th></tr></thead>
+      <tbody><?php foreach ($divisao as $d): ?>
+        <tr><td class="cell-title"><?= e($d['nome']) ?></td><td class="num"><?= money($d['arrecadado']) ?></td><td class="num strong"><?= money($d['parte_turma']) ?></td><td class="num"><?= money($d['parte_escola']) ?></td>
+          <td class="num"><?= money($d['repassado']) ?></td><td class="num <?= $d['a_repassar'] > 0 ? 'neg strong' : 'muted' ?>"><?= money($d['a_repassar']) ?></td>
+          <td class="actions"><?php if ($edit && $d['a_repassar'] > 0): ?><button class="btn btn-secondary btn-xs" data-open="#modal-repasse" data-fill='<?= e(json_encode(['turma_id' => $d['id'], 'valor' => number_format($d['a_repassar'], 2, ',', ''), 'turma_nome' => $d['nome']])) ?>'><?= icon('arrow-right', 'icon-sm') ?> Repassar</button><?php endif; ?></td></tr>
+      <?php endforeach; ?></tbody>
+      <tfoot><tr><td>Total</td><td class="num"><?= money(array_sum(array_column($divisao, 'arrecadado'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'parte_turma'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'parte_escola'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'repassado'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'a_repassar'))) ?></td><td></td></tr></tfoot>
+    </table></div>
+  </div>
+</div>
+
+<div class="tab-panel" id="tab-cat">
+  <div class="grid grid-2">
+    <div class="card"><div class="card-head"><h3>Entradas por categoria</h3></div><div class="card-body"><div class="chart" data-chart="donut" data-format="money" data-config="<?= chart_config(['centerLabel' => 'entradas', 'items' => $mapCat($entCat)]) ?>"></div></div></div>
+    <div class="card"><div class="card-head"><h3>Saídas por categoria</h3></div><div class="card-body"><div class="chart" data-chart="donut" data-format="money" data-config="<?= chart_config(['centerLabel' => 'saídas', 'items' => $mapCat($saiCat)]) ?>"></div></div></div>
+  </div>
+</div>
+
+<?php if ($edit): ?>
+<dialog class="modal" id="modal-lanc"><form method="post" action="<?= url('financeiro/salvar') ?>" data-scope><?= csrf_field() ?><input type="hidden" name="id">
+  <div class="modal-head"><div><h3>Lançamento financeiro</h3><p>Registro de entrada ou saída de recursos.</p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-body form-grid">
+    <div class="field col-12"><div class="segmented">
+      <label><input type="radio" name="tipo" value="entrada"><span><?= icon('arrow-down', 'icon-sm') ?> Entrada</span></label>
+      <label><input type="radio" name="tipo" value="saida"><span><?= icon('arrow-up', 'icon-sm') ?> Saída</span></label>
+    </div></div>
+    <div class="field col-6" data-show-when="tipo=entrada"><label class="req">Categoria</label><select name="categoria"><?php foreach (Financeiro::CATEGORIAS['entrada'] as $k => $l): if ($k === 'rifas') continue; ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-6" data-show-when="tipo=saida"><label class="req">Categoria</label><select name="categoria"><?php foreach (Financeiro::CATEGORIAS['saida'] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-6"><label class="req">Valor</label><div class="input-group"><span class="addon">R$</span><input type="text" name="valor" inputmode="decimal" required placeholder="0,00"></div></div>
+    <div class="field col-12"><label class="req">Descrição</label><input type="text" name="descricao" required placeholder="Ex.: Compra de itens para as cestas"></div>
+    <div class="field col-6"><label class="req">Data</label><input type="date" name="data" required></div>
+    <div class="field col-6"><label>Turma relacionada</label><select name="turma_id"><option value="">—</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>"><?= e($t['nome']) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-12"><label>Observações</label><textarea name="observacoes" style="min-height:64px"></textarea></div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Salvar</button></div></form></dialog>
+
+<dialog class="modal" id="modal-repasse"><form method="post" action="<?= url('financeiro/repasse') ?>"><?= csrf_field() ?><input type="hidden" name="turma_id">
+  <div class="modal-head"><div><h3>Repasse à turma</h3><p data-text="turma_nome"></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-body form-grid"><div class="field col-6"><label class="req">Valor</label><div class="input-group"><span class="addon">R$</span><input type="text" name="valor" inputmode="decimal" required></div></div>
+    <div class="field col-12"><label>Observações</label><input type="text" name="observacoes"></div></div>
+  <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Registrar repasse</button></div></form></dialog>
+<?php endif; ?>
+
+<?php if (Auth::can('configuracoes', 'editar')): ?>
+<dialog class="modal" id="modal-perc"><form method="post" action="<?= url('configuracoes/salvar') ?>"><?= csrf_field() ?><input type="hidden" name="_voltar" value="financeiro">
+  <div class="modal-head"><div><h3>Divisão percentual</h3><p>As porcentagens podem ser alteradas conforme a necessidade do projeto.</p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-body form-grid">
+    <div class="field col-6"><label>Destinado às turmas</label><div class="input-group"><input type="number" step="0.5" min="0" max="100" name="cfg[perc_turma]" id="perc-t" value="<?= e(Settings::get('perc_turma')) ?>" data-perc-pair="#perc-e"><span class="addon end">%</span></div></div>
+    <div class="field col-6"><label>Destinado à escola</label><div class="input-group"><input type="number" step="0.5" min="0" max="100" name="cfg[perc_escola]" id="perc-e" value="<?= e(Settings::get('perc_escola')) ?>"><span class="addon end">%</span></div></div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Salvar</button></div></form></dialog>
+<?php endif; ?>
