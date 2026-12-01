@@ -6,7 +6,15 @@ $mapCat = fn($rows) => array_values(array_map(fn($r, $i) => ['label' => Financei
 <div class="page-head">
   <div><div class="eyebrow"><?= icon('wallet', 'icon-sm') ?> Recursos</div><h1>Financeiro</h1><p>Entradas, saídas, patrocínios e prestação de contas — com divisão automática entre turmas e escola.</p></div>
   <div class="page-actions">
-    <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'financeiro', 'formato' => 'xlsx']) ?>"><?= icon('download') ?> Excel</a><?php endif; ?>
+    <?php if (Auth::can('relatorios')): ?>
+      <div class="dropdown" data-dropdown>
+        <button class="btn btn-secondary" type="button" data-dropdown-toggle><?= icon('download') ?> Exportar para <?= icon('chevron-down', 'icon-sm') ?></button>
+        <div class="dropdown-menu">
+          <a href="<?= url('relatorios/exportar', ['tipo' => 'financeiro', 'formato' => 'xlsx']) ?>"><?= icon('download') ?> Excel (.xlsx)</a>
+          <a href="<?= url('relatorios/exportar', ['tipo' => 'financeiro', 'formato' => 'pdf']) ?>"><?= icon('download') ?> PDF</a>
+        </div>
+      </div>
+    <?php endif; ?>
     <?php if ($edit): ?>
       <button class="btn btn-secondary" data-open="#modal-lanc" data-fill='{"id":"","tipo":"saida","categoria":"compras","descricao":"","valor":"","data":"<?= today() ?>","turma_id":"","observacoes":""}'><?= icon('arrow-up') ?> Nova saída</button>
       <button class="btn btn-primary" data-open="#modal-lanc" data-fill='{"id":"","tipo":"entrada","categoria":"doacao","descricao":"","valor":"","data":"<?= today() ?>","turma_id":"","observacoes":""}'><?= icon('arrow-down') ?> Nova entrada</button>
