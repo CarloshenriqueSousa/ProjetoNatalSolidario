@@ -6,7 +6,7 @@
 <div class="kpis">
   <?= kpi('Prestações pendentes', (string) count($p['prestacao']), 'clock', 'warning', count(array_filter($p['prestacao'], fn($l) => $l['status'] === 'em_atraso')) . ' em atraso') ?>
   <?= kpi('Aguardando conferência', (string) count($p['conferir']), 'check-circle', 'info') ?>
-  <?= kpi('Pagamentos pendentes', (string) count($p['pagamentos']), 'dollar', 'danger', money(array_sum(array_map(fn($l) => $l['valor_esperado'] - $l['valor_entregue'], $p['pagamentos'])))) ?>
+  <?= kpi('Pagamentos pendentes', (string) count($p['pagamentos']), 'dollar', 'danger', money(Financeiro::fromCents(array_sum(array_map(fn($l) => Financeiro::toCents($l['valor_esperado']) - Financeiro::toCents($l['valor_entregue']), $p['pagamentos']))))) ?>
   <?= kpi('Rifas não devolvidas', num(array_sum(array_map(fn($l) => $l['quantidade'] - $l['qtd_vendida'] - $l['qtd_devolvida'] - $l['qtd_perdida'], $p['naoDevolvidas']))), 'undo', 'violet', count($p['naoDevolvidas']) . ' lote(s)') ?>
 </div>
 
@@ -35,7 +35,7 @@
     <?php if ($p['pagamentos']): ?><div class="table-wrap"><table class="table table-compact">
       <thead><tr><th>Turma</th><th>Lote</th><th class="num">Pendente</th><th>Limite</th><th></th></tr></thead>
       <tbody><?php foreach ($p['pagamentos'] as $l): ?>
-        <tr><td><?= e($l['turma_nome']) ?></td><td><a class="mono" href="<?= url('rifas/ver', ['id' => $l['id']]) ?>"><?= e($l['codigo']) ?></a></td><td class="num neg strong"><?= money($l['valor_esperado'] - $l['valor_entregue']) ?></td>
+        <tr><td><?= e($l['turma_nome']) ?></td><td><a class="mono" href="<?= url('rifas/ver', ['id' => $l['id']]) ?>"><?= e($l['codigo']) ?></a></td><td class="num neg strong"><?= money(Rifa::valorPendente($l)) ?></td>
           <td class="small"><?= br_date($l['limite_pagamento']) ?></td><td><?= $l['atrasado'] ? badge('Atrasado', 'danger') : badge('No prazo', 'warning') ?></td></tr>
       <?php endforeach; ?></tbody></table></div><?php else: ?><?= empty_state('Nenhum pagamento pendente', '', 'check-circle') ?><?php endif; ?>
   </div>

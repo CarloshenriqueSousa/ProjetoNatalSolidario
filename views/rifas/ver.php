@@ -49,12 +49,12 @@ $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
     <?php $i++; endforeach; ?>
   </div>
   <?php if ($atrasado): ?><div class="alert alert-danger mt-2"><?= icon('alert') ?><div><b>Prestação de contas em atraso</b>O prazo terminou em <?= br_date($l['data_prevista']) ?> (<?= days_between($l['data_prevista'], today()) ?> dia(s) de atraso).</div></div><?php endif; ?>
-  <?php if ($st === 'com_divergencia'): ?><div class="alert alert-warning mt-2"><?= icon('alert') ?><div><b>Divergência encontrada</b><?= $calc['pendentes'] ? $calc['pendentes'] . ' rifa(s) sem destino informado. ' : '' ?><?= abs($l['diferenca']) >= 0.01 ? 'Diferença de ' . money($l['diferenca']) . ' entre o valor esperado e o entregue.' : '' ?></div></div><?php endif; ?>
+  <?php if ($st === 'com_divergencia'): ?><div class="alert alert-warning mt-2"><?= icon('alert') ?><div><b>Divergência encontrada</b><?= $calc['pendentes'] ? $calc['pendentes'] . ' rifa(s) sem destino informado. ' : '' ?><?= Financeiro::toCents($l['diferenca']) !== 0 ? 'Diferença de ' . money($l['diferenca']) . ' entre o valor esperado e o entregue.' : '' ?></div></div><?php endif; ?>
 </div></div>
 <?php endif; ?>
 
 <div class="kpis">
-  <?= kpi('Rifas entregues', num($l['quantidade']), 'ticket', 'info', 'Valor total ' . money($l['quantidade'] * $l['valor_unitario'])) ?>
+  <?= kpi('Rifas entregues', num($l['quantidade']), 'ticket', 'info', 'Valor total ' . money(money_from_cents((int) $l['quantidade'] * Financeiro::toCents($l['valor_unitario'])))) ?>
   <?= kpi('Vendidas', $prest ? num($l['qtd_vendida']) : '—', 'trending', 'violet', $prest ? pct($calc['percentual']) . ' do lote' : 'Informado na prestação') ?>
   <?= kpi('Devolvidas / perdidas', num($l['qtd_devolvida']) . ' <span class="muted" style="font-size:16px">/ ' . num($l['qtd_perdida']) . '</span>', 'undo', 'warning', $restante . ' em aberto') ?>
   <?= kpi('Recebido', $prest ? money($l['valor_entregue']) : '—', 'wallet', $prest && $l['diferenca'] < 0 ? 'danger' : 'success', $prest ? 'Esperado ' . money($l['valor_esperado']) : 'Aguardando prestação') ?>
@@ -157,17 +157,17 @@ $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
       <li><b>Aprovada</b>: finaliza o lote.</li><li><b>Pendente</b>: mantém aguardando nova conferência.</li>
       <li><b>Com divergência</b>: mantém no painel de pendências.</li><li><b>Rejeitada</b>: a turma deve refazer a prestação.</li>
     </ul>
-    <?php if ($l['valor_entregue'] < $l['valor_esperado']): ?>
-      <label class="check mt-2" data-show-when="conferencia=aprovada"><input type="checkbox" name="aprovar_com_pendencia" value="1"> <span>Aprovar mesmo com <?= money($l['valor_esperado'] - $l['valor_entregue']) ?> pendente</span></label>
+    <?php if (Financeiro::toCents($l['valor_entregue']) < Financeiro::toCents($l['valor_esperado'])): ?>
+      <label class="check mt-2" data-show-when="conferencia=aprovada"><input type="checkbox" name="aprovar_com_pendencia" value="1"> <span>Aprovar mesmo com <?= money(Rifa::valorPendente($l)) ?> pendente</span></label>
     <?php endif; ?>
     <div class="field mt-2"><label>Observações da conferência</label><textarea name="observacoes"></textarea></div>
   </div>
   <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Registrar conferência</button></div></form></dialog>
 
 <dialog class="modal" id="m-pagamento"><form method="post" action="<?= url('rifas/pagamento', ['id' => $l['id']]) ?>"><?= csrf_field() ?>
-  <div class="modal-head"><div><h3>Pagamento complementar</h3><p>Pendente: <?= money(max(0, $l['valor_esperado'] - $l['valor_entregue'])) ?></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-head"><div><h3>Pagamento complementar</h3><p>Pendente: <?= money(Rifa::valorPendente($l)) ?></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
   <div class="modal-body form-grid">
-    <div class="field col-6"><label class="req">Valor recebido</label><div class="input-group"><span class="addon">R$</span><input type="text" name="valor" inputmode="decimal" value="<?= number_format(max(0, $l['valor_esperado'] - $l['valor_entregue']), 2, ',', '') ?>" required></div></div>
+    <div class="field col-6"><label class="req">Valor recebido</label><div class="input-group"><span class="addon">R$</span><input type="text" name="valor" inputmode="decimal" value="<?= e(str_replace('.', ',', Rifa::valorPendente($l))) ?>" required></div></div>
     <div class="field col-6"><label>Pago por</label><input type="text" name="pago_por" value="<?= e($l['lider_nome']) ?>"></div>
     <div class="field col-12"><label>Observações</label><input type="text" name="observacoes"></div>
   </div>

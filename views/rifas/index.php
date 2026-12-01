@@ -44,7 +44,7 @@
           <td class="num"><?= num($l['quantidade']) ?></td>
           <td class="num"><?= $prest ? num($l['qtd_vendida']) : '<span class="muted">—</span>' ?></td>
           <td class="num"><?= num($l['qtd_devolvida']) ?></td>
-          <td class="num" data-value="<?= $l['valor_esperado'] ?>"><?= $prest ? money($l['valor_esperado']) : '<span class="muted" title="Potencial máximo">≤ ' . money($l['quantidade'] * $l['valor_unitario']) . '</span>' ?></td>
+          <td class="num" data-value="<?= $l['valor_esperado'] ?>"><?= $prest ? money($l['valor_esperado']) : '<span class="muted" title="Potencial máximo">≤ ' . money(money_from_cents((int) $l['quantidade'] * Financeiro::toCents($l['valor_unitario']))) . '</span>' ?></td>
           <td class="num" data-value="<?= $l['valor_entregue'] ?>"><?= $prest ? '<span class="' . ($l['diferenca'] < 0 ? 'neg' : 'pos') . '">' . money($l['valor_entregue']) . '</span>' : '<span class="muted">—</span>' ?></td>
           <td class="small nowrap" data-value="<?= e($l['data_prevista']) ?>"><?= br_date($l['data_prevista']) ?></td>
           <td data-value="<?= e($l['status']) ?>"><?= Rifa::statusBadge($l['status']) ?></td>

@@ -81,11 +81,18 @@ class RifasController extends Controller
         $errors = $this->required(['turma_id' => 'Turma', 'quantidade' => 'Quantidade de rifas', 'data_prevista' => 'Prazo para prestação de contas']);
         $qtd = input_int('quantidade');
         if ($qtd <= 0) $errors[] = 'A quantidade de rifas deve ser maior que zero.';
-        $unit = Auth::isAdmin() ? input_money('valor_unitario') : ($atual ? (float) $atual['valor_unitario'] : Settings::float('rifa_valor'));
-        if ($unit <= 0) $errors[] = 'O valor unitário da rifa deve ser maior que zero.';
-        $dataEntrega = input_date('data_entrega') ?: today();
+        $unitCents = Auth::isAdmin()
+            ? input_money_cents('valor_unitario')
+            : parse_money_cents((string) ($atual['valor_unitario'] ?? Settings::get('rifa_valor')));
+        if ($unitCents === null || $unitCents <= 0) $errors[] = 'Informe um valor unitário válido e maior que zero.';
+        elseif ($qtd > 0 && $unitCents > intdiv(999999999999, $qtd)) $errors[] = 'O valor esperado do lote excede o limite financeiro.';
+        $unit = $unitCents === null ? '0.00' : money_from_cents($unitCents);
+        $dataEntregaRaw = (string) input('data_entrega', '');
+        $dataEntrega = $dataEntregaRaw === '' ? today() : input_date('data_entrega');
         $prevista = input_date('data_prevista');
-        if ($prevista && $prevista < $dataEntrega) $errors[] = 'O prazo de prestação não pode ser anterior à data de entrega.';
+        if ($dataEntrega === null) $errors[] = 'Informe uma data de entrega válida.';
+        if ($prevista === null) $errors[] = 'Informe um prazo de prestação válido.';
+        if ($prevista !== null && $dataEntrega !== null && $prevista < $dataEntrega) $errors[] = 'O prazo de prestação não pode ser anterior à data de entrega.';
         if ($atual && $qtd < ($atual['qtd_vendida'] + $atual['qtd_devolvida'] + $atual['qtd_perdida'])) $errors[] = 'A quantidade não pode ser menor que o total já vendido/devolvido/perdido.';
         $ni = (string) input('numero_inicial', '') !== '' ? input_int('numero_inicial') : null;
         $nf = (string) input('numero_final', '') !== '' ? input_int('numero_final') : null;
@@ -113,7 +120,7 @@ class RifasController extends Controller
                        'numero_inicial' => 'Nº inicial', 'numero_final' => 'Nº final'];
             $diff = [];
             foreach ($labels as $k => $lb) {
-                if ((string) ($atual[$k] ?? '') !== (string) ($data[$k] ?? '') && !($k === 'valor_unitario' && (float) $atual[$k] == (float) $data[$k])) {
+                if ((string) ($atual[$k] ?? '') !== (string) ($data[$k] ?? '') && !($k === 'valor_unitario' && Financeiro::toCents($atual[$k]) === Financeiro::toCents($data[$k]))) {
                     $diff[] = "$lb: \"" . ($atual[$k] ?? '—') . '" → "' . ($data[$k] ?? '—') . '"';
                 }
             }
@@ -133,7 +140,7 @@ class RifasController extends Controller
                 'criado_em' => now(),
             ];
             $id = Database::insert('lotes_rifas', $data);
-            Rifa::historico($id, 'Lote cadastrado', null, 'disponivel', "$qtd rifas × " . money($unit) . ' = ' . money($qtd * $unit));
+            Rifa::historico($id, 'Lote cadastrado', null, 'disponivel', "$qtd rifas × " . money($unit) . ' = ' . money(money_from_cents($qtd * ($unitCents ?? 0))));
             if ($entregar) {
                 Rifa::historico($id, 'Entrega à turma', 'disponivel', 'entregue', 'Recebido por ' . ($data['recebedor_turma'] ?: $data['lider_nome'] ?: '—'));
             }
@@ -152,7 +159,7 @@ class RifasController extends Controller
             'title' => 'Lote ' . $l['codigo'], 'l' => $l,
             'devolucoes' => Rifa::devolucoes((int) $l['id']),
             'historico' => Rifa::historicoLote((int) $l['id']),
-            'calc' => Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], (float) $l['valor_entregue']),
+            'calc' => Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], $l['valor_entregue']),
         ]);
     }
 
@@ -246,15 +253,18 @@ class RifasController extends Controller
         $v = input_int('qtd_vendida');
         $d = input_int('qtd_devolvida');
         $p = input_int('qtd_perdida');
-        $ent = input_money('valor_entregue');
+        $entCents = input_money_cents('valor_entregue');
         $errors = [];
-        if ($v < 0 || $d < 0 || $p < 0 || $ent < 0) $errors[] = 'Os valores não podem ser negativos.';
+        if ($entCents === null) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
+        elseif ($v < 0 || $d < 0 || $p < 0 || $entCents < 0) $errors[] = 'Os valores não podem ser negativos.';
         if ($d < (int) $l['qtd_devolvida']) $errors[] = 'Já existem ' . $l['qtd_devolvida'] . ' rifas devolvidas registradas. O total devolvido não pode ser menor.';
         if ($v + $d + $p > (int) $l['quantidade']) $errors[] = 'Vendidas + devolvidas + perdidas ultrapassam a quantidade entregue (' . $l['quantidade'] . ').';
         if (!input('prestacao_responsavel')) $errors[] = 'Informe quem está prestando contas.';
-        if ($ent > 0 && $ent < Settings::float('rifa_valor_minimo')) $errors[] = 'Valor abaixo do mínimo configurado para prestação (' . money(Settings::float('rifa_valor_minimo')) . ').';
+        $minimoCents = Financeiro::toCents(Settings::get('rifa_valor_minimo', '0'));
+        if ($entCents !== null && $entCents > 0 && $entCents < $minimoCents) $errors[] = 'Valor abaixo do mínimo configurado para prestação (' . money(Settings::get('rifa_valor_minimo', '0')) . ').';
         if ($errors) $this->fail($errors, 'rifas/prestacao', ['id' => $l['id']]);
 
+        $ent = money_from_cents($entCents);
         $calc = Rifa::calcular($l, $v, $d, $p, $ent);
         $novo = $calc['divergente'] ? 'com_divergencia' : 'prestacao_realizada';
         $hoje = today();
@@ -307,8 +317,9 @@ class RifasController extends Controller
             'rejeitada'   => ($l['data_prevista'] && $l['data_prevista'] < today()) ? 'em_atraso' : 'aguardando_prestacao',
             default       => $l['status'],
         };
-        if ($res === 'aprovada' && $l['valor_entregue'] < $l['valor_esperado'] && !input('aprovar_com_pendencia')) {
-            flash('error', 'Há ' . money($l['valor_esperado'] - $l['valor_entregue']) . ' pendente. Registre o pagamento complementar ou confirme a aprovação com pendência.');
+        $pendenteCents = max(0, Financeiro::toCents($l['valor_esperado']) - Financeiro::toCents($l['valor_entregue']));
+        if ($res === 'aprovada' && $pendenteCents > 0 && !input('aprovar_com_pendencia')) {
+            flash('error', 'Há ' . money(money_from_cents($pendenteCents)) . ' pendente. Registre o pagamento complementar ou confirme a aprovação com pendência.');
             back();
         }
         Database::update('lotes_rifas', (int) $l['id'], [
@@ -326,15 +337,31 @@ class RifasController extends Controller
         $this->exige('receber');
         $this->post();
         $l = $this->lote();
-        $valor = input_money('valor');
-        if ($valor <= 0 || !$l['data_prestacao'] || $l['status'] === 'cancelado') {
+        $valorCents = input_money_cents('valor');
+        if ($valorCents === null || $valorCents <= 0 || !$l['data_prestacao'] || $l['status'] === 'cancelado') {
             flash('error', 'Informe um valor válido. O pagamento só pode ser registrado após a prestação de contas.');
             back();
         }
-        Database::run('UPDATE lotes_rifas SET valor_entregue = valor_entregue + :v, atualizado_em = :n WHERE id = :id', [':v' => $valor, ':n' => now(), ':id' => $l['id']]);
-        $novoStatus = $this->recalcular((int) $l['id']);
-        Rifa::historico((int) $l['id'], 'Pagamento complementar', $l['status'], $novoStatus, money($valor) . ' recebido de ' . (input('pago_por') ?: '—') . (input('observacoes') ? ' · ' . input('observacoes') : ''));
-        Audit::log('rifas', 'pagamento_complementar', (int) $l['id'], money($valor));
+        $valor = money_from_cents($valorCents);
+        try {
+            $novoStatus = Database::transaction(function () use ($l, $valorCents, $valor): string {
+                $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
+                $atual = Database::one('SELECT * FROM lotes_rifas WHERE id = :id' . $lock, [':id' => $l['id']]);
+                if (!$atual || !$atual['data_prestacao'] || $atual['status'] === 'cancelado') {
+                    throw new DomainException('O lote não aceita pagamentos neste status.');
+                }
+                $totalCents = Financeiro::toCents($atual['valor_entregue']) + $valorCents;
+                if ($totalCents > 999999999999) throw new DomainException('O valor recebido ultrapassa o limite financeiro.');
+                Database::update('lotes_rifas', (int) $l['id'], ['valor_entregue' => money_from_cents($totalCents), 'atualizado_em' => now()]);
+                $novo = $this->recalcular((int) $l['id']);
+                Rifa::historico((int) $l['id'], 'Pagamento complementar', $atual['status'], $novo, money($valor) . ' recebido de ' . (input('pago_por') ?: '—') . (input('observacoes') ? ' · ' . input('observacoes') : ''));
+                Audit::log('rifas', 'pagamento_complementar', (int) $l['id'], money($valor));
+                return $novo;
+            });
+        } catch (DomainException $e) {
+            flash('error', $e->getMessage());
+            back();
+        }
         flash('success', 'Pagamento de ' . money($valor) . ' registrado.');
         redirect('rifas/ver', ['id' => $l['id']]);
     }
@@ -343,7 +370,7 @@ class RifasController extends Controller
     private function recalcular(int $id): string
     {
         $l = Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $id]);
-        $c = Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], (float) $l['valor_entregue']);
+        $c = Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], $l['valor_entregue']);
         $status = $l['status'];
         if (in_array($status, ['prestacao_realizada', 'com_divergencia'], true)) {
             $status = $c['divergente'] ? 'com_divergencia' : 'prestacao_realizada';
@@ -361,16 +388,30 @@ class RifasController extends Controller
         $this->post();
         $l = $this->lote();
         $motivo = trim((string) input('motivo'));
-        if (in_array($l['status'], ['finalizado', 'cancelado'], true) || $motivo === '') {
-            flash('error', 'Informe o motivo. Lotes finalizados não podem ser cancelados.');
+        if ($motivo === '') {
+            flash('error', 'Informe o motivo do cancelamento.');
             back();
         }
-        $anterior = $l['status'];
-        Database::update('lotes_rifas', (int) $l['id'], ['status' => 'cancelado', 'motivo_cancelamento' => $motivo, 'atualizado_em' => now()]);
-        $l['status'] = 'cancelado';
-        Rifa::sincronizarFinanceiro($l);
-        Rifa::historico((int) $l['id'], 'Lote cancelado/anulado', $anterior, 'cancelado', $motivo);
-        Audit::log('rifas', 'cancelou_lote', (int) $l['id'], $motivo);
+        try {
+            Database::transaction(function () use ($l, $motivo): void {
+                $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
+                $atual = Database::one('SELECT * FROM lotes_rifas WHERE id = :id' . $lock, [':id' => $l['id']]);
+                if (!$atual || in_array($atual['status'], ['finalizado', 'cancelado'], true)) {
+                    throw new DomainException('Lotes finalizados ou já cancelados não podem ser cancelados novamente.');
+                }
+                $anterior = $atual['status'];
+                Database::update('lotes_rifas', (int) $l['id'], [
+                    'status' => 'cancelado', 'motivo_cancelamento' => $motivo, 'atualizado_em' => now(),
+                ]);
+                $atual['status'] = 'cancelado';
+                Rifa::sincronizarFinanceiro($atual);
+                Rifa::historico((int) $l['id'], 'Lote cancelado/anulado', $anterior, 'cancelado', $motivo);
+                Audit::log('rifas', 'cancelou_lote', (int) $l['id'], $motivo);
+            });
+        } catch (DomainException $e) {
+            flash('error', $e->getMessage());
+            back();
+        }
         flash('success', 'Lote cancelado. O registro foi mantido no histórico.');
         redirect('rifas/ver', ['id' => $l['id']]);
     }

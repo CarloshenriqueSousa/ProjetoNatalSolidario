@@ -172,17 +172,18 @@ class Relatorio
                 ];
 
             case 'financeiro':
-                $r = Financeiro::resumo();
-                $movs = Financeiro::list(['de' => $p['de'] ?? null, 'ate' => $p['ate'] ?? null]);
+                $periodo = ['de' => $p['de'] ?? null, 'ate' => $p['ate'] ?? null];
+                $r = Financeiro::resumo($periodo);
+                $movs = Financeiro::list($periodo);
                 return [
                     'titulo' => 'Relatório Financeiro', 'subtitulo' => 'Divisão: ' . pct($r['perc_turma'], 0) . ' turmas / ' . pct($r['perc_escola'], 0) . ' escola',
                     'resumo' => [['Entradas', money($r['entradas'])], ['Saídas', money($r['saidas'])], ['Saldo final', money($r['saldo'])], ['A repassar às turmas', money($r['repasse_pendente'])]],
                     'secoes' => [
                         ['titulo' => 'Lançamentos', 'colunas' => [['Data', 'date'], ['Tipo', 'text'], ['Categoria', 'text'], ['Descrição', 'text'], ['Turma', 'text'], ['Valor', 'money']],
                          'linhas' => array_map(fn($m) => [$m['data'], $m['tipo'] === 'entrada' ? 'Entrada' : 'Saída', Financeiro::catLabel($m['categoria']), $m['descricao'], $m['turma_nome'], $m['tipo'] === 'entrada' ? $m['valor'] : -$m['valor']], $movs),
-                         'total' => ['Saldo', '', '', '', '', array_sum(array_map(fn($m) => $m['tipo'] === 'entrada' ? $m['valor'] : -$m['valor'], $movs))]],
+                         'total' => ['Saldo', '', '', '', '', Financeiro::fromCents(array_sum(array_map(fn($m) => ($m['tipo'] === 'entrada' ? 1 : -1) * Financeiro::toCents($m['valor']), $movs)))]],
                         ['titulo' => 'Divisão por turma', 'colunas' => [['Turma', 'text'], ['Arrecadado', 'money'], ['Parte da turma', 'money'], ['Parte da escola', 'money'], ['Repassado', 'money'], ['A repassar', 'money']],
-                         'linhas' => array_map(fn($d) => [$d['nome'], $d['arrecadado'], $d['parte_turma'], $d['parte_escola'], $d['repassado'], $d['a_repassar']], Financeiro::divisaoPorTurma())],
+                         'linhas' => array_map(fn($d) => [$d['nome'], $d['arrecadado'], $d['parte_turma'], $d['parte_escola'], $d['repassado'], $d['a_repassar']], Financeiro::divisaoPorTurma($periodo))],
                     ],
                 ];
 

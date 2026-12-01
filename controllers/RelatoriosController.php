@@ -155,13 +155,13 @@ class RelatoriosController extends Controller
         header('Content-Disposition: attachment; filename="' . $nome . '.csv"');
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF"); // BOM para o Excel reconhecer UTF-8
-        fputcsv($out, [$r['titulo']], ';');
-        fputcsv($out, [$r['subtitulo']], ';');
-        foreach ($r['resumo'] as $kv) fputcsv($out, $kv, ';');
+        fputcsv($out, [$r['titulo']], ';', '"', '');
+        fputcsv($out, [$r['subtitulo']], ';', '"', '');
+        foreach ($r['resumo'] as $kv) fputcsv($out, $kv, ';', '"', '');
         foreach ($r['secoes'] as $s) {
-            fputcsv($out, [], ';');
-            fputcsv($out, [$s['titulo']], ';');
-            fputcsv($out, array_column($s['colunas'], 0), ';');
+            fputcsv($out, [], ';', '"', '');
+            fputcsv($out, [$s['titulo']], ';', '"', '');
+            fputcsv($out, array_column($s['colunas'], 0), ';', '"', '');
             $lines = $s['linhas'];
             if (!empty($s['total'])) $lines[] = $s['total'];
             foreach ($lines as $l) {
@@ -174,7 +174,7 @@ class RelatoriosController extends Controller
                         default => (string) ($v ?? ''),
                     };
                 }
-                fputcsv($out, $vals, ';');
+                fputcsv($out, $vals, ';', '"', '');
             }
         }
         fclose($out);
