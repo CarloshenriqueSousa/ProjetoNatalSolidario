@@ -25,6 +25,12 @@ php -S 127.0.0.1:8000 -t public
 ```
 Acesse `http://127.0.0.1:8000`.
 
+### Testes
+Requer PDO SQLite habilitado no PHP CLI.
+```bash
+php tests/financeiro.php
+```
+
 ### Opção C: SQLite (sem MySQL)
 Crie `config/config.local.php` com `<?php return ['DB_DRIVER' => 'sqlite'];` e rode:
 ```bash
