@@ -6,12 +6,19 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const parseMoney = (v) => {
-    v = String(v || '').replace(/[R$\s]/g, '');
-    if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.');
-    return parseFloat(v) || 0;
+  const parseMoneyCents = (v) => {
+    const s = String(v || '').replace(/[R$\s]/g, '');
+    const match = s.match(/^([+-]?)(?:(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?|(\d+)\.(\d{1,2}))$/);
+    if (!match) return 0;
+    const whole = (match[2] || match[4]).replace(/\./g, '');
+    const fraction = match[3] || match[5] || '';
+    const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+    return match[1] === '-' ? -cents : cents;
   };
-  window.NS = { brl, parseMoney };
+  const brlCents = (cents) => brl(cents / 100);
+  const moneyInputCents = (cents) => `${Math.trunc(cents / 100)},${String(Math.abs(cents % 100)).padStart(2, '0')}`;
+  const parseMoney = (v) => parseMoneyCents(v) / 100;
+  window.NS = { brl, parseMoney, brlCents, parseMoneyCents };
 
   /* ---------- Tema ---------- */
   const syncThemeIcon = () => {
@@ -236,22 +243,22 @@
   /* ---------- Cálculo automático da prestação de contas de rifas ---------- */
   const calc = $('[data-rifa-calc]');
   if (calc) {
-    const qtd = +calc.dataset.quantidade, unit = +calc.dataset.unit, cobrar = calc.dataset.cobrarPerdidas === '1';
+    const qtd = +calc.dataset.quantidade, unitCents = parseMoneyCents(calc.dataset.unit), cobrar = calc.dataset.cobrarPerdidas === '1';
     const f = (n) => calc.querySelector(`[name="${n}"]`);
     const out = (n) => $(`[data-out="${n}"]`);
     const run = () => {
       const v = +f('qtd_vendida').value || 0, d = +f('qtd_devolvida').value || 0, p = +f('qtd_perdida').value || 0;
-      const ent = parseMoney(f('valor_entregue').value);
+      const entCents = parseMoneyCents(f('valor_entregue').value);
       const pend = qtd - v - d - p;
-      const esp = (v + (cobrar ? p : 0)) * unit;
-      const dif = ent - esp;
+      const esperadoCents = (v + (cobrar ? p : 0)) * unitCents;
+      const diferencaCents = entCents - esperadoCents;
       out('pendentes').textContent = pend;
       out('pendentes').className = pend === 0 ? 'pos' : 'neg';
-      out('esperado').textContent = brl(esp);
-      out('diferenca').textContent = (dif > 0 ? '+' : '') + brl(dif);
-      out('diferenca').className = Math.abs(dif) < 0.01 ? 'pos' : 'neg';
+      out('esperado').textContent = brlCents(esperadoCents);
+      out('diferenca').textContent = (diferencaCents > 0 ? '+' : '') + brlCents(diferencaCents);
+      out('diferenca').className = diferencaCents === 0 ? 'pos' : 'neg';
       out('percentual').textContent = (qtd ? (v / qtd * 100) : 0).toFixed(1).replace('.', ',') + '%';
-      const ok = pend === 0 && Math.abs(dif) < 0.01;
+      const ok = pend === 0 && diferencaCents === 0;
       const st = out('status');
       st.className = 'badge badge-' + (pend < 0 ? 'danger' : ok ? 'teal' : 'danger');
       st.textContent = pend < 0 ? 'Quantidades excedem o lote' : ok ? 'Prestação realizada' : 'Com divergência';
@@ -260,7 +267,7 @@
     $$('[data-fill-esperado]', calc).forEach((b) => b.addEventListener('click', (e) => {
       e.preventDefault();
       const v = +f('qtd_vendida').value || 0, p = +f('qtd_perdida').value || 0;
-      f('valor_entregue').value = ((v + (cobrar ? p : 0)) * unit).toFixed(2).replace('.', ',');
+      f('valor_entregue').value = moneyInputCents((v + (cobrar ? p : 0)) * unitCents);
       run();
     }));
     run();
@@ -271,8 +278,8 @@
   if (ent) {
     const run = () => {
       const q = +ent.querySelector('[name=quantidade]').value || 0;
-      const u = parseMoney(ent.querySelector('[name=valor_unitario]').value);
-      $('[data-out=total]').textContent = brl(q * u);
+      const unitCents = parseMoneyCents(ent.querySelector('[name=valor_unitario]').value);
+      $('[data-out=total]').textContent = brlCents(q * unitCents);
     };
     ent.addEventListener('input', run); run();
   }

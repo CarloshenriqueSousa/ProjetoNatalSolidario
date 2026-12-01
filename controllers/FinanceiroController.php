@@ -26,18 +26,30 @@ class FinanceiroController extends Controller
     {
         Auth::require('financeiro', 'editar');
         $this->post();
-        $tipo = input('tipo') === 'saida' ? 'saida' : 'entrada';
+        $tipo = (string) input('tipo');
         $cat = (string) input('categoria');
         $errors = $this->required(['descricao' => 'Descrição', 'data' => 'Data']);
+        if (!in_array($tipo, ['entrada', 'saida'], true)) $errors[] = 'Selecione um tipo de lançamento válido.';
         if (!isset(Financeiro::CATEGORIAS[$tipo][$cat])) $errors[] = 'Selecione uma categoria válida.';
         if ($cat === 'rifas') $errors[] = 'Entradas de rifas são lançadas automaticamente pela prestação de contas.';
-        $valor = input_money('valor');
-        if ($valor <= 0) $errors[] = 'Informe um valor maior que zero.';
+        if ($cat === 'patrocinio') $errors[] = 'Registre contribuições em dinheiro pelo módulo Patrocínio.';
+        if ($cat === 'repasse') $errors[] = 'Use a ação “Repassar” na divisão por turma para registrar repasses.';
+        $valorCents = input_money_cents('valor');
+        if ($valorCents === null) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
+        elseif ($valorCents <= 0) $errors[] = 'Informe um valor maior que zero.';
+        $data = input_date('data');
+        if ($data === null) $errors[] = 'Informe uma data válida.';
+        $descricao = (string) input('descricao', '');
+        if (mb_strlen($descricao) > 255) $errors[] = 'A descrição deve ter no máximo 255 caracteres.';
+        $turmaId = input_int('turma_id') ?: null;
+        if ($turmaId !== null && !Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => $turmaId])) {
+            $errors[] = 'Selecione uma turma válida.';
+        }
         if ($errors) $this->fail($errors, 'financeiro');
         $id = input_int('id');
         $data = [
-            'tipo' => $tipo, 'categoria' => $cat, 'descricao' => input('descricao'), 'valor' => $valor,
-            'data' => input_date('data') ?: today(), 'turma_id' => input_int('turma_id') ?: null, 'observacoes' => input('observacoes'),
+            'tipo' => $tipo, 'categoria' => $cat, 'descricao' => $descricao, 'valor' => money_from_cents($valorCents),
+            'data' => $data, 'turma_id' => $turmaId, 'observacoes' => input('observacoes'),
         ];
         if ($id) {
             $atual = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => $id]);
@@ -46,13 +58,13 @@ class FinanceiroController extends Controller
                 redirect('financeiro');
             }
             Database::update('financeiro', $id, $data);
-            Audit::log('financeiro', 'editou_lancamento', $id, $data['descricao'] . ' ' . money($valor));
+            Audit::log('financeiro', 'editou_lancamento', $id, $data['descricao'] . ' ' . money($data['valor']));
         } else {
             $data += ['usuario_id' => Auth::id(), 'criado_em' => now()];
             $id = Database::insert('financeiro', $data);
-            Audit::log('financeiro', 'novo_lancamento', $id, "$tipo · {$data['descricao']} · " . money($valor));
+            Audit::log('financeiro', 'novo_lancamento', $id, "$tipo · {$data['descricao']} · " . money($data['valor']));
         }
-        flash('success', ($tipo === 'entrada' ? 'Entrada' : 'Saída') . ' de ' . money($valor) . ' registrada.');
+        flash('success', ($tipo === 'entrada' ? 'Entrada' : 'Saída') . ' de ' . money($data['valor']) . ' registrada.');
         redirect('financeiro');
     }
 
@@ -61,18 +73,33 @@ class FinanceiroController extends Controller
         Auth::require('financeiro', 'editar');
         $this->post();
         $tid = input_int('turma_id');
-        $valor = input_money('valor');
-        $t = Database::one('SELECT nome FROM turmas WHERE id = :id', [':id' => $tid]);
-        if (!$t || $valor <= 0) {
+        $valorCents = input_money_cents('valor');
+        if ($tid <= 0 || $valorCents === null || $valorCents <= 0) {
             flash('error', 'Informe a turma e um valor válido.');
             redirect('financeiro');
         }
-        $id = Database::insert('financeiro', [
-            'tipo' => 'saida', 'categoria' => 'repasse', 'descricao' => 'Repasse à turma ' . $t['nome'], 'valor' => $valor,
-            'data' => today(), 'turma_id' => $tid, 'observacoes' => input('observacoes'), 'usuario_id' => Auth::id(), 'criado_em' => now(),
-        ]);
-        Audit::log('financeiro', 'repasse_turma', $id, $t['nome'] . ' ' . money($valor));
-        flash('success', 'Repasse de ' . money($valor) . ' para ' . $t['nome'] . ' registrado.');
+        try {
+            [$id, $nomeTurma] = Database::transaction(function () use ($tid, $valorCents): array {
+                $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
+                $t = Database::one('SELECT nome FROM turmas WHERE id = :id AND ativo = 1' . $lock, [':id' => $tid]);
+                if (!$t) throw new DomainException('A turma selecionada não está ativa.');
+                $pendenteCents = Financeiro::repassePendenteTurmaCents($tid);
+                if ($valorCents > $pendenteCents) {
+                    throw new DomainException('O valor do repasse excede o saldo pendente da turma.');
+                }
+                $id = Database::insert('financeiro', [
+                    'tipo' => 'saida', 'categoria' => 'repasse', 'descricao' => 'Repasse à turma ' . $t['nome'],
+                    'valor' => money_from_cents($valorCents), 'data' => today(), 'turma_id' => $tid,
+                    'observacoes' => input('observacoes'), 'usuario_id' => Auth::id(), 'criado_em' => now(),
+                ]);
+                return [$id, $t['nome']];
+            });
+        } catch (DomainException $e) {
+            flash('error', $e->getMessage());
+            redirect('financeiro');
+        }
+        Audit::log('financeiro', 'repasse_turma', $id, $nomeTurma . ' ' . money(money_from_cents($valorCents)));
+        flash('success', 'Repasse de ' . money(money_from_cents($valorCents)) . ' para ' . $nomeTurma . ' registrado.');
         redirect('financeiro');
     }
 

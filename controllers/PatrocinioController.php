@@ -87,23 +87,30 @@ class PatrocinioController extends Controller
         $pid = input_int('patrocinador_id');
         $p = Database::one('SELECT * FROM patrocinadores WHERE id = :id', [':id' => $pid]);
         $tipo = (string) input('tipo');
-        $valor = input_money('valor');
+        $valorRaw = (string) input('valor', '');
+        $valorCents = $valorRaw === '' ? 0 : parse_money_cents($valorRaw);
+        $dataRaw = (string) input('data', '');
+        $data = $dataRaw === '' ? today() : input_date('data');
         $qtd = input_int('quantidade');
         $errors = [];
         if (!$p) $errors[] = 'Patrocinador não encontrado.';
         if (!isset(self::TIPOS[$tipo])) $errors[] = 'Selecione o tipo de patrocínio.';
-        if ($tipo === 'dinheiro' && $valor <= 0) $errors[] = 'Informe o valor em dinheiro.';
-        if ($tipo !== 'dinheiro' && $qtd <= 0 && $valor <= 0) $errors[] = 'Informe a quantidade ou o valor estimado.';
+        if ($data === null) $errors[] = 'Informe uma data válida.';
+        if ($valorCents === null || abs($valorCents) > 999999999999) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
+        elseif ($valorCents < 0) $errors[] = 'O valor não pode ser negativo.';
+        if ($tipo === 'dinheiro' && $valorCents <= 0) $errors[] = 'Informe o valor em dinheiro.';
+        if ($tipo !== 'dinheiro' && $qtd <= 0 && $valorCents <= 0) $errors[] = 'Informe a quantidade ou o valor estimado.';
         if ($errors) $this->fail($errors, 'patrocinio/ver', ['id' => $pid]);
-        Database::transaction(function () use ($p, $tipo, $valor, $qtd) {
+        $valor = money_from_cents($valorCents);
+        Database::transaction(function () use ($p, $tipo, $valor, $qtd, $data) {
             $cid = Database::insert('patrocinios', [
                 'patrocinador_id' => $p['id'], 'tipo' => $tipo, 'valor' => $valor, 'quantidade' => $qtd,
-                'descricao' => input('descricao'), 'data' => input_date('data') ?: today(), 'usuario_id' => Auth::id(), 'criado_em' => now(),
+                'descricao' => input('descricao'), 'data' => $data, 'usuario_id' => Auth::id(), 'criado_em' => now(),
             ]);
             if ($tipo === 'dinheiro') {
                 Database::insert('financeiro', [
                     'tipo' => 'entrada', 'categoria' => 'patrocinio', 'descricao' => 'Patrocínio — ' . $p['nome'], 'valor' => $valor,
-                    'data' => input_date('data') ?: today(), 'patrocinio_id' => $cid, 'observacoes' => input('descricao'),
+                    'data' => $data, 'patrocinio_id' => $cid, 'observacoes' => input('descricao'),
                     'usuario_id' => Auth::id(), 'criado_em' => now(),
                 ]);
             }

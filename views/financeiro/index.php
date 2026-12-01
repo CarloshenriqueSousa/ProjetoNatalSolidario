@@ -66,7 +66,7 @@ $mapCat = fn($rows) => array_values(array_map(fn($r, $i) => ['label' => Financei
     <table class="table" id="tbl-fin" data-sortable>
       <thead><tr><th data-sort>Data</th><th data-sort>Descrição</th><th data-sort>Categoria</th><th data-sort>Turma</th><th data-sort="num" class="num">Valor</th><th>Origem</th><th></th></tr></thead>
       <tbody>
-      <?php $tot = 0; foreach ($movs as $m): $tot += $m['tipo'] === 'entrada' ? $m['valor'] : -$m['valor']; $auto = $m['lote_rifa_id'] || $m['patrocinio_id']; ?>
+      <?php $totCents = 0; foreach ($movs as $m): $totCents += ($m['tipo'] === 'entrada' ? 1 : -1) * Financeiro::toCents($m['valor']); $auto = $m['lote_rifa_id'] || $m['patrocinio_id']; $locked = $auto || ($m['tipo'] === 'saida' && $m['categoria'] === 'repasse'); ?>
         <tr>
           <td class="small nowrap" data-value="<?= e($m['data']) ?>"><?= br_date($m['data']) ?></td>
           <td><div class="cell-title"><?= e($m['descricao']) ?></div><?php if ($m['observacoes']): ?><div class="cell-sub"><?= e($m['observacoes']) ?></div><?php endif; ?></td>
@@ -74,15 +74,15 @@ $mapCat = fn($rows) => array_values(array_map(fn($r, $i) => ['label' => Financei
           <td class="small"><?= e($m['turma_nome'] ?? '—') ?></td>
           <td class="num strong <?= $m['tipo'] === 'entrada' ? 'pos' : 'neg' ?>" data-value="<?= $m['tipo'] === 'entrada' ? $m['valor'] : -$m['valor'] ?>"><?= $m['tipo'] === 'entrada' ? '+' : '−' ?> <?= money($m['valor']) ?></td>
           <td class="small"><?php if ($m['lote_rifa_id']): ?><a href="<?= url('rifas/ver', ['id' => $m['lote_rifa_id']]) ?>" class="tag mono"><?= e($m['lote_codigo']) ?></a><?php elseif ($m['patrocinio_id']): ?><a href="<?= url('patrocinio') ?>" class="tag">Patrocínio</a><?php else: ?><span class="muted"><?= e($m['usuario_nome'] ?? 'Manual') ?></span><?php endif; ?></td>
-          <td class="actions"><?php if ($edit && !$auto): ?>
-            <button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-lanc" data-fill='<?= e(json_encode(['id' => $m['id'], 'tipo' => $m['tipo'], 'categoria' => $m['categoria'], 'descricao' => $m['descricao'], 'valor' => number_format($m['valor'], 2, ',', ''), 'data' => $m['data'], 'turma_id' => $m['turma_id'], 'observacoes' => $m['observacoes']])) ?>'><?= icon('edit') ?></button>
+          <td class="actions"><?php if ($edit && !$locked): ?>
+            <button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-lanc" data-fill='<?= e(json_encode(['id' => $m['id'], 'tipo' => $m['tipo'], 'categoria' => $m['categoria'], 'descricao' => $m['descricao'], 'valor' => str_replace('.', ',', Financeiro::fromCents(Financeiro::toCents($m['valor']))), 'data' => $m['data'], 'turma_id' => $m['turma_id'], 'observacoes' => $m['observacoes']])) ?>'><?= icon('edit') ?></button>
             <form method="post" action="<?= url('financeiro/excluir') ?>" style="display:inline" data-confirm="Excluir este lançamento?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $m['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm"><?= icon('trash') ?></button></form>
-          <?php elseif ($auto): ?><span class="muted" title="Lançamento automático"><?= icon('lock', 'icon-sm') ?></span><?php endif; ?></td>
+          <?php elseif ($locked): ?><span class="muted" title="<?= $auto ? 'Lançamento automático' : 'Repasse gerenciado pela divisão por turma' ?>"><?= icon('lock', 'icon-sm') ?></span><?php endif; ?></td>
         </tr>
       <?php endforeach; ?>
       <?php if (!$movs): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhum lançamento', '', 'receipt') ?></td></tr><?php endif; ?>
       </tbody>
-      <?php if ($movs): ?><tfoot><tr><td colspan="4">Saldo do período filtrado</td><td class="num <?= $tot < 0 ? 'neg' : 'pos' ?>"><?= money($tot) ?></td><td colspan="2"></td></tr></tfoot><?php endif; ?>
+      <?php if ($movs): ?><tfoot><tr><td colspan="4">Saldo do período filtrado</td><td class="num <?= $totCents < 0 ? 'neg' : 'pos' ?>"><?= money(Financeiro::fromCents($totCents)) ?></td><td colspan="2"></td></tr></tfoot><?php endif; ?>
     </table>
   </div>
 </div>
@@ -98,7 +98,7 @@ $mapCat = fn($rows) => array_values(array_map(fn($r, $i) => ['label' => Financei
           <td class="num"><?= money($d['repassado']) ?></td><td class="num <?= $d['a_repassar'] > 0 ? 'neg strong' : 'muted' ?>"><?= money($d['a_repassar']) ?></td>
           <td class="actions"><?php if ($edit && $d['a_repassar'] > 0): ?><button class="btn btn-secondary btn-xs" data-open="#modal-repasse" data-fill='<?= e(json_encode(['turma_id' => $d['id'], 'valor' => number_format($d['a_repassar'], 2, ',', ''), 'turma_nome' => $d['nome']])) ?>'><?= icon('arrow-right', 'icon-sm') ?> Repassar</button><?php endif; ?></td></tr>
       <?php endforeach; ?></tbody>
-      <tfoot><tr><td>Total</td><td class="num"><?= money(array_sum(array_column($divisao, 'arrecadado'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'parte_turma'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'parte_escola'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'repassado'))) ?></td><td class="num"><?= money(array_sum(array_column($divisao, 'a_repassar'))) ?></td><td></td></tr></tfoot>
+      <tfoot><tr><td>Total</td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'arrecadado'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'parte_turma'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'parte_escola'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'repassado'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'a_repassar'))))) ?></td><td></td></tr></tfoot>
     </table></div>
   </div>
 </div>
@@ -118,8 +118,8 @@ $mapCat = fn($rows) => array_values(array_map(fn($r, $i) => ['label' => Financei
       <label><input type="radio" name="tipo" value="entrada"><span><?= icon('arrow-down', 'icon-sm') ?> Entrada</span></label>
       <label><input type="radio" name="tipo" value="saida"><span><?= icon('arrow-up', 'icon-sm') ?> Saída</span></label>
     </div></div>
-    <div class="field col-6" data-show-when="tipo=entrada"><label class="req">Categoria</label><select name="categoria"><?php foreach (Financeiro::CATEGORIAS['entrada'] as $k => $l): if ($k === 'rifas') continue; ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
-    <div class="field col-6" data-show-when="tipo=saida"><label class="req">Categoria</label><select name="categoria"><?php foreach (Financeiro::CATEGORIAS['saida'] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-6" data-show-when="tipo=entrada"><label class="req">Categoria</label><select name="categoria"><?php foreach (Financeiro::CATEGORIAS['entrada'] as $k => $l): if (in_array($k, ['rifas', 'patrocinio'], true)) continue; ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-6" data-show-when="tipo=saida"><label class="req">Categoria</label><select name="categoria"><?php foreach (Financeiro::CATEGORIAS['saida'] as $k => $l): if ($k === 'repasse') continue; ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
     <div class="field col-6"><label class="req">Valor</label><div class="input-group"><span class="addon">R$</span><input type="text" name="valor" inputmode="decimal" required placeholder="0,00"></div></div>
     <div class="field col-12"><label class="req">Descrição</label><input type="text" name="descricao" required placeholder="Ex.: Compra de itens para as cestas"></div>
     <div class="field col-6"><label class="req">Data</label><input type="date" name="data" required></div>

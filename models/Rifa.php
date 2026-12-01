@@ -78,19 +78,19 @@ class Rifa
      * Cálculo automático da prestação de contas.
      * Valor esperado = (vendidas + perdidas*) × valor unitário   (*perdidas devem ser pagas, se configurado)
      */
-    public static function calcular(array $lote, int $vendidas, int $devolvidas, int $perdidas, float $entregue): array
+    public static function calcular(array $lote, int $vendidas, int $devolvidas, int $perdidas, $entregue): array
     {
         $qtd = (int) $lote['quantidade'];
-        $unit = (float) $lote['valor_unitario'];
+        $unitCents = Financeiro::toCents($lote['valor_unitario']);
         $cobrarPerdidas = Settings::get('rifa_perdida_cobrar', '1') === '1';
         $pendentes = $qtd - $vendidas - $devolvidas - $perdidas;
-        $esperado = round(($vendidas + ($cobrarPerdidas ? $perdidas : 0)) * $unit, 2);
-        $diferenca = round($entregue - $esperado, 2);
+        $esperadoCents = ($vendidas + ($cobrarPerdidas ? $perdidas : 0)) * $unitCents;
+        $diferencaCents = Financeiro::toCents($entregue) - $esperadoCents;
         return [
             'pendentes'  => $pendentes,
-            'esperado'   => $esperado,
-            'diferenca'  => $diferenca,
-            'divergente' => $pendentes !== 0 || abs($diferenca) >= 0.01,
+            'esperado'   => Financeiro::fromCents($esperadoCents),
+            'diferenca'  => Financeiro::fromCents($diferencaCents),
+            'divergente' => $pendentes !== 0 || $diferencaCents !== 0,
             'percentual' => $qtd > 0 ? round($vendidas / $qtd * 100, 1) : 0,
         ];
     }
@@ -160,21 +160,21 @@ class Rifa
     }
 
     /** Valor ainda pendente de recebimento de um lote. */
-    public static function valorPendente(array $l): float
+    public static function valorPendente(array $l): string
     {
-        if ($l['status'] === 'cancelado') return 0;
+        if ($l['status'] === 'cancelado') return '0.00';
         if (in_array($l['status'], self::ABERTOS, true) || $l['status'] === 'disponivel') {
-            return 0; // ainda não há base de cálculo (vendas não informadas)
+            return '0.00'; // ainda não há base de cálculo (vendas não informadas)
         }
-        return max(0, (float) $l['valor_esperado'] - (float) $l['valor_entregue']);
+        return Financeiro::fromCents(max(0, Financeiro::toCents($l['valor_esperado']) - Financeiro::toCents($l['valor_entregue'])));
     }
 
     /** Lançamento financeiro do valor recebido do lote (cria ou atualiza). */
     public static function sincronizarFinanceiro(array $lote): void
     {
-        $valor = (float) $lote['valor_entregue'];
+        $valorCents = Financeiro::toCents($lote['valor_entregue']);
         $existing = Database::one('SELECT id FROM financeiro WHERE lote_rifa_id = :l AND categoria = :c', [':l' => $lote['id'], ':c' => 'rifas']);
-        if ($lote['status'] === 'cancelado' || $valor <= 0) {
+        if ($lote['status'] === 'cancelado' || $valorCents <= 0) {
             if ($existing) Database::run('DELETE FROM financeiro WHERE id = :id', [':id' => $existing['id']]);
             return;
         }
@@ -182,7 +182,7 @@ class Rifa
             'tipo'         => 'entrada',
             'categoria'    => 'rifas',
             'descricao'    => 'Prestação de contas — lote ' . $lote['codigo'],
-            'valor'        => $valor,
+            'valor'        => Financeiro::fromCents($valorCents),
             'data'         => $lote['data_prestacao'] ?: today(),
             'turma_id'     => $lote['turma_id'],
             'lote_rifa_id' => $lote['id'],
@@ -206,8 +206,6 @@ class Rifa
                     COALESCE(SUM(r.qtd_vendida),0) AS vendidas,
                     COALESCE(SUM(r.qtd_devolvida),0) AS devolvidas,
                     COALESCE(SUM(r.qtd_perdida),0) AS perdidas,
-                    COALESCE(SUM(r.valor_esperado),0) AS esperado,
-                    COALESCE(SUM(r.valor_entregue),0) AS arrecadado,
                     COALESCE(SUM(CASE WHEN r.status IN ('aguardando_prestacao','em_atraso') THEN 1 ELSE 0 END),0) AS pendentes_prestacao,
                     COALESCE(SUM(CASE WHEN r.status = 'em_atraso' THEN 1 ELSE 0 END),0) AS atrasados,
                     COALESCE(SUM(CASE WHEN r.data_prestacao IS NOT NULL AND r.data_prestacao <= r.data_prevista THEN 1 ELSE 0 END),0) AS no_prazo,
@@ -218,11 +216,25 @@ class Rifa
              GROUP BY t.id, t.nome
              ORDER BY t.nome"
         );
+        $valoresPorTurma = [];
+        foreach (Database::all(
+            "SELECT turma_id, valor_esperado, valor_entregue FROM lotes_rifas
+             WHERE status NOT IN ('cancelado','disponivel')"
+        ) as $lote) {
+            $id = (int) $lote['turma_id'];
+            $valoresPorTurma[$id] ??= ['esperado' => 0, 'arrecadado' => 0];
+            $valoresPorTurma[$id]['esperado'] += Financeiro::toCents($lote['valor_esperado']);
+            $valoresPorTurma[$id]['arrecadado'] += Financeiro::toCents($lote['valor_entregue']);
+        }
         foreach ($rows as &$r) {
             $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
-            $r['pendente_valor'] = max(0, (float) $r['esperado'] - (float) $r['arrecadado']);
+            $valores = $valoresPorTurma[(int) $r['turma_id']] ?? ['esperado' => 0, 'arrecadado' => 0];
+            $r['esperado'] = Financeiro::fromCents($valores['esperado']);
+            $r['arrecadado'] = Financeiro::fromCents($valores['arrecadado']);
+            $r['pendente_valor'] = Financeiro::fromCents(max(0, $valores['esperado'] - $valores['arrecadado']));
             $r['em_aberto'] = (int) $r['entregues'] - (int) $r['vendidas'] - (int) $r['devolvidas'] - (int) $r['perdidas'];
         }
+        unset($r);
         return $rows;
     }
 
@@ -280,14 +292,20 @@ class Rifa
         $r = Database::one(
             "SELECT COUNT(*) AS lotes, COALESCE(SUM(quantidade),0) AS entregues, COALESCE(SUM(qtd_vendida),0) AS vendidas,
                     COALESCE(SUM(qtd_devolvida),0) AS devolvidas, COALESCE(SUM(qtd_perdida),0) AS perdidas,
-                    COALESCE(SUM(valor_esperado),0) AS esperado, COALESCE(SUM(valor_entregue),0) AS arrecadado,
                     COALESCE(SUM(CASE WHEN status IN ('aguardando_prestacao','em_atraso') THEN 1 ELSE 0 END),0) AS aguardando,
                     COALESCE(SUM(CASE WHEN status = 'em_atraso' THEN 1 ELSE 0 END),0) AS atrasados,
                     COALESCE(SUM(CASE WHEN status = 'com_divergencia' THEN 1 ELSE 0 END),0) AS divergentes
              FROM lotes_rifas WHERE $w",
             $p
         );
-        $r['pendente'] = max(0, (float) $r['esperado'] - (float) $r['arrecadado']);
+        $esperadoCents = $arrecadadoCents = 0;
+        foreach (Database::all("SELECT valor_esperado, valor_entregue FROM lotes_rifas WHERE $w", $p) as $lote) {
+            $esperadoCents += Financeiro::toCents($lote['valor_esperado']);
+            $arrecadadoCents += Financeiro::toCents($lote['valor_entregue']);
+        }
+        $r['esperado'] = Financeiro::fromCents($esperadoCents);
+        $r['arrecadado'] = Financeiro::fromCents($arrecadadoCents);
+        $r['pendente'] = Financeiro::fromCents(max(0, $esperadoCents - $arrecadadoCents));
         $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
         $r['disponiveis'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status = 'disponivel'" . ($turmaId ? ' AND turma_id = :t' : ''), $p);
         return $r;

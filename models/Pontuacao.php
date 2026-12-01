@@ -52,7 +52,7 @@ class Pontuacao
             $t = $l['turma_id'];
             $lotes[$t] = $lotes[$t] ?? ['integral' => 0, 'pendente' => 0];
             if ($l['data_prestacao']) {
-                if ((float) $l['valor_entregue'] + 0.009 >= (float) $l['valor_esperado']) $lotes[$t]['integral']++;
+                if (Financeiro::toCents($l['valor_entregue']) >= Financeiro::toCents($l['valor_esperado'])) $lotes[$t]['integral']++;
                 else $lotes[$t]['pendente']++;
             }
         }

@@ -85,10 +85,46 @@ function parse_money(string $v): float
     return round((float) $v, 2);
 }
 
+/** Converte uma entrada monetária válida em centavos, sem aritmética de ponto flutuante. */
+function parse_money_cents(string $value): ?int
+{
+    $value = trim(str_replace(['R$', ' ', "\u{00A0}"], '', $value));
+    if (!preg_match('/^([+-]?)(?:(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?|(\d+)\.(\d{1,2}))$/D', $value, $match, PREG_UNMATCHED_AS_NULL)) {
+        return null;
+    }
+
+    $whole = str_replace('.', '', $match[2] ?? $match[4] ?? '');
+    $fraction = $match[3] ?? $match[5] ?? '';
+    $digits = ltrim($whole . str_pad($fraction, 2, '0'), '0');
+    $digits = $digits === '' ? '0' : $digits;
+    $maximum = (string) PHP_INT_MAX;
+    if (strlen($digits) > strlen($maximum) || (strlen($digits) === strlen($maximum) && strcmp($digits, $maximum) > 0)) {
+        return null;
+    }
+
+    $cents = (int) $digits;
+    return $match[1] === '-' ? -$cents : $cents;
+}
+
+function input_money_cents(string $key): ?int
+{
+    $cents = parse_money_cents((string) input($key, ''));
+    return $cents !== null && abs($cents) <= 999999999999 ? $cents : null;
+}
+
+function money_from_cents(int $cents): string
+{
+    $amount = (string) abs($cents);
+    $amount = str_pad($amount, 3, '0', STR_PAD_LEFT);
+    $formatted = substr($amount, 0, -2) . '.' . substr($amount, -2);
+    return $cents < 0 ? '-' . $formatted : $formatted;
+}
+
 function input_date(string $key): ?string
 {
     $v = (string) input($key, '');
-    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $v, $parts)) return null;
+    return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? $v : null;
 }
 
 function now(): string
@@ -161,7 +197,14 @@ function clear_old(): void
 
 function money($v): string
 {
-    return 'R$ ' . number_format((float) $v, 2, ',', '.');
+    $cents = parse_money_cents((string) ($v ?? '0'));
+    if ($cents === null) {
+        throw new InvalidArgumentException('Valor monetário inválido.');
+    }
+    $amount = ltrim(money_from_cents($cents), '-');
+    [$whole, $fraction] = explode('.', $amount, 2);
+    $formatted = number_format((int) $whole, 0, ',', '.') . ',' . $fraction;
+    return 'R$ ' . ($cents < 0 ? '-' : '') . $formatted;
 }
 
 function num($v, int $dec = 0): string
