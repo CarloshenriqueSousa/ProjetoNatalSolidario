@@ -14,8 +14,8 @@ $defaults = [
     'DB_HOST'     => '127.0.0.1',
     'DB_PORT'     => '3306',
     'DB_NAME'     => 'natal_solidario',
-    'DB_USER'     => 'root',
-    'DB_PASS'     => '',
+    'DB_USER'     => 'admin',
+    'DB_PASS'     => 'bdjmf',
     'DB_SQLITE'   => __DIR__ . '/../storage/natal_solidario.sqlite',
 
     'APP_NAME'    => 'Natal Solidário',
