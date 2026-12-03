@@ -48,12 +48,12 @@ class Pontuacao
             $rifas[$r['turma_id']] = $r;
         }
         $lotes = [];
-        foreach (Database::all("SELECT turma_id, valor_esperado, valor_entregue, status, data_prestacao FROM lotes_rifas WHERE status NOT IN ('cancelado','disponivel')") as $l) {
+        foreach (Database::all("SELECT turma_id, valor_esperado, valor_entregue, status, data_prestacao, resolucao_divergencia FROM lotes_rifas WHERE status NOT IN ('cancelado','disponivel')") as $l) {
             $t = $l['turma_id'];
             $lotes[$t] = $lotes[$t] ?? ['integral' => 0, 'pendente' => 0];
             if ($l['data_prestacao']) {
                 if (Financeiro::toCents($l['valor_entregue']) >= Financeiro::toCents($l['valor_esperado'])) $lotes[$t]['integral']++;
-                else $lotes[$t]['pendente']++;
+                elseif ($l['resolucao_divergencia'] !== 'perdoada') $lotes[$t]['pendente']++;
             }
         }
         $ajustes = [];

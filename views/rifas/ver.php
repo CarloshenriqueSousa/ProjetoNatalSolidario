@@ -9,6 +9,7 @@ $restante = (int) $l['quantidade'] - (int) $l['qtd_vendida'] - (int) $l['qtd_dev
 $flow = ['disponivel' => 'Disponível', 'entregue' => 'Entregue', 'em_andamento' => 'Em andamento', 'aguardando_prestacao' => 'Aguardando prestação', 'prestacao_realizada' => 'Prestação realizada', 'finalizado' => 'Finalizado'];
 $pos = ['disponivel' => 0, 'entregue' => 1, 'em_andamento' => 2, 'aguardando_prestacao' => 3, 'em_atraso' => 3, 'prestacao_realizada' => 4, 'com_divergencia' => 4, 'finalizado' => 5, 'cancelado' => -1][$st];
 $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
+$prazoRegularizacaoVencido = !empty($l['data_prevista_2']) && $l['data_prevista_2'] < today();
 ?>
 <div class="page-head">
   <div><a href="<?= url('rifas') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Rifas</a>
@@ -21,12 +22,13 @@ $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
     <?php if ($receber && in_array($st, array_merge(Rifa::ABERTOS, ['com_divergencia']), true) && $restante > 0): ?><button class="btn btn-secondary" data-open="#m-devolucao"><?= icon('undo') ?> Registrar devolução</button><?php endif; ?>
     <?php if ($receber && in_array($st, array_merge(Rifa::ABERTOS, ['prestacao_realizada', 'com_divergencia']), true) && $l['conferencia'] !== 'aprovada'): ?><a class="btn btn-primary" href="<?= url('rifas/prestacao', ['id' => $l['id']]) ?>"><?= icon('receipt') ?> <?= $prest ? 'Refazer prestação' : 'Prestação de contas' ?></a><?php endif; ?>
     <?php if ($receber && in_array($st, ['prestacao_realizada', 'com_divergencia'], true)): ?><button class="btn btn-success" data-open="#m-conferir"><?= icon('check-circle') ?> Conferir</button><?php endif; ?>
+    <?php if (Auth::isAdmin() && $st === 'com_divergencia' && $prest): ?><button class="btn btn-secondary" data-open="#m-resolver-divergencia"><?= icon('shield') ?> Resolver divergência</button><?php endif; ?>
     <?php if ($editar && !Auth::isScoped()): ?>
     <div class="dropdown" data-dropdown>
       <button class="btn btn-secondary btn-icon" data-dropdown-toggle aria-label="Mais ações"><?= icon('more') ?></button>
       <div class="dropdown-menu">
         <?php if ($entregar && !in_array($st, ['finalizado', 'cancelado'], true)): ?><a href="<?= url('rifas/editar', ['id' => $l['id']]) ?>"><?= icon('edit') ?> Editar lote</a><?php endif; ?>
-        <?php if ($receber && $prest && $l['valor_entregue'] < $l['valor_esperado'] && $st !== 'cancelado'): ?><button data-open="#m-pagamento"><?= icon('dollar') ?> Pagamento complementar</button><?php endif; ?>
+        <?php if ($receber && $prest && Financeiro::toCents(Rifa::valorPendente($l)) > 0 && $st !== 'cancelado'): ?><button data-open="#m-pagamento"><?= icon('dollar') ?> Pagamento complementar</button><?php endif; ?>
         <?php if (Auth::can('relatorios')): ?><a href="<?= url('relatorios/exportar', ['tipo' => 'lote_rifa', 'id' => $l['id'], 'formato' => 'pdf']) ?>"><?= icon('download') ?> Comprovante (PDF)</a><?php endif; ?>
         <button onclick="window.print()"><?= icon('printer') ?> Imprimir</button>
         <?php if ($entregar && !in_array($st, ['finalizado', 'cancelado'], true)): ?><div class="sep"></div><button data-open="#m-cancelar" style="color:var(--danger)"><?= icon('ban') ?> Cancelar / anular lote</button><?php endif; ?>
@@ -50,6 +52,8 @@ $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
   </div>
   <?php if ($atrasado): ?><div class="alert alert-danger mt-2"><?= icon('alert') ?><div><b>Prestação de contas em atraso</b>O prazo terminou em <?= br_date($l['data_prevista']) ?> (<?= days_between($l['data_prevista'], today()) ?> dia(s) de atraso).</div></div><?php endif; ?>
   <?php if ($st === 'com_divergencia'): ?><div class="alert alert-warning mt-2"><?= icon('alert') ?><div><b>Divergência encontrada</b><?= $calc['pendentes'] ? $calc['pendentes'] . ' rifa(s) sem destino informado. ' : '' ?><?= Financeiro::toCents($l['diferenca']) !== 0 ? 'Diferença de ' . money($l['diferenca']) . ' entre o valor esperado e o entregue.' : '' ?></div></div><?php endif; ?>
+  <?php if ($st === 'em_andamento' && $prest && $l['data_prevista_2']): ?><div class="alert alert-info mt-2"><?= icon('clock') ?><div><b>Prazo de regularização em andamento</b>O déficit financeiro pode ser regularizado até <?= br_date($l['data_prevista_2']) ?>.</div></div><?php endif; ?>
+  <?php if ($l['resolucao_divergencia'] === 'perdoada'): ?><div class="alert alert-info mt-2"><?= icon('check-circle') ?><div><b>Diferença perdoada pelo diretor</b>Não há valor pendente para cobrança.</div></div><?php endif; ?>
 </div></div>
 <?php endif; ?>
 
@@ -71,6 +75,7 @@ $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
         <div class="prop"><small>Entregue por</small><b><?= e($l['entregador_nome'] ?? '—') ?></b></div>
         <div class="prop"><small>Data de entrega</small><b><?= br_date($l['data_entrega']) ?></b></div>
         <div class="prop"><small>Prazo de prestação</small><b><?= br_date($l['data_prevista']) ?></b></div>
+        <?php if ($l['data_prevista_2']): ?><div class="prop"><small>Prazo para regularização</small><b><?= br_date($l['data_prevista_2']) ?><?= $prazoRegularizacaoVencido ? ' · vencido' : '' ?></b></div><?php endif; ?>
         <div class="prop"><small>Valor unitário</small><b><?= money($l['valor_unitario']) ?></b></div>
         <?php if ($l['numero_inicial']): ?><div class="prop"><small>Numeração</small><b class="mono"><?= $l['numero_inicial'] ?> – <?= $l['numero_final'] ?></b></div><?php endif; ?>
         <div class="prop"><small>Data da prestação</small><b><?= br_date($l['data_prestacao']) ?></b></div>
@@ -149,7 +154,7 @@ $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
   <div class="modal-head"><div><h3>Conferência da prestação</h3><p>Esperado <?= money($l['valor_esperado']) ?> · Entregue <?= money($l['valor_entregue']) ?></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
   <div class="modal-body">
     <div class="choice-grid">
-      <?php foreach (Rifa::CONFERENCIA as $k => [$lab, $tone]): ?>
+      <?php foreach (Rifa::CONFERENCIA as $k => [$lab, $tone]): if ($k === 'aprovada' && ($calc['divergente'] || $st === 'com_divergencia')) continue; ?>
         <label class="choice"><input type="radio" name="conferencia" value="<?= $k ?>" <?= $k === ($calc['divergente'] ? 'divergencia' : 'aprovada') ? 'checked' : '' ?>><span class="choice-body"><?= badge($lab, $tone) ?></span></label>
       <?php endforeach; ?>
     </div>
@@ -157,12 +162,27 @@ $atrasado = $l['data_prevista'] && !$prest && $l['data_prevista'] < today();
       <li><b>Aprovada</b>: finaliza o lote.</li><li><b>Pendente</b>: mantém aguardando nova conferência.</li>
       <li><b>Com divergência</b>: mantém no painel de pendências.</li><li><b>Rejeitada</b>: a turma deve refazer a prestação.</li>
     </ul>
-    <?php if (Financeiro::toCents($l['valor_entregue']) < Financeiro::toCents($l['valor_esperado'])): ?>
+    <?php if (Financeiro::toCents(Rifa::valorPendente($l)) > 0): ?>
       <label class="check mt-2" data-show-when="conferencia=aprovada"><input type="checkbox" name="aprovar_com_pendencia" value="1"> <span>Aprovar mesmo com <?= money(Rifa::valorPendente($l)) ?> pendente</span></label>
     <?php endif; ?>
     <div class="field mt-2"><label>Observações da conferência</label><textarea name="observacoes"></textarea></div>
   </div>
   <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Registrar conferência</button></div></form></dialog>
+
+<?php if (Auth::isAdmin() && $st === 'com_divergencia' && $prest): ?>
+<dialog class="modal" id="m-resolver-divergencia"><form method="post" action="<?= url('rifas/resolver-divergencia', ['id' => $l['id']]) ?>"><?= csrf_field() ?>
+  <div class="modal-head"><div><h3>Resolver divergência</h3><p>Decisão exclusiva do diretor · lote <?= e($l['codigo']) ?></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-body">
+    <div class="field"><label class="req">Decisão</label><select name="acao_resolucao" required>
+      <option value="">Selecione…</option>
+      <option value="finalizar_com_ressalva">Finalizar com ressalva</option>
+      <?php if ($calc['pendentes'] === 0 && Financeiro::toCents($calc['diferenca']) < 0): ?><option value="perdoar_diferenca">Perdoar diferença financeira</option><?php endif; ?>
+      <option value="estornar_para_correcao">Estornar para correção</option>
+    </select></div>
+    <div class="field mt-2"><label class="req">Justificativa</label><textarea name="justificativa" required></textarea></div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-secondary" data-close>Voltar</button><button class="btn btn-primary"><?= icon('check') ?> Registrar decisão</button></div></form></dialog>
+<?php endif; ?>
 
 <dialog class="modal" id="m-pagamento"><form method="post" action="<?= url('rifas/pagamento', ['id' => $l['id']]) ?>"><?= csrf_field() ?>
   <div class="modal-head"><div><h3>Pagamento complementar</h3><p>Pendente: <?= money(Rifa::valorPendente($l)) ?></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
