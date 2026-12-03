@@ -31,7 +31,7 @@
 
 <div class="grid grid-2 mb-3">
   <div class="card">
-    <div class="card-head"><div><h3>Pagamentos pendentes / atrasados</h3><p>Tolerância de <?= Settings::int('rifa_prazo_pagamento_dias') ?> dia(s) após a prestação</p></div></div>
+    <div class="card-head"><div><h3>Pagamentos pendentes / atrasados</h3><p>Prazo por lote; tolerância padrão de <?= Settings::int('rifa_prazo_pagamento_dias') ?> dia(s) após a prestação</p></div></div>
     <?php if ($p['pagamentos']): ?><div class="table-wrap"><table class="table table-compact">
       <thead><tr><th>Turma</th><th>Lote</th><th class="num">Pendente</th><th>Limite</th><th></th></tr></thead>
       <tbody><?php foreach ($p['pagamentos'] as $l): ?>

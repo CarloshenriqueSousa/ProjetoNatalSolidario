@@ -87,10 +87,12 @@ Desvios: **Com divergência**, **Em atraso** e **Cancelado**.
 
 - *Aguardando prestação* e *Em atraso* são definidos **automaticamente** pela data prevista.
 - **Fórmula:** `(vendidas + perdidas) × valor unitário = valor esperado`. A cobrança das perdidas pode ser desligada em Configurações.
-- `pendentes = entregues − vendidas − devolvidas − perdidas`. Se houver pendentes ou diferença de valor, o lote fica **Com divergência**.
+- **Dois prazos opcionais:** prazo inicial e prazo de regularização configurável em dias, com ajuste por lote. Déficits financeiros sem rifas pendentes podem ser regularizados até a segunda data.
+- `pendentes = entregues − vendidas − devolvidas − perdidas`. Rifas sem destino mantêm o lote **Com divergência**; um déficit somente financeiro pode ficar **Em andamento** até o prazo opcional de regularização.
 - Rifas devolvidas **nunca** contam como vendidas.
 - Devolução parcial ou total, pagamento complementar e conferência (**Aprovada / Pendente / Com divergência / Rejeitada**).
 - Toda entrega, edição, devolução, prestação, conferência e cancelamento fica no **histórico do lote**.
+- A resolução de divergências (finalizar com ressalva, perdoar déficit financeiro ou devolver para correção) é exclusiva do diretor e também fica auditada.
 - O valor recebido entra automaticamente no Financeiro.
 - O painel **Pendências e atrasos** reúne prestações pendentes, pagamentos atrasados, rifas não devolvidas e divergências.
 

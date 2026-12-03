@@ -2,7 +2,7 @@
 <div class="page-head">
   <div><a href="<?= url('rifas/ver', ['id' => $l['id']]) ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Lote <?= e($l['codigo']) ?></a>
     <h1 class="mt-1">Prestação de contas</h1>
-    <p><?= e($l['turma_nome']) ?> · <?= num($l['quantidade']) ?> rifas entregues em <?= br_date($l['data_entrega']) ?> · prazo <?= br_date($l['data_prevista']) ?></p></div>
+    <p><?= e($l['turma_nome']) ?> · <?= num($l['quantidade']) ?> rifas entregues em <?= br_date($l['data_entrega']) ?> · prazo <?= br_date($l['data_prevista']) ?><?= $l['data_prevista_2'] ? ' · regularização até ' . br_date($l['data_prevista_2']) : '' ?></p></div>
 </div>
 
 <form method="post" action="<?= url('rifas/prestacao', ['id' => $l['id']]) ?>" class="grid grid-side" data-rifa-calc data-quantidade="<?= (int) $l['quantidade'] ?>" data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar-perdidas="<?= $cobrar ? 1 : 0 ?>">

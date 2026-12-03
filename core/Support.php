@@ -50,6 +50,7 @@ class Settings
         'rifa_valor'                => '5.00',
         'rifa_qtd_padrao'           => '100',
         'rifa_prazo_dias'           => '15',
+        'rifa_regularizacao_dias'   => '0',
         'rifa_prazo_pagamento_dias' => '15',
         'rifa_valor_minimo'         => '0',
         'rifa_usar_numeracao'       => '0',

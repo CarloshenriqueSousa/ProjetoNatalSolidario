@@ -4,6 +4,7 @@
  * Rotas no formato index.php?r=modulo/acao (funciona em qualquer servidor, inclusive XAMPP em subpasta).
  */
 require_once __DIR__ . '/../core/bootstrap.php';
+require_once ROOT_PATH . '/database/Installer.php';
 
 $routes = [
     // Autenticação e senha (Login / Recuperar senha)
@@ -51,6 +52,7 @@ $routes = [
     'rifas/conferir'        => ['RifasController', 'conferir'],
     'rifas/pagamento'       => ['RifasController', 'pagamento'],
     'rifas/cancelar'        => ['RifasController', 'cancelar'],
+    'rifas/resolver-divergencia' => ['RifasController', 'resolverDivergencia'],
     'rifas/pendencias'      => ['RifasController', 'pendencias'],
 
     'financeiro'            => ['FinanceiroController', 'index'],
@@ -102,6 +104,7 @@ try {
         (new AuthController())->instalar();
         exit;
     }
+    Installer::migrate();
 
     $route = trim((string) ($_GET['r'] ?? ''), '/');
     if ($route === '') {
