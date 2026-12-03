@@ -17,6 +17,30 @@ class Installer
                 if (stripos($sql, 'CREATE INDEX') === false) throw $e;
             }
         }
+        self::migrate();
+    }
+
+    public static function migrate(): void
+    {
+        self::ensureColumns('lotes_rifas', [
+            'data_prevista_2' => 'DATE NULL',
+            'resolucao_divergencia' => 'VARCHAR(20) NULL',
+        ]);
+    }
+
+    /** Adds columns introduced after an existing installation was created. */
+    private static function ensureColumns(string $table, array $columns): void
+    {
+        if (Database::driver() === 'sqlite') {
+            $existing = array_column(Database::all("PRAGMA table_info($table)"), 'name');
+        } else {
+            $existing = array_column(Database::all("SHOW COLUMNS FROM `$table`"), 'Field');
+        }
+        foreach ($columns as $column => $definition) {
+            if (!in_array($column, $existing, true)) {
+                Database::pdo()->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+            }
+        }
     }
 
     /** Configurações padrão + regras de pontuação iniciais. */

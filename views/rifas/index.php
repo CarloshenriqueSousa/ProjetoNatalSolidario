@@ -46,7 +46,7 @@
           <td class="num"><?= num($l['qtd_devolvida']) ?></td>
           <td class="num" data-value="<?= $l['valor_esperado'] ?>"><?= $prest ? money($l['valor_esperado']) : '<span class="muted" title="Potencial máximo">≤ ' . money(money_from_cents((int) $l['quantidade'] * Financeiro::toCents($l['valor_unitario']))) . '</span>' ?></td>
           <td class="num" data-value="<?= $l['valor_entregue'] ?>"><?= $prest ? '<span class="' . ($l['diferenca'] < 0 ? 'neg' : 'pos') . '">' . money($l['valor_entregue']) . '</span>' : '<span class="muted">—</span>' ?></td>
-          <td class="small nowrap" data-value="<?= e($l['data_prevista']) ?>"><?= br_date($l['data_prevista']) ?></td>
+          <td class="small nowrap" data-value="<?= e($l['data_prevista']) ?>"><?= br_date($l['data_prevista']) ?><?= $l['data_prevista_2'] ? '<div class="cell-sub">Regularização: ' . e(br_date($l['data_prevista_2'])) . '</div>' : '' ?></td>
           <td data-value="<?= e($l['status']) ?>"><?= Rifa::statusBadge($l['status']) ?></td>
           <td class="actions"><a class="btn btn-ghost btn-icon btn-sm" href="<?= url('rifas/ver', ['id' => $l['id']]) ?>"><?= icon('chevron-right') ?></a></td>
         </tr>

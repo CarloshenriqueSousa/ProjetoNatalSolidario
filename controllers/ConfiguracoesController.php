@@ -8,7 +8,9 @@ class ConfiguracoesController extends Controller
     private const CAMPOS = [
         'evento_nome' => ['text', 'Nome do evento'], 'evento_ano' => ['int', 'Ano'], 'escola_nome' => ['text', 'Escola organizadora'],
         'rifa_valor' => ['money', 'Valor da rifa'], 'rifa_qtd_padrao' => ['int', 'Quantidade padrão por turma'],
-        'rifa_prazo_dias' => ['int', 'Prazo para devolução/prestação'], 'rifa_prazo_pagamento_dias' => ['int', 'Tolerância para pagamento'],
+        'rifa_prazo_dias' => ['int', 'Prazo para devolução/prestação'],
+        'rifa_regularizacao_dias' => ['int', 'Prazo padrão para regularização'],
+        'rifa_prazo_pagamento_dias' => ['int', 'Tolerância para pagamento'],
         'rifa_valor_minimo' => ['money', 'Valor mínimo de prestação'], 'rifa_usar_numeracao' => ['bool', 'Numeração inicial/final'],
         'rifa_perdida_cobrar' => ['bool', 'Cobrar rifas perdidas'],
         'perc_turma' => ['pct', 'Percentual da turma'], 'perc_escola' => ['pct', 'Percentual da escola'],
@@ -37,6 +39,7 @@ class ConfiguracoesController extends Controller
             switch ($tipo) {
                 case 'int':
                     if (!ctype_digit($v)) $errors[] = "\"$label\" deve ser um número inteiro.";
+                    elseif ($k === 'rifa_regularizacao_dias' && (int) $v > 3650) $errors[] = "\"$label\" não pode ultrapassar 3650 dias.";
                     break;
                 case 'money':
                     $v = (string) parse_money($v);
