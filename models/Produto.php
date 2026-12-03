@@ -13,23 +13,54 @@ class Produto
 
     public const QUALIDADE = ['boa' => 'Boa', 'ruim' => 'Ruim'];
 
-    /** Faixas etárias e tamanhos de roupa definidos no planejamento. */
+    /** Roupas: só faixa etária. */
     public const ROUPA_FAIXAS = [
-        'bebe'        => ['Bebê', ['RN', 'PP', 'MM', 'GG']],
-        'crianca'     => ['Criança', ['PP', 'MM', 'GG']],
-        'adolescente' => ['Adolescente', ['P', 'M', 'G']],
-        'adulto'      => ['Adulto', ['P', 'M', 'G']],
+        'crianca'     => 'Criança',
+        'adolescente' => 'Adolescente',
+        'adulto'      => 'Adulto',
     ];
+
+    /** Faixa de destaque das roupas. */
+    public const ROUPA_GENEROS = [
+        'masculina' => ['Masculina', '#2563eb'],
+        'feminina'  => ['Feminina',  '#db2777'],
+    ];
+
+    /** Estado da roupa (no lugar de boa/ruim). */
+    public const ROUPA_ESTADOS = ['nova' => 'Nova', 'usada' => 'Usada'];
 
     public const BRINQUEDO_FAIXAS = ['0-4' => '0–4 anos', '5+' => '5+ anos'];
 
-    public const ALIMENTO_TIPOS = [
-        'nao_perecivel' => 'Não perecível',
-        'perecivel'     => 'Perecível',
-        'bebida'        => 'Bebidas',
-        'outros'        => 'Outros',
+    /** Gêneros dos brinquedos, no mesmo formato das roupas. */
+    public const BRINQUEDO_GENEROS = [
+        'masculino' => ['Masculino', '#2563eb'],
+        'feminino'  => ['Feminino',  '#db2777'],
     ];
 
+    public const BRINQUEDO_ESTADOS = ['novo' => 'Novo', 'usado' => 'Usado'];
+
+    public const VALIDADE_MINIMA_ALIMENTO = '2027-01-01';
+
+    public const CESTA_ITENS = [
+        'arroz'      => ['nome' => 'Arroz 5kg', 'quantidade' => 1],
+        'feijao'     => ['nome' => 'Feijão 1kg', 'quantidade' => 1],
+        'macarrao'   => ['nome' => 'Macarrão 500g', 'quantidade' => 1],
+        'oleo'       => ['nome' => 'Óleo de soja 900ml', 'quantidade' => 1],
+        'leite'      => ['nome' => 'Leite em pó 400g', 'quantidade' => 1],
+        'doce'       => ['nome' => 'Doce', 'quantidade' => 1],
+        'biscoito'   => ['nome' => 'Biscoito recheado', 'quantidade' => 1],
+        'acucar'     => ['nome' => 'Açúcar 1kg', 'quantidade' => 1],
+        'cafe'       => ['nome' => 'Café 250g', 'quantidade' => 1],
+    ];
+
+    /** Alimentos: duas áreas apenas. */
+    public const ALIMENTO_TIPOS = [
+        'alimentos' => 'Alimentos',
+        'cestas'    => 'Cestas',
+    ];
+
+    /** Categorias que usam qualidade boa/ruim (alimentos e roupas ficam de fora). */
+    public const COM_QUALIDADE = ['brinquedo', 'higiene'];
     public static function categorias(): array
     {
         $c = self::CATEGORIAS;
@@ -46,14 +77,36 @@ class Produto
     {
         $parts = [];
         if ($p['categoria'] === 'roupa') {
-            if ($p['faixa_etaria']) $parts[] = self::ROUPA_FAIXAS[$p['faixa_etaria']][0] ?? $p['faixa_etaria'];
-            if ($p['tamanho']) $parts[] = 'Tam. ' . $p['tamanho'];
+            if (!empty($p['genero']))       $parts[] = self::ROUPA_GENEROS[$p['genero']][0] ?? $p['genero'];
+            if (!empty($p['faixa_etaria'])) $parts[] = self::ROUPA_FAIXAS[$p['faixa_etaria']] ?? $p['faixa_etaria'];
+            if (!empty($p['estado']))       $parts[] = self::ROUPA_ESTADOS[$p['estado']] ?? $p['estado'];
         } elseif ($p['categoria'] === 'brinquedo') {
-            if ($p['faixa_etaria']) $parts[] = self::BRINQUEDO_FAIXAS[$p['faixa_etaria']] ?? $p['faixa_etaria'];
+            if (!empty($p['genero']))       $parts[] = self::BRINQUEDO_GENEROS[$p['genero']][0] ?? $p['genero'];
+            if (!empty($p['faixa_etaria'])) $parts[] = self::BRINQUEDO_FAIXAS[$p['faixa_etaria']] ?? $p['faixa_etaria'];
+            if (!empty($p['estado']))       $parts[] = self::BRINQUEDO_ESTADOS[$p['estado']] ?? $p['estado'];
         } elseif ($p['categoria'] === 'alimento') {
             if ($p['subcategoria']) $parts[] = self::ALIMENTO_TIPOS[$p['subcategoria']] ?? $p['subcategoria'];
         }
         return implode(' · ', $parts);
+    }
+
+    /** Faixa colorida "Masculina" / "Feminina". */
+    public static function generoFaixa(?string $genero): string
+    {
+        $generos = isset(self::ROUPA_GENEROS[$genero ?? '']) ? self::ROUPA_GENEROS : self::BRINQUEDO_GENEROS;
+        if (!$genero || !isset($generos[$genero])) return '';
+        [$label, $cor] = $generos[$genero];
+        return '<span style="display:inline-block;padding:2px 10px;border-radius:4px;'
+             . 'background:' . $cor . ';color:#fff;font-weight:600;font-size:.8rem">' . e($label) . '</span>';
+    }
+
+    /** Descrição automática da roupa, montada a partir das opções selecionadas. */
+    public static function descricaoRoupa(string $genero, string $faixa, string $estado): string
+    {
+        $generoLabel = isset(self::ROUPA_GENEROS[$genero]) ? self::ROUPA_GENEROS[$genero][0] : 'Gênero não informado';
+        $faixaLabel = self::ROUPA_FAIXAS[$faixa] ?? 'Faixa não informada';
+        $estadoLabel = self::ROUPA_ESTADOS[$estado] ?? 'Estado não informado';
+        return 'Roupa ' . strtolower($generoLabel) . ' · ' . $faixaLabel . ' · ' . strtolower($estadoLabel);
     }
 
     /** Situação de validade: ok | proximo | vencido | null */
@@ -107,6 +160,8 @@ class Produto
         if (!empty($f['turma_id']))  { $w[] = 'p.turma_id = :t'; $p[':t'] = $f['turma_id']; }
         if (!empty($f['categoria'])) { $w[] = 'p.categoria = :c'; $p[':c'] = $f['categoria']; }
         if (!empty($f['lote_id']))   { $w[] = 'p.lote_id = :l'; $p[':l'] = $f['lote_id']; }
+        if (!empty($f['genero']))    { $w[] = 'p.genero = :g'; $p[':g'] = $f['genero']; }
+        if (!empty($f['estado']))    { $w[] = 'p.estado = :e'; $p[':e'] = $f['estado']; }
         if (!empty($f['q'])) {
             $w[] = '(p.descricao LIKE :q OR l.codigo LIKE :q)';
             $p[':q'] = '%' . $f['q'] . '%';
@@ -203,6 +258,8 @@ class Produto
         $p = $turmaId ? [':t' => $turmaId] : [];
         $w = $turmaId ? ' AND turma_id = :t' : '';
         $limite = date('Y-m-d', strtotime('+' . Settings::int('validade_alerta_dias') . ' days'));
+        $categoriasQualidade = array_map(static fn(string $categoria): string => "'" . str_replace("'", "''", $categoria) . "'", self::COM_QUALIDADE);
+        $inQualidade = implode(', ', $categoriasQualidade);
         return [
             'doado'    => (int) Database::value("SELECT COALESCE(SUM(quantidade_inicial),0) FROM produtos WHERE 1=1$w", $p),
             'estoque'  => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE 1=1$w", $p),
@@ -210,7 +267,7 @@ class Produto
             'itens'    => (int) Database::value("SELECT COUNT(*) FROM produtos WHERE 1=1$w", $p),
             'proximos' => (int) Database::value("SELECT COUNT(*) FROM produtos WHERE quantidade > 0 AND validade >= :h AND validade <= :l$w", $p + [':h' => today(), ':l' => $limite]),
             'vencidos' => (int) Database::value("SELECT COUNT(*) FROM produtos WHERE quantidade > 0 AND validade < :h$w", $p + [':h' => today()]),
-            'ruins'    => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE qualidade = 'ruim'$w", $p),
+            'ruins'    => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE qualidade = 'ruim' AND categoria IN ($inQualidade)$w", $p),
         ];
     }
 
@@ -256,5 +313,47 @@ class Produto
             $out[] = ['label' => date('d/m', strtotime($d)), 'value' => (int) ($map[$d] ?? 0)];
         }
         return $out;
+    }
+
+    public static function descricaoAlimento(string $itemKey, ?string $sabor = null): string
+    {
+        if (!isset(self::CESTA_ITENS[$itemKey])) return 'Item de cesta não informado';
+        $item = self::CESTA_ITENS[$itemKey];
+        $descricao = $item['nome'];
+        if ($itemKey === 'doce') {
+            $sabores = ['goiaba' => 'Goiaba', 'banana' => 'Banana', 'caju' => 'Caju'];
+            $descricao .= ' (' . ($sabores[$sabor] ?? 'Sabor não informado') . ')';
+        }
+        return $descricao;
+    }
+
+    public static function cestaStatus(?int $turmaId = null): array
+    {
+        $status = [];
+        $completa = true;
+        foreach (self::CESTA_ITENS as $key => $item) {
+            $where = "categoria = 'alimento' AND quantidade > 0 AND validade >= :validade";
+            $params = [':validade' => self::VALIDADE_MINIMA_ALIMENTO];
+            if ($turmaId) {
+                $where .= ' AND turma_id = :turma';
+                $params[':turma'] = $turmaId;
+            }
+            $descricao = $item['nome'];
+            $actual = (int) Database::value(
+                "SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE $where AND descricao LIKE :descricao",
+                $params + [':descricao' => $descricao . '%']
+            );
+            $exigido = (int) $item['quantidade'];
+            $completo = $actual >= $exigido;
+            if (!$completo) $completa = false;
+            $status[$key] = [
+                'item' => $descricao,
+                'exigido' => $exigido,
+                'atual' => $actual,
+                'completo' => $completo,
+            ];
+        }
+        $status['completa'] = $completa;
+        return $status;
     }
 }

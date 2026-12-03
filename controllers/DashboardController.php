@@ -57,6 +57,7 @@ class DashboardController extends Controller
             'categorias' => Produto::totaisPorCategoria($tid),
             'evolucao'   => Produto::evolucao(14, $tid),
             'recentes'   => array_slice(Produto::list(['turma_id' => $tid]), 0, 8),
+            'cestaStatus'=> Produto::cestaStatus($tid),
             'rifas'      => Auth::can('rifas') ? Rifa::totais($tid) : null,
             'lotesRifa'  => Auth::can('rifas') ? Rifa::list(['turma_id' => $tid]) : [],
         ]);

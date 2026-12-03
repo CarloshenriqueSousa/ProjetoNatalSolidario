@@ -24,6 +24,8 @@ class EstoqueController extends Controller
         $f = [
             'turma_id'  => Auth::scopeTurma(input_int('turma_id')),
             'categoria' => input('categoria', ''),
+            'genero'    => input('genero', ''),
+            'estado'    => input('estado', ''),
             'validade'  => input('validade', ''),
             'q'         => input('q', ''),
             'em_estoque'=> input('em_estoque', ''),
@@ -71,26 +73,81 @@ class EstoqueController extends Controller
     /** Normaliza e valida um item do formulário conforme a categoria. */
     private function item(array $it, string $cat, int $n, bool $aceitarValidade, array &$errors, ?string $validadeAtual = null): ?array
     {
-        $desc = trim((string) ($it['descricao'] ?? ''));
         $qtd = (int) ($it['quantidade'] ?? 0);
-        if ($desc === '' && $qtd === 0) return null; // linha vazia
-        if ($desc === '') $errors[] = "Item $n: informe a descrição.";
-        if ($qtd <= 0) $errors[] = "Item $n: a quantidade deve ser maior que zero.";
-        $row = ['descricao' => mb_substr($desc, 0, 160), 'quantidade' => $qtd, 'qualidade' => in_array($it['qualidade'] ?? '', ['boa', 'ruim'], true) ? $it['qualidade'] : null,
-                'faixa_etaria' => null, 'tamanho' => null, 'subcategoria' => null, 'validade' => null];
+        if (trim((string) ($it['descricao'] ?? '')) === '' && $qtd === 0 && $cat !== 'alimento') return null; // linha vazia
+
+        $row = [
+            'descricao' => '', 'quantidade' => $qtd, 'qualidade' => null,
+            'genero' => null, 'estado' => null, 'faixa_etaria' => null,
+            'subcategoria' => null, 'validade' => null,
+        ];
+
         if ($cat === 'roupa') {
-            $row['faixa_etaria'] = isset(Produto::ROUPA_FAIXAS[$it['faixa_etaria'] ?? '']) ? $it['faixa_etaria'] : null;
-            if (!$row['faixa_etaria']) $errors[] = "Item $n: selecione a faixa etária da roupa.";
-            $tam = $it['tamanho'] ?? '';
-            $row['tamanho'] = ($row['faixa_etaria'] && in_array($tam, Produto::ROUPA_FAIXAS[$row['faixa_etaria']][1], true)) ? $tam : null;
-            $row['qualidade'] = $row['qualidade'] ?? 'boa';
-        } elseif ($cat === 'brinquedo') {
-            $row['faixa_etaria'] = isset(Produto::BRINQUEDO_FAIXAS[$it['faixa_etaria_b'] ?? '']) ? $it['faixa_etaria_b'] : null;
-            if (!$row['faixa_etaria']) $errors[] = "Item $n: selecione a faixa etária do brinquedo.";
+            $genero = (string) ($it['genero'] ?? '');
+            $faixa = (string) ($it['faixa_etaria'] ?? '');
+            $estado = (string) ($it['estado'] ?? '');
+            if (!isset(Produto::ROUPA_GENEROS[$genero])) {
+                throw new RuntimeException("Item $n: gênero de roupa inválido.");
+            }
+            if (!isset(Produto::ROUPA_FAIXAS[$faixa])) {
+                throw new RuntimeException("Item $n: faixa etária de roupa inválida.");
+            }
+            if (!isset(Produto::ROUPA_ESTADOS[$estado])) {
+                throw new RuntimeException("Item $n: estado de roupa inválido.");
+            }
+            $row['genero'] = $genero;
+            $row['faixa_etaria'] = $faixa;
+            $row['estado'] = $estado;
+            $row['descricao'] = mb_substr(Produto::descricaoRoupa($genero, $faixa, $estado), 0, 160);
         } elseif ($cat === 'alimento') {
-            $row['subcategoria'] = isset(Produto::ALIMENTO_TIPOS[$it['subcategoria'] ?? '']) ? $it['subcategoria'] : 'outros';
-            $row['qualidade'] = $row['qualidade'] ?? 'boa';
+            $tipo = (string) ($it['subcategoria'] ?? '');
+            if (!isset(Produto::ALIMENTO_TIPOS[$tipo])) {
+                throw new RuntimeException("Item $n: tipo de alimento inválido.");
+            }
+            $itemKey = (string) ($it['cesta_item'] ?? '');
+            if (!isset(Produto::CESTA_ITENS[$itemKey])) {
+                throw new RuntimeException("Item $n: item da cesta inválido.");
+            }
+            $row['subcategoria'] = $tipo;
+            $sabor = (string) ($it['doce_sabor'] ?? '');
+            $row['descricao'] = mb_substr(Produto::descricaoAlimento($itemKey, $sabor ?: null), 0, 160);
+
+            $validade = (string) ($it['validade'] ?? '');
+            if ($validade === '' || $validade < Produto::VALIDADE_MINIMA_ALIMENTO) {
+                throw new RuntimeException('Validade mínima: janeiro de 2027. Itens fora da validade inviabilizam a pontuação da cesta.');
+            }
+            $row['validade'] = $validade;
+        } else {
+            $desc = trim((string) ($it['descricao'] ?? ''));
+            if ($desc === '') $errors[] = "Item $n: informe a descrição.";
+            $row['descricao'] = mb_substr($desc, 0, 160);
+
+            if ($cat === 'brinquedo') {
+                $faixaEtariaB = $it['faixa_etaria_b'] ?? null;
+                $row['faixa_etaria'] = $faixaEtariaB !== null && isset(Produto::BRINQUEDO_FAIXAS[$faixaEtariaB]) ? $faixaEtariaB : null;
+                if (!$row['faixa_etaria']) $errors[] = "Item $n: selecione a faixa etária do brinquedo.";
+
+                $genero = (string) ($it['genero'] ?? '');
+                $estado = (string) ($it['estado'] ?? '');
+                if (!isset(Produto::BRINQUEDO_GENEROS[$genero])) {
+                    throw new RuntimeException("Item $n: gênero de brinquedo inválido.");
+                }
+                if (!isset(Produto::BRINQUEDO_ESTADOS[$estado])) {
+                    throw new RuntimeException("Item $n: estado de brinquedo inválido.");
+                }
+                $row['genero'] = $genero;
+                $row['estado'] = $estado;
+            }
         }
+
+        if ($qtd <= 0) $errors[] = "Item $n: a quantidade deve ser maior que zero.";
+
+        if (in_array($cat, Produto::COM_QUALIDADE, true)) {
+            $qualidade = (string) ($it['qualidade'] ?? '');
+            $row['qualidade'] = isset(Produto::QUALIDADE[$qualidade]) ? $qualidade : null;
+            if (!$row['qualidade']) $errors[] = "Item $n: selecione a qualidade.";
+        }
+
         if (in_array($cat, ['alimento', 'higiene'], true)) {
             $v = (string) ($it['validade'] ?? '');
             if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
@@ -136,8 +193,8 @@ class EstoqueController extends Controller
             foreach ($itens as $it) {
                 $pid = Database::insert('produtos', [
                     'lote_id' => $loteId, 'turma_id' => $turmaId, 'categoria' => $cat, 'descricao' => $it['descricao'],
-                    'subcategoria' => $it['subcategoria'], 'faixa_etaria' => $it['faixa_etaria'], 'tamanho' => $it['tamanho'],
-                    'qualidade' => $it['qualidade'], 'quantidade_inicial' => $it['quantidade'], 'quantidade' => $it['quantidade'],
+                    'subcategoria' => $it['subcategoria'], 'faixa_etaria' => $it['faixa_etaria'], 'genero' => $it['genero'],
+                    'estado' => $it['estado'], 'qualidade' => $it['qualidade'], 'quantidade_inicial' => $it['quantidade'], 'quantidade' => $it['quantidade'],
                     'validade' => $it['validade'], 'usuario_id' => Auth::id(), 'criado_em' => now(),
                 ]);
                 Database::insert('movimentacoes_estoque', ['produto_id' => $pid, 'tipo' => 'entrada', 'quantidade' => $it['quantidade'], 'motivo' => 'Cadastro do lote', 'usuario_id' => Auth::id(), 'criado_em' => now()]);
@@ -178,7 +235,7 @@ class EstoqueController extends Controller
         $delta = $novaInicial - (int) $p['quantidade_inicial'];
         Database::update('produtos', (int) $p['id'], [
             'descricao' => $row['descricao'], 'subcategoria' => $row['subcategoria'], 'faixa_etaria' => $row['faixa_etaria'],
-            'tamanho' => $row['tamanho'], 'qualidade' => $row['qualidade'], 'validade' => $row['validade'],
+            'genero' => $row['genero'], 'estado' => $row['estado'], 'qualidade' => $row['qualidade'], 'validade' => $row['validade'],
             'quantidade_inicial' => $novaInicial, 'quantidade' => (int) $p['quantidade'] + $delta, 'atualizado_em' => now(),
         ]);
         if ($delta !== 0) {
