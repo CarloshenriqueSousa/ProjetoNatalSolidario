@@ -167,8 +167,6 @@ class Installer
                             $row['validade'] = $day($extra === 'perecivel' ? mt_rand(-5, 25) : mt_rand(-10, 300));
                         } elseif ($cat === 'roupa') {
                             $row['faixa_etaria'] = $extra;
-                            $sizes = Produto::ROUPA_FAIXAS[$extra][1];
-                            $row['tamanho'] = $sizes[array_rand($sizes)];
                         } elseif ($cat === 'brinquedo') {
                             $row['faixa_etaria'] = $extra;
                         } else {
