@@ -90,9 +90,14 @@ class RifasController extends Controller
         $dataEntregaRaw = (string) input('data_entrega', '');
         $dataEntrega = $dataEntregaRaw === '' ? today() : input_date('data_entrega');
         $prevista = input_date('data_prevista');
+        $prevista2Raw = trim((string) input('data_prevista_2', ''));
+        $prevista2 = $prevista2Raw === '' ? null : input_date('data_prevista_2');
         if ($dataEntrega === null) $errors[] = 'Informe uma data de entrega válida.';
         if ($prevista === null) $errors[] = 'Informe um prazo de prestação válido.';
         if ($prevista !== null && $dataEntrega !== null && $prevista < $dataEntrega) $errors[] = 'O prazo de prestação não pode ser anterior à data de entrega.';
+        if ($prevista2Raw !== '' && $prevista2 === null) $errors[] = 'Informe uma data de regularização válida.';
+        if ($prevista2 !== null && $prevista !== null && $prevista2 <= $prevista) $errors[] = 'O prazo de regularização deve ser posterior ao primeiro prazo.';
+        if ($prevista2 !== null && $dataEntrega !== null && $prevista2 < $dataEntrega) $errors[] = 'O prazo de regularização não pode ser anterior à data de entrega.';
         if ($atual && $qtd < ($atual['qtd_vendida'] + $atual['qtd_devolvida'] + $atual['qtd_perdida'])) $errors[] = 'A quantidade não pode ser menor que o total já vendido/devolvido/perdido.';
         $ni = (string) input('numero_inicial', '') !== '' ? input_int('numero_inicial') : null;
         $nf = (string) input('numero_final', '') !== '' ? input_int('numero_final') : null;
@@ -108,6 +113,7 @@ class RifasController extends Controller
             'numero_final'    => $nf,
             'valor_unitario'  => $unit,
             'data_prevista'   => $prevista,
+            'data_prevista_2' => $prevista2,
             'observacoes'     => input('observacoes'),
             'atualizado_em'   => now(),
         ];
@@ -116,7 +122,7 @@ class RifasController extends Controller
             $data['data_entrega'] = $atual['status'] === 'disponivel' ? null : $dataEntrega;
             // Registra no histórico tudo que foi alterado
             $labels = ['turma_id' => 'Turma', 'lider_nome' => 'Líder', 'recebedor_turma' => 'Responsável pelo recebimento', 'quantidade' => 'Quantidade',
-                       'valor_unitario' => 'Valor unitário', 'data_prevista' => 'Prazo', 'data_entrega' => 'Data de entrega', 'observacoes' => 'Observações',
+                       'valor_unitario' => 'Valor unitário', 'data_prevista' => 'Prazo', 'data_prevista_2' => 'Prazo de regularização', 'data_entrega' => 'Data de entrega', 'observacoes' => 'Observações',
                        'numero_inicial' => 'Nº inicial', 'numero_final' => 'Nº final'];
             $diff = [];
             foreach ($labels as $k => $lb) {
@@ -266,7 +272,7 @@ class RifasController extends Controller
 
         $ent = money_from_cents($entCents);
         $calc = Rifa::calcular($l, $v, $d, $p, $ent);
-        $novo = $calc['divergente'] ? 'com_divergencia' : 'prestacao_realizada';
+        $novo = Rifa::statusPrestacao($l, $calc);
         $hoje = today();
         Database::transaction(function () use ($l, $v, $d, $p, $ent, $calc, $novo, $hoje) {
             if ($d > (int) $l['qtd_devolvida']) {
@@ -281,21 +287,24 @@ class RifasController extends Controller
                 'valor_esperado' => $calc['esperado'], 'valor_entregue' => $ent, 'diferenca' => $calc['diferenca'],
                 'data_prestacao' => $l['data_prestacao'] && $l['conferencia'] !== 'rejeitada' ? $l['data_prestacao'] : $hoje,
                 'prestacao_responsavel' => input('prestacao_responsavel'), 'usuario_recebimento_id' => Auth::id(),
-                'conferencia' => 'pendente', 'status' => $novo,
+                'conferencia' => 'pendente', 'status' => $novo, 'resolucao_divergencia' => null,
                 'observacoes' => trim(($l['observacoes'] ? $l['observacoes'] . "\n" : '') . (string) input('observacoes')) ?: null,
                 'atualizado_em' => now(),
             ]);
             Rifa::historico((int) $l['id'], 'Prestação de contas', $l['status'], $novo, sprintf(
-                'Prestado por %s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, entregue %s, diferença %s%s',
+                'Prestado por %s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, entregue %s, diferença %s%s%s',
                 input('prestacao_responsavel'), $v, $d, $p, money($calc['esperado']), money($ent), money($calc['diferenca']),
-                input('observacoes') ? ' · ' . input('observacoes') : ''
+                input('observacoes') ? ' · ' . input('observacoes') : '',
+                $novo === 'em_andamento' ? ' · Prazo de regularização: ' . br_date($l['data_prevista_2']) : ''
             ));
             Rifa::sincronizarFinanceiro(Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $l['id']]));
         });
         Audit::log('rifas', 'prestacao_contas', (int) $l['id'], $l['codigo'] . ' · ' . money($ent));
-        flash($calc['divergente'] ? 'warning' : 'success', $calc['divergente']
-            ? 'Prestação registrada COM DIVERGÊNCIA. O lote aparecerá no painel de pendências para conferência.'
-            : 'Prestação registrada. Aguardando conferência para finalizar o lote.');
+        flash($novo === 'em_andamento' ? 'warning' : ($calc['divergente'] ? 'warning' : 'success'), $novo === 'em_andamento'
+            ? 'Déficit registrado. A turma pode regularizar o valor até ' . br_date($l['data_prevista_2']) . '.'
+            : ($calc['divergente']
+                ? 'Prestação registrada COM DIVERGÊNCIA. O lote aparecerá no painel de pendências para conferência.'
+                : 'Prestação registrada. Aguardando conferência para finalizar o lote.'));
         redirect('rifas/ver', ['id' => $l['id']]);
     }
 
@@ -310,6 +319,11 @@ class RifasController extends Controller
             flash('error', 'Conferência inválida para este lote.');
             back();
         }
+        $calc = Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], $l['valor_entregue']);
+        if ($res === 'aprovada' && ($calc['divergente'] || $l['status'] === 'com_divergencia')) {
+            flash('error', 'Use a ação “Resolver divergência” para registrar a decisão do diretor com justificativa.');
+            back();
+        }
         $obs = (string) input('observacoes');
         $novo = match ($res) {
             'aprovada'    => 'finalizado',
@@ -317,7 +331,7 @@ class RifasController extends Controller
             'rejeitada'   => ($l['data_prevista'] && $l['data_prevista'] < today()) ? 'em_atraso' : 'aguardando_prestacao',
             default       => $l['status'],
         };
-        $pendenteCents = max(0, Financeiro::toCents($l['valor_esperado']) - Financeiro::toCents($l['valor_entregue']));
+        $pendenteCents = Financeiro::toCents(Rifa::valorPendente($l));
         if ($res === 'aprovada' && $pendenteCents > 0 && !input('aprovar_com_pendencia')) {
             flash('error', 'Há ' . money(money_from_cents($pendenteCents)) . ' pendente. Registre o pagamento complementar ou confirme a aprovação com pendência.');
             back();
@@ -338,8 +352,10 @@ class RifasController extends Controller
         $this->post();
         $l = $this->lote();
         $valorCents = input_money_cents('valor');
-        if ($valorCents === null || $valorCents <= 0 || !$l['data_prestacao'] || $l['status'] === 'cancelado') {
-            flash('error', 'Informe um valor válido. O pagamento só pode ser registrado após a prestação de contas.');
+        if ($valorCents === null || $valorCents <= 0 || !$l['data_prestacao'] || $l['status'] === 'cancelado' || $l['resolucao_divergencia'] === 'perdoada') {
+            flash('error', $l['resolucao_divergencia'] === 'perdoada'
+                ? 'A diferença deste lote foi perdoada e não aceita pagamentos adicionais.'
+                : 'Informe um valor válido. O pagamento só pode ser registrado após a prestação de contas.');
             back();
         }
         $valor = money_from_cents($valorCents);
@@ -347,7 +363,7 @@ class RifasController extends Controller
             $novoStatus = Database::transaction(function () use ($l, $valorCents, $valor): string {
                 $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
                 $atual = Database::one('SELECT * FROM lotes_rifas WHERE id = :id' . $lock, [':id' => $l['id']]);
-                if (!$atual || !$atual['data_prestacao'] || $atual['status'] === 'cancelado') {
+                if (!$atual || !$atual['data_prestacao'] || $atual['status'] === 'cancelado' || $atual['resolucao_divergencia'] === 'perdoada') {
                     throw new DomainException('O lote não aceita pagamentos neste status.');
                 }
                 $totalCents = Financeiro::toCents($atual['valor_entregue']) + $valorCents;
@@ -372,8 +388,8 @@ class RifasController extends Controller
         $l = Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $id]);
         $c = Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], $l['valor_entregue']);
         $status = $l['status'];
-        if (in_array($status, ['prestacao_realizada', 'com_divergencia'], true)) {
-            $status = $c['divergente'] ? 'com_divergencia' : 'prestacao_realizada';
+        if (in_array($status, ['prestacao_realizada', 'com_divergencia', 'em_andamento'], true) && $l['data_prestacao']) {
+            $status = Rifa::statusPrestacao($l, $c);
         }
         Database::update('lotes_rifas', $id, ['valor_esperado' => $c['esperado'], 'diferenca' => $c['diferenca'], 'status' => $status]);
         $l['valor_esperado'] = $c['esperado'];
@@ -413,6 +429,67 @@ class RifasController extends Controller
             back();
         }
         flash('success', 'Lote cancelado. O registro foi mantido no histórico.');
+        redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    public function resolverDivergencia(): void
+    {
+        if (!Auth::isAdmin()) Auth::deny('Somente o diretor pode resolver divergências de lotes.');
+        $this->post();
+        $l = $this->lote();
+        $acao = (string) input('acao_resolucao');
+        $justificativa = trim((string) input('justificativa'));
+        if ($l['status'] !== 'com_divergencia' || !$l['data_prestacao']) {
+            flash('error', 'Somente lotes prestados com divergência podem ser resolvidos.');
+            back();
+        }
+        if (!in_array($acao, ['finalizar_com_ressalva', 'perdoar_diferenca', 'estornar_para_correcao'], true) || $justificativa === '') {
+            flash('error', 'Escolha uma resolução válida e informe a justificativa.');
+            back();
+        }
+        $calc = Rifa::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], $l['valor_entregue']);
+        if ($acao === 'perdoar_diferenca' && ($calc['pendentes'] !== 0 || Financeiro::toCents($calc['diferenca']) >= 0)) {
+            flash('error', 'A diferença só pode ser perdoada quando todas as rifas têm destino e existe um déficit financeiro.');
+            back();
+        }
+
+        $resolucoes = [
+            'finalizar_com_ressalva' => ['finalizado', 'aprovada', 'ressalvada', 'Divergência aprovada com ressalvas'],
+            'perdoar_diferenca' => ['finalizado', 'aprovada', 'perdoada', 'Diferença financeira perdoada institucionalmente'],
+            'estornar_para_correcao' => ['em_andamento', 'rejeitada', 'correcao', 'Lote estornado para correção'],
+        ];
+        [$status, $conferencia, $tipo, $descricao] = $resolucoes[$acao];
+        try {
+            Database::transaction(function () use ($l, $acao, $status, $conferencia, $tipo, $descricao, $justificativa): void {
+                $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
+                $atual = Database::one('SELECT * FROM lotes_rifas WHERE id = :id' . $lock, [':id' => $l['id']]);
+                if (!$atual || $atual['status'] !== 'com_divergencia' || !$atual['data_prestacao']) {
+                    throw new DomainException('O lote não está mais disponível para resolução.');
+                }
+                $detalhes = $justificativa;
+                if ($acao === 'perdoar_diferenca') {
+                    $calcAtual = Rifa::calcular($atual, (int) $atual['qtd_vendida'], (int) $atual['qtd_devolvida'], (int) $atual['qtd_perdida'], $atual['valor_entregue']);
+                    if ($calcAtual['pendentes'] !== 0 || Financeiro::toCents($calcAtual['diferenca']) >= 0) {
+                        throw new DomainException('O lote não possui mais um déficit financeiro elegível para perdão.');
+                    }
+                    $detalhes = 'Valor perdoado: ' . money(money_from_cents(abs(Financeiro::toCents($calcAtual['diferenca'])))) . ' · ' . $justificativa;
+                }
+                Database::update('lotes_rifas', (int) $l['id'], [
+                    'status' => $status,
+                    'conferencia' => $conferencia,
+                    'conferido_por' => Auth::id(),
+                    'conferido_em' => now(),
+                    'resolucao_divergencia' => $tipo,
+                    'atualizado_em' => now(),
+                ]);
+                Rifa::historico((int) $l['id'], $descricao, $atual['status'], $status, $detalhes);
+                Audit::log('rifas', 'resolveu_divergencia', (int) $l['id'], $descricao . ': ' . $detalhes);
+            });
+        } catch (DomainException $e) {
+            flash('error', $e->getMessage());
+            back();
+        }
+        flash('success', $descricao . '. A decisão foi registrada no histórico do lote.');
         redirect('rifas/ver', ['id' => $l['id']]);
     }
 

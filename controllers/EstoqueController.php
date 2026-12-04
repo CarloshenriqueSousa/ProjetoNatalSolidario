@@ -1,6 +1,6 @@
 <?php
 /**
- * Produtos e Estoque — cadastro por lote, entradas/saídas, validade e histórico.
+ * Kits e Cestas — cadastro por lote (cestas, roupas, brinquedos), entradas/saídas, validade e histórico.
  * Responsáveis de Coleta registram e consultam somente a própria turma.
  */
 class EstoqueController extends Controller
@@ -24,12 +24,14 @@ class EstoqueController extends Controller
         $f = [
             'turma_id'  => Auth::scopeTurma(input_int('turma_id')),
             'categoria' => input('categoria', ''),
+            'genero'    => input('genero', ''),
+            'estado'    => input('estado', ''),
             'validade'  => input('validade', ''),
             'q'         => input('q', ''),
             'em_estoque'=> input('em_estoque', ''),
         ];
         $this->view('estoque/index', [
-            'title'    => Auth::isScoped() ? 'Produtos da turma' : 'Produtos & Estoque',
+            'title'    => Auth::isScoped() ? 'Kits e cestas da turma' : 'Kits e Cestas',
             'f'        => $f,
             'produtos' => Produto::list($f),
             'totais'   => Produto::totais($f['turma_id']),
@@ -68,44 +70,48 @@ class EstoqueController extends Controller
         ]);
     }
 
-    /** Normaliza e valida um item do formulário conforme a categoria. */
+    /** Normaliza e valida um item do formulário conforme a categoria. Erros vão para $errors (nunca 500). */
     private function item(array $it, string $cat, int $n, bool $aceitarValidade, array &$errors, ?string $validadeAtual = null): ?array
     {
-        $desc = trim((string) ($it['descricao'] ?? ''));
         $qtd = (int) ($it['quantidade'] ?? 0);
-        if ($desc === '' && $qtd === 0) return null; // linha vazia
-        if ($desc === '') $errors[] = "Item $n: informe a descrição.";
+        $desc = trim((string) ($it['descricao'] ?? ''));
+        if ($desc === '' && $qtd === 0 && trim((string) ($it['genero'] ?? '')) === '') return null; // linha vazia
+
+        $row = ['descricao' => mb_substr($desc, 0, 160), 'quantidade' => $qtd, 'genero' => null, 'faixa_etaria' => null, 'estado' => null, 'validade' => null];
         if ($qtd <= 0) $errors[] = "Item $n: a quantidade deve ser maior que zero.";
-        $row = ['descricao' => mb_substr($desc, 0, 160), 'quantidade' => $qtd, 'qualidade' => in_array($it['qualidade'] ?? '', ['boa', 'ruim'], true) ? $it['qualidade'] : null,
-                'faixa_etaria' => null, 'tamanho' => null, 'subcategoria' => null, 'validade' => null];
-        if ($cat === 'roupa') {
-            $row['faixa_etaria'] = isset(Produto::ROUPA_FAIXAS[$it['faixa_etaria'] ?? '']) ? $it['faixa_etaria'] : null;
-            if (!$row['faixa_etaria']) $errors[] = "Item $n: selecione a faixa etária da roupa.";
-            $tam = $it['tamanho'] ?? '';
-            $row['tamanho'] = ($row['faixa_etaria'] && in_array($tam, Produto::ROUPA_FAIXAS[$row['faixa_etaria']][1], true)) ? $tam : null;
-            $row['qualidade'] = $row['qualidade'] ?? 'boa';
-        } elseif ($cat === 'brinquedo') {
-            $row['faixa_etaria'] = isset(Produto::BRINQUEDO_FAIXAS[$it['faixa_etaria_b'] ?? '']) ? $it['faixa_etaria_b'] : null;
-            if (!$row['faixa_etaria']) $errors[] = "Item $n: selecione a faixa etária do brinquedo.";
-        } elseif ($cat === 'alimento') {
-            $row['subcategoria'] = isset(Produto::ALIMENTO_TIPOS[$it['subcategoria'] ?? '']) ? $it['subcategoria'] : 'outros';
-            $row['qualidade'] = $row['qualidade'] ?? 'boa';
-        }
-        if (in_array($cat, ['alimento', 'higiene'], true)) {
+
+        if ($cat === 'cesta') {
+            if ($row['descricao'] === '') $row['descricao'] = 'Cesta básica';
             $v = (string) ($it['validade'] ?? '');
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+            if (!valid_date($v)) {
+                $errors[] = "Item $n: informe a data de validade da cesta.";
+            } else {
                 $row['validade'] = $v;
-                $min = date('Y-m-d', strtotime('+' . Settings::int('validade_minima_dias') . ' days'));
+                $minDias = Settings::int('validade_minima_dias');
+                $min = date('Y-m-d', strtotime("+$minDias days"));
                 if ($v === $validadeAtual) {
-                    // validade já registrada anteriormente: permite corrigir os outros campos
+                    // validade já registrada: permite corrigir os outros campos
                 } elseif ($v < today()) {
-                    $errors[] = "Item $n: produto vencido (" . br_date($v) . ') não deve ser recebido.';
+                    $errors[] = "Item $n: cesta vencida (" . br_date($v) . ') não deve ser recebida.';
                 } elseif ($v < $min && !$aceitarValidade) {
-                    $errors[] = "Item $n: validade (" . br_date($v) . ') abaixo do mínimo exigido (' . Settings::int('validade_minima_dias') . ' dias). Marque “registrar mesmo assim” para aceitar.';
+                    $errors[] = "Item $n: validade (" . br_date($v) . ") abaixo do mínimo exigido ($minDias dias). Marque “registrar mesmo assim” para aceitar.";
                 }
-            } elseif ($cat === 'alimento') {
-                $errors[] = "Item $n: informe a data de validade do alimento.";
             }
+            return $row;
+        }
+
+        [$generos, $faixas, $estados] = Produto::opcoes($cat);
+        foreach (['genero' => [$generos, 'o gênero'], 'faixa_etaria' => [$faixas, 'a faixa etária'], 'estado' => [$estados, 'o estado']] as $campo => [$opcoes, $rotulo]) {
+            $valor = (string) ($it[$campo] ?? '');
+            if (isset($opcoes[$valor])) $row[$campo] = $valor;
+            else $errors[] = "Item $n: selecione $rotulo.";
+        }
+        if ($cat === 'roupa') {
+            if ($row['genero'] && $row['faixa_etaria'] && $row['estado']) {
+                $row['descricao'] = Produto::descricaoRoupa($row['genero'], $row['faixa_etaria'], $row['estado']);
+            }
+        } elseif ($row['descricao'] === '') {
+            $errors[] = "Item $n: informe a descrição.";
         }
         return $row;
     }
@@ -118,9 +124,9 @@ class EstoqueController extends Controller
         $cat = (string) input('categoria');
         $errors = [];
         if (!$turmaId || !Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => $turmaId])) $errors[] = 'Selecione a turma.';
-        if (!isset(Produto::categorias()[$cat])) $errors[] = 'Selecione a categoria do lote.';
+        if (!isset(Produto::CATEGORIAS[$cat])) $errors[] = 'Selecione a categoria do lote.';
         $itens = [];
-        foreach (array_values($_POST['itens'] ?? []) as $i => $it) {
+        foreach ($errors ? [] : array_values((array) ($_POST['itens'] ?? [])) as $i => $it) {
             if (!is_array($it)) continue;
             $row = $this->item($it, $cat, $i + 1, (bool) input('aceitar_validade'), $errors);
             if ($row) $itens[] = $row;
@@ -136,8 +142,8 @@ class EstoqueController extends Controller
             foreach ($itens as $it) {
                 $pid = Database::insert('produtos', [
                     'lote_id' => $loteId, 'turma_id' => $turmaId, 'categoria' => $cat, 'descricao' => $it['descricao'],
-                    'subcategoria' => $it['subcategoria'], 'faixa_etaria' => $it['faixa_etaria'], 'tamanho' => $it['tamanho'],
-                    'qualidade' => $it['qualidade'], 'quantidade_inicial' => $it['quantidade'], 'quantidade' => $it['quantidade'],
+                    'faixa_etaria' => $it['faixa_etaria'], 'genero' => $it['genero'], 'estado' => $it['estado'],
+                    'quantidade_inicial' => $it['quantidade'], 'quantidade' => $it['quantidade'],
                     'validade' => $it['validade'], 'usuario_id' => Auth::id(), 'criado_em' => now(),
                 ]);
                 Database::insert('movimentacoes_estoque', ['produto_id' => $pid, 'tipo' => 'entrada', 'quantidade' => $it['quantidade'], 'motivo' => 'Cadastro do lote', 'usuario_id' => Auth::id(), 'criado_em' => now()]);
@@ -177,8 +183,8 @@ class EstoqueController extends Controller
         if ($errors || !$row) $this->fail($errors ?: ['Dados inválidos.'], 'estoque/produto', ['id' => $p['id']]);
         $delta = $novaInicial - (int) $p['quantidade_inicial'];
         Database::update('produtos', (int) $p['id'], [
-            'descricao' => $row['descricao'], 'subcategoria' => $row['subcategoria'], 'faixa_etaria' => $row['faixa_etaria'],
-            'tamanho' => $row['tamanho'], 'qualidade' => $row['qualidade'], 'validade' => $row['validade'],
+            'descricao' => $row['descricao'], 'faixa_etaria' => $row['faixa_etaria'],
+            'genero' => $row['genero'], 'estado' => $row['estado'], 'validade' => $row['validade'],
             'quantidade_inicial' => $novaInicial, 'quantidade' => (int) $p['quantidade'] + $delta, 'atualizado_em' => now(),
         ]);
         if ($delta !== 0) {
@@ -198,6 +204,10 @@ class EstoqueController extends Controller
             $this->guardTurma((int) $p['turma_id']);
             if ($p['quantidade'] < $p['quantidade_inicial'] && !Auth::isAdmin()) {
                 flash('error', 'Este produto já teve saídas registradas. Somente o diretor pode excluí-lo.');
+                back();
+            }
+            if (Database::value('SELECT COUNT(*) FROM movimentacoes_estoque WHERE produto_id = :p AND escola_id IS NOT NULL', [':p' => $p['id']])) {
+                flash('error', 'Há cestas deste item destinadas a escolas. Reduza as cestas da escola antes de excluir.');
                 back();
             }
             Database::run('DELETE FROM produtos WHERE id = :id', [':id' => $p['id']]);

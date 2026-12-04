@@ -17,6 +17,45 @@ class Installer
                 if (stripos($sql, 'CREATE INDEX') === false) throw $e;
             }
         }
+        self::migrate();
+    }
+
+    public static function migrate(): void
+    {
+        self::ensureColumns('lotes_rifas', [
+            'data_prevista_2' => 'DATE NULL',
+            'resolucao_divergencia' => 'VARCHAR(20) NULL',
+        ]);
+        self::ensureColumns('produtos', ['genero' => 'VARCHAR(20) NULL', 'estado' => 'VARCHAR(20) NULL']);
+        self::ensureColumns('movimentacoes_estoque', ['escola_id' => 'INT NULL']);
+        $added = self::ensureColumns('familias', [
+            'compareceu' => 'INT NOT NULL DEFAULT 0', 'entregue' => 'INT NOT NULL DEFAULT 0', 'entregue_em' => 'DATETIME NULL',
+        ]);
+        // Instalações antigas: o status 'entregue' vira o checkbox de entrega.
+        if (in_array('entregue', $added, true) && in_array('status', self::columns('familias'), true)) {
+            Database::run("UPDATE familias SET entregue = 1, compareceu = 1, entregue_em = atualizado_em WHERE status = 'entregue'");
+        }
+    }
+
+    private static function columns(string $table): array
+    {
+        return Database::driver() === 'sqlite'
+            ? array_column(Database::all("PRAGMA table_info($table)"), 'name')
+            : array_column(Database::all("SHOW COLUMNS FROM `$table`"), 'Field');
+    }
+
+    /** Adds columns introduced after an existing installation was created; returns the ones added. */
+    private static function ensureColumns(string $table, array $columns): array
+    {
+        $existing = self::columns($table);
+        $added = [];
+        foreach ($columns as $column => $definition) {
+            if (!in_array($column, $existing, true)) {
+                Database::pdo()->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+                $added[] = $column;
+            }
+        }
+        return $added;
     }
 
     /** Configurações padrão + regras de pontuação iniciais. */
@@ -29,10 +68,9 @@ class Installer
         }
         if (!Database::value('SELECT COUNT(*) FROM pontuacao_regras')) {
             $regras = [
-                ['Doações de alimentos', 'doacao_item', 'alimento', 2, 'Cada item de alimento doado'],
+                ['Doações de cestas', 'doacao_item', 'cesta', 10, 'Cada cesta montada e entregue pela turma'],
                 ['Doações de roupas', 'doacao_item', 'roupa', 1, 'Cada peça de roupa doada'],
                 ['Doações de brinquedos', 'doacao_item', 'brinquedo', 3, 'Cada brinquedo doado'],
-                ['Doações de higiene', 'doacao_item', 'higiene', 1.5, 'Cada item de higiene doado'],
                 ['Rifas vendidas', 'rifa_vendida', null, 1, 'Cada rifa vendida'],
                 ['Percentual de vendas', 'percentual_vendas', null, 2, 'Cada ponto percentual vendido do total recebido'],
                 ['Prestação no prazo', 'prestacao_no_prazo', null, 50, 'Lote prestado até a data prevista'],
@@ -110,11 +148,11 @@ class Installer
         ]);
 
         /* ---- Produtos ---- */
+        // [descrição, gênero, faixa etária, estado]
         $catalogo = [
-            'alimento'  => [['Arroz 5kg', 'nao_perecivel'], ['Feijão 1kg', 'nao_perecivel'], ['Macarrão 500g', 'nao_perecivel'], ['Óleo de soja 900ml', 'nao_perecivel'], ['Leite em pó 400g', 'nao_perecivel'], ['Panetone 400g', 'perecivel'], ['Suco de caixa 1L', 'bebida'], ['Biscoito recheado', 'nao_perecivel'], ['Açúcar 1kg', 'nao_perecivel'], ['Café 250g', 'nao_perecivel']],
-            'roupa'     => [['Camiseta', 'adulto'], ['Body infantil', 'bebe'], ['Shorts', 'crianca'], ['Vestido', 'crianca'], ['Calça jeans', 'adolescente'], ['Agasalho', 'adulto']],
-            'brinquedo' => [['Boneca', '5+'], ['Carrinho', '5+'], ['Bola de futebol', '5+'], ['Chocalho', '0-4'], ['Quebra-cabeça', '5+'], ['Blocos de montar', '0-4'], ['Pelúcia', '0-4']],
-            'higiene'   => [['Kit sabonete', null], ['Creme dental', null], ['Escova de dentes', null], ['Shampoo', null]],
+            'cesta'     => [['Cesta básica', null, null, null], ['Cesta de Natal', null, null, null]],
+            'roupa'     => [[null, 'masculina', 'adulto', 'nova'], [null, 'feminina', 'crianca', 'usada'], [null, 'masculina', 'adolescente', 'usada'], [null, 'feminina', 'adulto', 'nova']],
+            'brinquedo' => [['Boneca', 'feminino', '5+', 'novo'], ['Carrinho', 'masculino', '5+', 'novo'], ['Bola de futebol', 'masculino', '5+', 'usado'], ['Chocalho', 'feminino', '0-4', 'novo'], ['Pelúcia', 'masculino', '0-4', 'usado']],
         ];
         $loteN = 1;
         foreach ($tids as $idx => $tid) {
@@ -130,33 +168,18 @@ class Installer
                     ]);
                     $pick = array_rand($itens, min(count($itens), mt_rand(2, 4)));
                     foreach ((array) $pick as $k) {
-                        [$desc, $extra] = $itens[$k];
+                        [$desc, $genero, $faixa, $estado] = $itens[$k];
                         $qtd = (int) round(mt_rand(4, 30) * $peso);
                         $row = [
-                            'lote_id' => $lote, 'turma_id' => $tid, 'categoria' => $cat, 'descricao' => $desc,
-                            'qualidade' => mt_rand(1, 10) > 8 ? 'ruim' : 'boa',
+                            'lote_id' => $lote, 'turma_id' => $tid, 'categoria' => $cat,
+                            'descricao' => $desc ?? Produto::descricaoRoupa($genero, $faixa, $estado),
+                            'genero' => $genero, 'faixa_etaria' => $faixa, 'estado' => $estado,
+                            'validade' => $cat === 'cesta' ? $day(mt_rand(1, 20) > 1 ? mt_rand(10, 200) : -3) : null,
                             'quantidade_inicial' => $qtd, 'quantidade' => $qtd,
                             'usuario_id' => $coletas[$idx] ?? $adminId, 'criado_em' => $d($ago, '0' . mt_rand(8, 9) . ':45:00'),
                         ];
-                        if ($cat === 'alimento') {
-                            $row['subcategoria'] = $extra;
-                            $row['validade'] = $day($extra === 'perecivel' ? mt_rand(-5, 25) : mt_rand(-10, 300));
-                        } elseif ($cat === 'roupa') {
-                            $row['faixa_etaria'] = $extra;
-                            $sizes = Produto::ROUPA_FAIXAS[$extra][1];
-                            $row['tamanho'] = $sizes[array_rand($sizes)];
-                        } elseif ($cat === 'brinquedo') {
-                            $row['faixa_etaria'] = $extra;
-                        } else {
-                            $row['validade'] = $day(mt_rand(90, 600));
-                        }
                         $pid = Database::insert('produtos', $row);
                         Database::insert('movimentacoes_estoque', ['produto_id' => $pid, 'tipo' => 'entrada', 'quantidade' => $qtd, 'motivo' => 'Cadastro do lote', 'usuario_id' => $row['usuario_id'], 'criado_em' => $row['criado_em']]);
-                        if (mt_rand(1, 10) > 7) {
-                            $out = max(1, (int) floor($qtd / 3));
-                            Database::run('UPDATE produtos SET quantidade = quantidade - :q WHERE id = :id', [':q' => $out, ':id' => $pid]);
-                            Database::insert('movimentacoes_estoque', ['produto_id' => $pid, 'tipo' => 'saida', 'quantidade' => $out, 'motivo' => 'Montagem de cestas', 'usuario_id' => $adminId, 'criado_em' => $d(max(0, $ago - 1), '15:00:00')]);
-                        }
                     }
                 }
             }
@@ -213,7 +236,7 @@ class Installer
         $pats = [
             ['Supermercado Bom Preço', 'dinheiro', 1500, 0, 'Doação em dinheiro para compra de cestas'],
             ['Padaria Pão Quente', 'produtos', 0, 120, '120 panetones'],
-            ['Farmácia Vida', 'produtos', 0, 80, 'Kits de higiene'],
+            ['Loja Brinque Mais', 'produtos', 0, 80, 'Brinquedos para os kits'],
             ['Construtora Horizonte', 'dinheiro', 2000, 0, 'Patrocínio master'],
             ['Associação de Pais', 'cestas', 0, 25, '25 cestas básicas completas'],
         ];
@@ -238,24 +261,24 @@ class Installer
         /* ---- Escolas e famílias ---- */
         $escolas = [];
         foreach ([['EMEF Paulo Freire', 30], ['Escola Municipal Rachel de Queiroz', 25], ['EEF Dom Hélder', 20]] as [$n, $c]) {
-            $escolas[] = Database::insert('escolas', ['nome' => $n, 'endereco' => 'Rua ' . mt_rand(1, 300) . ', Centro', 'contato_nome' => 'Secretaria', 'telefone' => '(85) 3' . mt_rand(100, 999) . '-' . mt_rand(1000, 9999), 'cestas_destinadas' => $c, 'criado_em' => $d(16)]);
+            $c = min($c, Produto::cestasDisponiveis());
+            $eid = Database::insert('escolas', ['nome' => $n, 'endereco' => 'Rua ' . mt_rand(1, 300) . ', Centro', 'contato_nome' => 'Secretaria', 'telefone' => '(85) 3' . mt_rand(100, 999) . '-' . mt_rand(1000, 9999), 'cestas_destinadas' => $c, 'criado_em' => $d(16)]);
+            if ($c > 0) Produto::destinarCestas($eid, $n, $c);
+            $escolas[] = $eid;
         }
         $nomes = ['Maria das Graças', 'Francisca Oliveira', 'José Ribeiro', 'Antônia Ferreira', 'Raimunda Alves', 'Francisco Souza', 'Luzia Pereira', 'Cícera Gomes', 'Marcos Batista', 'Sandra Rocha', 'Patrícia Lima', 'Joana Martins', 'Carlos Andrade', 'Rita de Cássia', 'Helena Moura', 'Tereza Cristina', 'Paulo Henrique', 'Vera Lúcia'];
         $filhos = ['Ana', 'Pedro', 'Lucas', 'Sofia', 'Miguel', 'Alice', 'Davi', 'Laura', 'Heitor', 'Valentina', 'Arthur', 'Helena'];
         foreach ($nomes as $i => $n) {
-            $status = $i < 6 ? 'entregue' : ($i < 11 ? 'cesta_separada' : 'cadastrada');
+            $entregue = $i < 6 ? 1 : 0;
             $fid = Database::insert('familias', [
                 'escola_id' => $escolas[$i % 3], 'responsavel_nome' => $n, 'responsavel_documento' => sprintf('%03d.%03d.%03d-%02d', mt_rand(100, 999), mt_rand(100, 999), mt_rand(100, 999), mt_rand(10, 99)),
                 'telefone' => '(85) 9' . mt_rand(8000, 9999) . '-' . mt_rand(1000, 9999), 'endereco' => 'Rua ' . mt_rand(1, 500) . ', Bairro ' . ['Centro', 'Jardim', 'Vila Nova'][$i % 3],
-                'coleta_nome' => $n, 'status' => $status, 'cesta_codigo' => $status !== 'cadastrada' ? 'CS-' . str_pad((string) ($i + 1), 3, '0', STR_PAD_LEFT) : null,
+                'compareceu' => $i < 8 ? 1 : 0, 'entregue' => $entregue, 'entregue_em' => $entregue ? $d(mt_rand(0, 2), '14:30:00') : null,
                 'usuario_id' => $adminId, 'criado_em' => $d(12 - ($i % 10)),
             ]);
             Database::insert('familia_integrantes', ['familia_id' => $fid, 'nome' => $n, 'parentesco' => 'Responsável', 'idade' => mt_rand(28, 60), 'dependente' => 0]);
             for ($k = 0, $nf = mt_rand(1, 4); $k < $nf; $k++) {
                 Database::insert('familia_integrantes', ['familia_id' => $fid, 'nome' => $filhos[array_rand($filhos)] . ' ' . explode(' ', $n)[1], 'parentesco' => 'Filho(a)', 'idade' => mt_rand(0, 16), 'dependente' => 1]);
-            }
-            if ($status === 'entregue') {
-                Database::insert('familia_entregas', ['familia_id' => $fid, 'recebido_por' => $n, 'documento' => null, 'usuario_id' => $sub, 'criado_em' => $d(mt_rand(0, 2), '1' . mt_rand(0, 6) . ':' . mt_rand(10, 59) . ':00')]);
             }
         }
 

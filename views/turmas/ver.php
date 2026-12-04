@@ -21,7 +21,7 @@
 <div class="grid grid-main mb-3">
   <div class="card">
     <div class="card-head"><div><h3>Arrecadação por categoria</h3></div></div>
-    <div class="card-body"><div class="chart" data-chart="hbar" data-config="<?= chart_config(['items' => array_values(array_map(fn($c) => ['label' => $c['label'], 'value' => $c['doado'], 'color' => $c['color'], 'extra' => num($c['estoque']) . ' em estoque'], array_intersect_key($categorias, Produto::categorias())))]) ?>"></div></div>
+    <div class="card-body"><div class="chart" data-chart="hbar" data-config="<?= chart_config(['items' => array_values(array_map(fn($c) => ['label' => $c['label'], 'value' => $c['doado'], 'color' => $c['color'], 'extra' => num($c['estoque']) . ' em estoque'], $categorias))]) ?>"></div></div>
   </div>
   <div class="card">
     <div class="card-head"><div><h3>Usuários vinculados</h3><p>Responsáveis de coleta e acesso da turma</p></div>

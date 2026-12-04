@@ -1,5 +1,5 @@
 <div class="page-head">
-  <div><div class="eyebrow"><?= icon('layers', 'icon-sm') ?> Estoque</div><h1>Lotes de produtos</h1><p>Controle por lote: cada entrega registrada gera um código único.</p></div>
+  <div><div class="eyebrow"><?= icon('layers', 'icon-sm') ?> Estoque</div><h1>Lotes</h1><p>Controle por lote: cada entrega registrada gera um código único.</p></div>
   <?php if (Auth::can('estoque', 'editar')): ?><div class="page-actions"><a class="btn btn-primary" href="<?= url('estoque/novo') ?>"><?= icon('plus') ?> Registrar doação</a></div><?php endif; ?>
 </div>
 <?php require __DIR__ . '/_nav.php'; ?>
@@ -12,7 +12,7 @@
   </form>
   <div class="table-wrap">
     <table class="table" id="tbl-lotes" data-sortable>
-      <thead><tr><th data-sort>Código</th><th data-sort>Categoria</th><th data-sort>Turma</th><th data-sort="num" class="num">Produtos</th><th data-sort="num" class="num">Recebido</th><th data-sort="num" class="num">Saldo</th><th data-sort>Registrado por</th><th data-sort>Data</th></tr></thead>
+      <thead><tr><th data-sort>Código</th><th data-sort>Categoria</th><th data-sort>Turma</th><th data-sort="num" class="num">Itens</th><th data-sort="num" class="num">Recebido</th><th data-sort="num" class="num">Saldo</th><th data-sort>Registrado por</th><th data-sort>Data</th></tr></thead>
       <tbody>
       <?php foreach ($lotes as $l): $c = Produto::CATEGORIAS[$l['categoria']]; ?>
         <tr><td><a class="mono strong" href="<?= url('estoque/lote', ['id' => $l['id']]) ?>"><?= e($l['codigo']) ?></a></td>

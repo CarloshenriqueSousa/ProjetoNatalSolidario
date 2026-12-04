@@ -19,6 +19,7 @@
         <div class="field col-4"><label class="req">Quantidade padrão por turma</label><input type="number" min="0" name="cfg[rifa_qtd_padrao]" value="<?= $v('rifa_qtd_padrao') ?>" <?= $dis ?>></div>
         <div class="field col-4"><label>Valor mínimo de prestação</label><div class="input-group"><span class="addon">R$</span><input type="text" inputmode="decimal" name="cfg[rifa_valor_minimo]" value="<?= number_format((float) $cfg['rifa_valor_minimo'], 2, ',', '') ?>" <?= $dis ?>></div></div>
         <div class="field col-6"><label class="req">Prazo para devolução / prestação de contas</label><div class="input-group"><input type="number" min="0" name="cfg[rifa_prazo_dias]" value="<?= $v('rifa_prazo_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Após a entrega do lote</span></div>
+        <div class="field col-6"><label>Prazo padrão para regularização</label><div class="input-group"><input type="number" min="0" max="3650" name="cfg[rifa_regularizacao_dias]" value="<?= $v('rifa_regularizacao_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Após o primeiro prazo; 0 desativa a segunda data. Pode ser ajustado por lote.</span></div>
         <div class="field col-6"><label class="req">Tolerância para pagamento</label><div class="input-group"><input type="number" min="0" name="cfg[rifa_prazo_pagamento_dias]" value="<?= $v('rifa_prazo_pagamento_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Após a prestação, para quitar valores pendentes</span></div>
         <label class="switch col-6"><input type="checkbox" name="cfg[rifa_perdida_cobrar]" value="1" <?= checked($cfg['rifa_perdida_cobrar'] === '1') ?> <?= $dis ?>><span class="track"></span> Rifas perdidas devem ser pagas</label>
         <label class="switch col-6"><input type="checkbox" name="cfg[rifa_usar_numeracao]" value="1" <?= checked($cfg['rifa_usar_numeracao'] === '1') ?> <?= $dis ?>><span class="track"></span> Usar numeração inicial/final (verificação)</label>
@@ -34,7 +35,6 @@
       <div class="card-body form-grid">
         <div class="field col-6"><label class="req">Alertar vencimento com antecedência de</label><div class="input-group"><input type="number" min="0" name="cfg[validade_alerta_dias]" value="<?= $v('validade_alerta_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div></div>
         <div class="field col-6"><label class="req">Validade mínima exigida pelo edital</label><div class="input-group"><input type="number" min="0" name="cfg[validade_minima_dias]" value="<?= $v('validade_minima_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Produtos abaixo disso exigem confirmação ao registrar</span></div>
-        <label class="switch col-12"><input type="checkbox" name="cfg[modulo_higiene]" value="1" <?= checked($cfg['modulo_higiene'] === '1') ?> <?= $dis ?>><span class="track"></span> Habilitar a categoria <b>Higiene</b> (opcional)</label>
       </div></div>
   </div>
   <div class="stack">

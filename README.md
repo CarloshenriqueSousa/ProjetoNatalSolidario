@@ -1,6 +1,6 @@
 # 🎄 Natal Solidário — Sistema de Gerenciamento
 
-Sistema web para gerenciar o **Natal Solidário**: arrecadação de doações por turma, estoque por lote e validade, rifas com prestação de contas, financeiro com divisão turma/escola, patrocínios, entrega de cestas às famílias, pontuação e ranking, relatórios (PDF/Excel/CSV) e auditoria completa.
+Sistema web para gerenciar o **Natal Solidário**: arrecadação de doações por turma, kits e cestas (cestas, roupas e brinquedos) com validade das cestas, rifas com prestação de contas, financeiro com divisão turma/escola, patrocínios, cestas por escola e entrega às famílias, pontuação e ranking, relatórios (PDF/Excel/CSV) e auditoria completa.
 
 Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CSS3 + JavaScript vanilla**: sem frameworks e sem bibliotecas de interface. Funciona com **MySQL/MariaDB (XAMPP)** ou **SQLite** (para testar sem servidor de banco).
 
@@ -29,6 +29,7 @@ Acesse `http://127.0.0.1:8000`.
 Requer PDO SQLite habilitado no PHP CLI.
 ```bash
 php tests/financeiro.php
+php tests/estoque_familias.php
 ```
 
 ### Opção C: SQLite (sem MySQL)
@@ -57,7 +58,7 @@ php database/install.php --fresh --demo
 | Banco de dados | Carlos | `database/schema.php`, `database/Installer.php`, `core/Database.php` |
 | Usuários e permissões | PH / Lorenzo | `controllers/UsuariosController.php`, `core/Auth.php` |
 | Rifas | Brenno | `controllers/RifasController.php`, `models/Rifa.php`, `views/rifas/` |
-| Estoque / Produtos | Samuel | `controllers/EstoqueController.php`, `models/Produto.php`, `views/estoque/` |
+| Kits e Cestas | Samuel | `controllers/EstoqueController.php`, `models/Produto.php`, `views/estoque/` |
 | Financeiro | Thiago | `controllers/FinanceiroController.php`, `models/Financeiro.php` |
 | Famílias | Lorenzo | `controllers/FamiliasController.php`, `views/familias/` |
 | Patrocínio | Euclaudio | `controllers/PatrocinioController.php`, `views/patrocinio/` |
@@ -87,12 +88,24 @@ Desvios: **Com divergência**, **Em atraso** e **Cancelado**.
 
 - *Aguardando prestação* e *Em atraso* são definidos **automaticamente** pela data prevista.
 - **Fórmula:** `(vendidas + perdidas) × valor unitário = valor esperado`. A cobrança das perdidas pode ser desligada em Configurações.
-- `pendentes = entregues − vendidas − devolvidas − perdidas`. Se houver pendentes ou diferença de valor, o lote fica **Com divergência**.
+- **Dois prazos opcionais:** prazo inicial e prazo de regularização configurável em dias, com ajuste por lote. Déficits financeiros sem rifas pendentes podem ser regularizados até a segunda data.
+- `pendentes = entregues − vendidas − devolvidas − perdidas`. Rifas sem destino mantêm o lote **Com divergência**; um déficit somente financeiro pode ficar **Em andamento** até o prazo opcional de regularização.
 - Rifas devolvidas **nunca** contam como vendidas.
 - Devolução parcial ou total, pagamento complementar e conferência (**Aprovada / Pendente / Com divergência / Rejeitada**).
 - Toda entrega, edição, devolução, prestação, conferência e cancelamento fica no **histórico do lote**.
+- A resolução de divergências (finalizar com ressalva, perdoar déficit financeiro ou devolver para correção) é exclusiva do diretor e também fica auditada.
 - O valor recebido entra automaticamente no Financeiro.
 - O painel **Pendências e atrasos** reúne prestações pendentes, pagamentos atrasados, rifas não devolvidas e divergências.
+
+---
+
+## 🧺 Kits, cestas e entrega por escola
+
+1. A turma arrecada os alimentos e monta as cestas; em **Kits e Cestas** registra-se o lote (cestas com validade, roupas ou brinquedos).
+2. Em **Famílias → Escolas e cestas**, cadastra-se a escola e quantas cestas ela recebe. Essas cestas **saem do estoque** (validade mais próxima primeiro, nunca vencidas). Reduzir a quantidade devolve as cestas ao estoque.
+3. As famílias são cadastradas dentro da escola.
+4. No dia da entrega, a lista de famílias tem dois checkboxes: **família veio** e **cesta entregue**. Cesta não entregue fica **com a escola**, que entrega depois.
+5. Baixas de doações (cesta vencida, item danificado etc.) são feitas por **Entrada/Saída** no item.
 
 ---
 

@@ -11,8 +11,8 @@
 
 <div class="kpis">
   <?= kpi('Itens arrecadados', num($produtos['doado']), 'gift', '', num($produtos['lotes']) . ' lotes registrados', array_column($evolucao, 'value')) ?>
-  <?php foreach (Produto::categorias() as $k => $c): ?>
-    <?= kpi($c[0], num($categorias[$k]['doado']), $c[1], ['alimento' => 'success', 'roupa' => 'info', 'brinquedo' => 'warning', 'higiene' => 'teal'][$k]) ?>
+  <?php foreach (Produto::CATEGORIAS as $k => $c): ?>
+    <?= kpi($c[0], num($categorias[$k]['doado']), $c[1], ['cesta' => 'success', 'roupa' => 'info', 'brinquedo' => 'warning'][$k]) ?>
   <?php endforeach; ?>
 </div>
 
@@ -36,7 +36,7 @@
   <div class="stack">
     <div class="card">
       <div class="card-head"><h3>Distribuição</h3></div>
-      <div class="card-body"><div class="chart" data-chart="donut" data-config="<?= chart_config(['centerLabel' => 'itens', 'items' => array_values(array_map(fn($c) => ['label' => $c['label'], 'value' => $c['doado'], 'color' => $c['color']], array_intersect_key($categorias, Produto::categorias())))]) ?>"></div></div>
+      <div class="card-body"><div class="chart" data-chart="donut" data-config="<?= chart_config(['centerLabel' => 'itens', 'items' => array_values(array_map(fn($c) => ['label' => $c['label'], 'value' => $c['doado'], 'color' => $c['color']], $categorias))]) ?>"></div></div>
     </div>
     <?php if ($rifas): ?>
     <div class="card">

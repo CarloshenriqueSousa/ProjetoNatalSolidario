@@ -25,7 +25,7 @@ $evoVals = array_column($evolucao, 'value');
     <?= kpi('Rifas vendidas', num($rifas['vendidas']), 'ticket', 'violet', pct($rifas['percentual']) . ' de ' . num($rifas['entregues']) . ' entregues') ?>
   <?php endif; ?>
   <?php if (isset($familias)): ?>
-    <?= kpi('Famílias atendidas', num($familias['entregues']) . '<span class="muted" style="font-size:16px"> / ' . num($familias['total']) . '</span>', 'home', 'teal', num($familias['separadas']) . ' cestas separadas') ?>
+    <?= kpi('Famílias atendidas', num($familias['entregues']) . '<span class="muted" style="font-size:16px"> / ' . num($familias['total']) . '</span>', 'home', 'teal', num(max(0, $familias['destinadas'] - $familias['entregues'])) . ' cestas com as escolas') ?>
   <?php endif; ?>
 </div>
 
@@ -51,19 +51,19 @@ $evoVals = array_column($evolucao, 'value');
   </div>
   <div class="card">
     <div class="card-head"><div><h3>Produtos por categoria</h3><p>Total arrecadado</p></div></div>
-    <div class="card-body"><div class="chart" data-chart="donut" data-config="<?= chart_config(['centerLabel' => 'itens', 'items' => array_values(array_map(fn($c) => ['label' => $c['label'], 'value' => $c['doado'], 'color' => $c['color']], array_intersect_key($categorias, Produto::categorias())))]) ?>"></div></div>
+    <div class="card-body"><div class="chart" data-chart="donut" data-config="<?= chart_config(['centerLabel' => 'itens', 'items' => array_values(array_map(fn($c) => ['label' => $c['label'], 'value' => $c['doado'], 'color' => $c['color']], $categorias))]) ?>"></div></div>
   </div>
 </div>
 
 <div class="grid <?= isset($ranking) ? 'grid-main' : '' ?> mb-3">
   <div class="card">
     <div class="card-head"><div><h3>Arrecadação por turma</h3><p>Itens doados por categoria</p></div>
-      <div class="legend"><?php foreach (Produto::categorias() as $k => $c): ?><span><i style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span><?php endforeach; ?></div></div>
+      <div class="legend"><?php foreach (Produto::CATEGORIAS as $k => $c): ?><span><i style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span><?php endforeach; ?></div></div>
     <div class="card-body">
       <div class="chart" data-chart="bar" data-height="270" data-config="<?= chart_config([
           'stacked' => true,
           'labels' => array_column($porTurma, 'nome'),
-          'series' => array_values(array_map(fn($k, $c) => ['name' => $c[0], 'color' => $c[2], 'values' => array_map(fn($t) => $t['cats'][$k], $porTurma)], array_keys(Produto::categorias()), Produto::categorias())),
+          'series' => array_values(array_map(fn($k, $c) => ['name' => $c[0], 'color' => $c[2], 'values' => array_map(fn($t) => $t['cats'][$k], $porTurma)], array_keys(Produto::CATEGORIAS), Produto::CATEGORIAS)),
       ]) ?>"></div>
     </div>
   </div>
@@ -87,7 +87,7 @@ $evoVals = array_column($evolucao, 'value');
   <div class="card">
     <div class="card-head"><div><h3>Estoque por categoria</h3><p>Arrecadado × disponível em estoque</p></div>
       <div class="legend"><span><i style="background:#94a3b8"></i>Arrecadado</span><span><i style="background:#2f6fe4"></i>Em estoque</span></div></div>
-    <div class="card-body"><?php $cv = array_intersect_key($categorias, Produto::categorias()); ?>
+    <div class="card-body"><?php $cv = $categorias; ?>
       <div class="chart" data-chart="bar" data-height="230" data-config="<?= chart_config(['labels' => array_values(array_column($cv, 'label')), 'series' => [['name' => 'Arrecadado', 'color' => '#94a3b8', 'values' => array_values(array_column($cv, 'doado'))], ['name' => 'Em estoque', 'color' => '#2f6fe4', 'values' => array_values(array_column($cv, 'estoque'))]]]) ?>"></div>
     </div>
   </div>

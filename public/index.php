@@ -4,6 +4,7 @@
  * Rotas no formato index.php?r=modulo/acao (funciona em qualquer servidor, inclusive XAMPP em subpasta).
  */
 require_once __DIR__ . '/../core/bootstrap.php';
+require_once ROOT_PATH . '/database/Installer.php';
 
 $routes = [
     // Autenticação e senha (Login / Recuperar senha)
@@ -51,6 +52,7 @@ $routes = [
     'rifas/conferir'        => ['RifasController', 'conferir'],
     'rifas/pagamento'       => ['RifasController', 'pagamento'],
     'rifas/cancelar'        => ['RifasController', 'cancelar'],
+    'rifas/resolver-divergencia' => ['RifasController', 'resolverDivergencia'],
     'rifas/pendencias'      => ['RifasController', 'pendencias'],
 
     'financeiro'            => ['FinanceiroController', 'index'],
@@ -69,9 +71,7 @@ $routes = [
     'familias/form'         => ['FamiliasController', 'form'],
     'familias/salvar'       => ['FamiliasController', 'salvar'],
     'familias/ver'          => ['FamiliasController', 'ver'],
-    'familias/separar'      => ['FamiliasController', 'separar'],
-    'familias/entregar'     => ['FamiliasController', 'entregar'],
-    'familias/estornar'     => ['FamiliasController', 'estornar'],
+    'familias/entrega'      => ['FamiliasController', 'entrega'],
     'familias/excluir'      => ['FamiliasController', 'excluir'],
     'familias/escolas'      => ['FamiliasController', 'escolas'],
     'familias/salvar-escola'=> ['FamiliasController', 'salvarEscola'],
@@ -102,6 +102,7 @@ try {
         (new AuthController())->instalar();
         exit;
     }
+    Installer::migrate();
 
     $route = trim((string) ($_GET['r'] ?? ''), '/');
     if ($route === '') {
