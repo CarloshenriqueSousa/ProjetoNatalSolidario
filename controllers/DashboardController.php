@@ -37,8 +37,7 @@ class DashboardController extends Controller
             $data['evoPontos'] = Pontuacao::evolucao(14);
         }
         if (Auth::can('familias')) {
-            $data['familias'] = Database::one("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status='entregue' THEN 1 ELSE 0 END),0) AS entregues, COALESCE(SUM(CASE WHEN status='cesta_separada' THEN 1 ELSE 0 END),0) AS separadas FROM familias");
-            $data['cestasDestinadas'] = (int) Database::value('SELECT COALESCE(SUM(cestas_destinadas),0) FROM escolas');
+            $data['familias'] = FamiliasController::totais();
         }
         if (Auth::isAdmin()) {
             $data['atividade'] = Database::all('SELECT a.*, u.nome AS usuario_nome FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id ORDER BY a.id DESC LIMIT 7');
@@ -57,7 +56,6 @@ class DashboardController extends Controller
             'categorias' => Produto::totaisPorCategoria($tid),
             'evolucao'   => Produto::evolucao(14, $tid),
             'recentes'   => array_slice(Produto::list(['turma_id' => $tid]), 0, 8),
-            'cestaStatus'=> Produto::cestaStatus($tid),
             'rifas'      => Auth::can('rifas') ? Rifa::totais($tid) : null,
             'lotesRifa'  => Auth::can('rifas') ? Rifa::list(['turma_id' => $tid]) : [],
         ]);

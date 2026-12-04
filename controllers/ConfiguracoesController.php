@@ -15,7 +15,6 @@ class ConfiguracoesController extends Controller
         'rifa_perdida_cobrar' => ['bool', 'Cobrar rifas perdidas'],
         'perc_turma' => ['pct', 'Percentual da turma'], 'perc_escola' => ['pct', 'Percentual da escola'],
         'validade_alerta_dias' => ['int', 'Alerta de vencimento'], 'validade_minima_dias' => ['int', 'Validade mínima (edital)'],
-        'modulo_higiene' => ['bool', 'Categoria Higiene'],
     ];
 
     public function index(): void

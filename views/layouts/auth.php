@@ -23,7 +23,7 @@
       <h1>Cada doação contada. Cada família atendida.</h1>
       <p class="lead">Arrecadação, estoque, rifas, finanças e entrega das cestas em um só lugar — com transparência para a escola e controle para a direção.</p>
       <div class="auth-feats">
-        <div class="auth-feat"><?= icon('box') ?><div><b>Estoque por lote</b><small>Validade, faixa etária e qualidade</small></div></div>
+        <div class="auth-feat"><?= icon('box') ?><div><b>Estoque por lote</b><small>Cestas, roupas e brinquedos com validade</small></div></div>
         <div class="auth-feat"><?= icon('ticket') ?><div><b>Rifas consolidadas</b><small>Prestação de contas automática</small></div></div>
         <div class="auth-feat"><?= icon('trophy') ?><div><b>Ranking configurável</b><small>Regras e metas definidas pela direção</small></div></div>
         <div class="auth-feat"><?= icon('home') ?><div><b>Entrega das cestas</b><small>Famílias, integrantes e histórico</small></div></div>

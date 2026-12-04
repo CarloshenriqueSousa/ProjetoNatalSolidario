@@ -61,7 +61,6 @@ class Settings
         // Estoque
         'validade_alerta_dias'      => '60',
         'validade_minima_dias'      => '30',
-        'modulo_higiene'            => '1',
     ];
 
     private static ?array $cache = null;

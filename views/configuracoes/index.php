@@ -35,7 +35,6 @@
       <div class="card-body form-grid">
         <div class="field col-6"><label class="req">Alertar vencimento com antecedência de</label><div class="input-group"><input type="number" min="0" name="cfg[validade_alerta_dias]" value="<?= $v('validade_alerta_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div></div>
         <div class="field col-6"><label class="req">Validade mínima exigida pelo edital</label><div class="input-group"><input type="number" min="0" name="cfg[validade_minima_dias]" value="<?= $v('validade_minima_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Produtos abaixo disso exigem confirmação ao registrar</span></div>
-        <label class="switch col-12"><input type="checkbox" name="cfg[modulo_higiene]" value="1" <?= checked($cfg['modulo_higiene'] === '1') ?> <?= $dis ?>><span class="track"></span> Habilitar a categoria <b>Higiene</b> (opcional)</label>
       </div></div>
   </div>
   <div class="stack">

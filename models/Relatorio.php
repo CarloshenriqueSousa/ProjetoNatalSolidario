@@ -10,10 +10,10 @@ class Relatorio
 {
     /** Tipos disponíveis: chave => [título, descrição, ícone, módulo exigido] */
     public const TIPOS = [
-        'estoque'    => ['Estoque', 'Saldo atual por produto, lote e turma', 'box', 'estoque'],
+        'estoque'    => ['Kits e cestas', 'Saldo atual de cestas, roupas e brinquedos por lote e turma', 'box', 'estoque'],
         'doacoes'    => ['Doações', 'Arrecadação por turma e categoria', 'gift', 'estoque'],
-        'produtos'   => ['Produtos por lote', 'Todos os lotes e itens registrados', 'layers', 'estoque'],
-        'validade'   => ['Validade', 'Produtos vencidos e próximos do vencimento', 'calendar', 'estoque'],
+        'produtos'   => ['Lotes', 'Todos os lotes e itens registrados', 'layers', 'estoque'],
+        'validade'   => ['Validade das cestas', 'Cestas vencidas e próximas do vencimento', 'calendar', 'estoque'],
         'turma'      => ['Por turma', 'Relatório completo de uma turma', 'school', 'turmas'],
         'rifas'      => ['Rifas e prestação de contas', 'Lotes, vendas, devoluções e valores', 'ticket', 'rifas'],
         'pontuacao'  => ['Pontuação e ranking', 'Classificação das turmas', 'trophy', 'pontuacao'],
@@ -44,19 +44,19 @@ class Relatorio
                 $rows = Produto::list(['turma_id' => $turmaId, 'categoria' => $p['categoria'] ?? null]);
                 $t = Produto::totais($turmaId);
                 return [
-                    'titulo' => 'Relatório de Estoque', 'subtitulo' => $escopo,
-                    'resumo' => [['Itens arrecadados', num($t['doado'])], ['Em estoque', num($t['estoque'])], ['Lotes', num($t['lotes'])], ['Vencidos em estoque', num($t['vencidos'])]],
+                    'titulo' => 'Relatório de Kits e Cestas', 'subtitulo' => $escopo,
+                    'resumo' => [['Itens arrecadados', num($t['doado'])], ['Em estoque', num($t['estoque'])], ['Lotes', num($t['lotes'])], ['Cestas vencidas em estoque', num($t['vencidos'])]],
                     'secoes' => [[
-                        'titulo' => 'Produtos',
-                        'colunas' => [['Produto', 'text'], ['Categoria', 'text'], ['Detalhes', 'text'], ['Lote', 'text'], ['Turma', 'text'], ['Qualidade', 'text'], ['Validade', 'date'], ['Recebido', 'int'], ['Saldo', 'int']],
-                        'linhas' => array_map(fn($r) => [$r['descricao'], Produto::catLabel($r['categoria']), Produto::detalhe($r), $r['lote_codigo'], $r['turma_nome'], Produto::QUALIDADE[$r['qualidade']] ?? '', $r['validade'], $r['quantidade_inicial'], $r['quantidade']], $rows),
-                        'total' => ['Total', '', '', '', '', '', '', array_sum(array_column($rows, 'quantidade_inicial')), array_sum(array_column($rows, 'quantidade'))],
+                        'titulo' => 'Itens',
+                        'colunas' => [['Item', 'text'], ['Categoria', 'text'], ['Detalhes', 'text'], ['Lote', 'text'], ['Turma', 'text'], ['Validade', 'date'], ['Recebido', 'int'], ['Saldo', 'int']],
+                        'linhas' => array_map(fn($r) => [$r['descricao'], Produto::catLabel($r['categoria']), Produto::detalhe($r), $r['lote_codigo'], $r['turma_nome'], $r['validade'], $r['quantidade_inicial'], $r['quantidade']], $rows),
+                        'total' => ['Total', '', '', '', '', '', array_sum(array_column($rows, 'quantidade_inicial')), array_sum(array_column($rows, 'quantidade'))],
                     ]],
                 ];
 
             case 'doacoes':
                 $pt = Produto::porTurma();
-                $cats = Produto::categorias();
+                $cats = Produto::CATEGORIAS;
                 $cols = [['Turma', 'text']];
                 foreach ($cats as $c) $cols[] = [$c[0], 'int'];
                 $cols[] = ['Total', 'int'];
@@ -74,7 +74,7 @@ class Relatorio
                 $evo = Produto::evolucao(30);
                 return [
                     'titulo' => 'Relatório de Doações', 'subtitulo' => 'Arrecadação por turma e categoria',
-                    'resumo' => array_map(fn($c) => [$c['label'], num($c['doado'])], array_values(array_intersect_key(Produto::totaisPorCategoria(), $cats))),
+                    'resumo' => array_map(fn($c) => [$c['label'], num($c['doado'])], array_values(Produto::totaisPorCategoria())),
                     'secoes' => [
                         ['titulo' => 'Doações por turma', 'colunas' => $cols, 'linhas' => $linhas, 'total' => $tot],
                         ['titulo' => 'Evolução diária (30 dias)', 'colunas' => [['Dia', 'text'], ['Itens', 'int']], 'linhas' => array_map(fn($e) => [$e['label'], $e['value']], array_filter($evo, fn($e) => $e['value'] > 0))],
@@ -84,11 +84,11 @@ class Relatorio
             case 'produtos':
                 $lotes = Produto::lotes($turmaId);
                 return [
-                    'titulo' => 'Relatório de Produtos por Lote', 'subtitulo' => $escopo,
+                    'titulo' => 'Relatório de Lotes', 'subtitulo' => $escopo,
                     'resumo' => [['Lotes', num(count($lotes))], ['Unidades recebidas', num(array_sum(array_column($lotes, 'total_inicial')))]],
                     'secoes' => [[
                         'titulo' => 'Lotes',
-                        'colunas' => [['Código', 'text'], ['Categoria', 'text'], ['Turma', 'text'], ['Produtos', 'int'], ['Recebido', 'int'], ['Saldo', 'int'], ['Registrado por', 'text'], ['Data', 'date']],
+                        'colunas' => [['Código', 'text'], ['Categoria', 'text'], ['Turma', 'text'], ['Itens', 'int'], ['Recebido', 'int'], ['Saldo', 'int'], ['Registrado por', 'text'], ['Data', 'date']],
                         'linhas' => array_map(fn($l) => [$l['codigo'], Produto::catLabel($l['categoria']), $l['turma_nome'], $l['itens'], $l['total_inicial'], $l['total_atual'], $l['usuario_nome'], $l['criado_em']], $lotes),
                     ]],
                 ];
@@ -97,7 +97,7 @@ class Relatorio
                 $venc = Produto::list(['turma_id' => $turmaId, 'validade' => 'vencido', 'em_estoque' => 1]);
                 $prox = Produto::list(['turma_id' => $turmaId, 'validade' => 'proximo', 'em_estoque' => 1]);
                 usort($prox, fn($a, $b) => strcmp($a['validade'], $b['validade']));
-                $cols = [['Produto', 'text'], ['Lote', 'text'], ['Turma', 'text'], ['Validade', 'date'], ['Dias', 'int'], ['Saldo', 'int']];
+                $cols = [['Cesta', 'text'], ['Lote', 'text'], ['Turma', 'text'], ['Validade', 'date'], ['Dias', 'int'], ['Saldo', 'int']];
                 $map = fn($r) => [$r['descricao'], $r['lote_codigo'], $r['turma_nome'], $r['validade'], days_between(today(), $r['validade']), $r['quantidade']];
                 return [
                     'titulo' => 'Relatório de Validade', 'subtitulo' => $escopo . ' · alerta de ' . Settings::int('validade_alerta_dias') . ' dias',
@@ -134,7 +134,7 @@ class Relatorio
                     'resumo' => [['Itens doados', num(Produto::totais($turmaId)['doado'])], ['Rifas vendidas', num($rt['vendidas'])], ['Arrecadado (rifas)', money($rt['arrecadado'])], ['Pendente', money($rt['pendente'])]],
                     'secoes' => [
                         ['titulo' => 'Doações por categoria', 'colunas' => [['Categoria', 'text'], ['Registros', 'int'], ['Doado', 'int'], ['Em estoque', 'int']],
-                         'linhas' => array_map(fn($c) => [$c['label'], $c['itens'], $c['doado'], $c['estoque']], array_values(array_intersect_key($cats, Produto::categorias())))],
+                         'linhas' => array_map(fn($c) => [$c['label'], $c['itens'], $c['doado'], $c['estoque']], array_values($cats))],
                         ['titulo' => 'Lotes de rifas', 'colunas' => [['Lote', 'text'], ['Status', 'text'], ['Entregues', 'int'], ['Vendidas', 'int'], ['Devolvidas', 'int'], ['Esperado', 'money'], ['Recebido', 'money'], ['Prazo', 'date'], ['Regularização', 'date']],
                          'linhas' => array_map(fn($l) => [$l['codigo'], Rifa::STATUS[$l['status']][0], $l['quantidade'], $l['qtd_vendida'], $l['qtd_devolvida'], $l['valor_esperado'], $l['valor_entregue'], $l['data_prevista'], $l['data_prevista_2']], Rifa::list(['turma_id' => $turmaId]))],
                         ['titulo' => 'Produtos', 'colunas' => [['Produto', 'text'], ['Categoria', 'text'], ['Lote', 'text'], ['Validade', 'date'], ['Recebido', 'int'], ['Saldo', 'int']],
@@ -189,19 +189,18 @@ class Relatorio
 
             case 'familias':
                 $rows = Database::all(
-                    "SELECT f.*, e.nome AS escola_nome, (SELECT COUNT(*) FROM familia_integrantes i WHERE i.familia_id = f.id) AS integrantes,
-                            (SELECT MAX(criado_em) FROM familia_entregas en WHERE en.familia_id = f.id AND en.estornada = 0) AS entregue_em,
-                            (SELECT recebido_por FROM familia_entregas en WHERE en.familia_id = f.id AND en.estornada = 0 ORDER BY en.id DESC LIMIT 1) AS recebido_por
+                    "SELECT f.*, e.nome AS escola_nome, (SELECT COUNT(*) FROM familia_integrantes i WHERE i.familia_id = f.id) AS integrantes
                      FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id ORDER BY e.nome, f.responsavel_nome"
                 );
-                $ent = count(array_filter($rows, fn($r) => $r['status'] === 'entregue'));
+                $t = FamiliasController::totais();
+                $simNao = fn($v) => (int) $v ? 'Sim' : 'Não';
                 return [
-                    'titulo' => 'Relatório de Famílias e Entregas', 'subtitulo' => 'Lista para conferência no dia do evento',
-                    'resumo' => [['Famílias', num(count($rows))], ['Cestas entregues', num($ent)], ['Pendentes', num(count($rows) - $ent)]],
+                    'titulo' => 'Relatório de Famílias e Entregas', 'subtitulo' => 'Lista para conferência no dia da entrega',
+                    'resumo' => [['Famílias', num($t['total'])], ['Cestas destinadas', num($t['destinadas'])], ['Cestas entregues', num($t['entregues'])], ['Com as escolas', num(max(0, $t['destinadas'] - $t['entregues']))]],
                     'secoes' => [[
                         'titulo' => 'Famílias',
-                        'colunas' => [['Cesta', 'text'], ['Responsável', 'text'], ['Documento', 'text'], ['Escola', 'text'], ['Integrantes', 'int'], ['Coleta', 'text'], ['Status', 'text'], ['Recebido por', 'text'], ['Entregue em', 'text']],
-                        'linhas' => array_map(fn($r) => [$r['cesta_codigo'], $r['responsavel_nome'], $r['responsavel_documento'], $r['escola_nome'], $r['integrantes'], $r['coleta_nome'], FamiliasController::STATUS[$r['status']][0], $r['recebido_por'], $r['entregue_em'] ? br_datetime($r['entregue_em']) : ''], $rows),
+                        'colunas' => [['Responsável', 'text'], ['Documento', 'text'], ['Escola', 'text'], ['Integrantes', 'int'], ['Veio', 'text'], ['Entregue', 'text'], ['Entregue em', 'text']],
+                        'linhas' => array_map(fn($r) => [$r['responsavel_nome'], $r['responsavel_documento'], $r['escola_nome'], $r['integrantes'], $simNao($r['compareceu']), $simNao($r['entregue']), $r['entregue_em'] ? br_datetime($r['entregue_em']) : ''], $rows),
                     ]],
                 ];
 

@@ -1,6 +1,6 @@
-<?php $edit = Auth::can('familias', 'editar'); $dest = array_sum(array_column($escolas, 'cestas_destinadas')); ?>
+<?php $edit = Auth::can('familias', 'editar'); $comEscola = max(0, $tot['destinadas'] - $tot['entregues']); ?>
 <div class="page-head">
-  <div><div class="eyebrow"><?= icon('home', 'icon-sm') ?> Entrega das cestas</div><h1>Famílias</h1><p>Cadastro das famílias atendidas, integrantes, separação das cestas e registro de entrega no dia do evento.</p></div>
+  <div><div class="eyebrow"><?= icon('home', 'icon-sm') ?> Entrega das cestas</div><h1>Famílias</h1><p>Famílias cadastradas por escola. No dia da entrega, marque se a família veio e se a cesta foi entregue; as não entregues ficam com a escola.</p></div>
   <div class="page-actions">
     <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'familias', 'formato' => 'pdf']) ?>"><?= icon('download') ?> Lista (PDF)</a><?php endif; ?>
     <?php if ($edit): ?><a class="btn btn-primary" href="<?= url('familias/form') ?>"><?= icon('plus') ?> Cadastrar família</a><?php endif; ?>
@@ -9,50 +9,40 @@
 <?php require __DIR__ . '/_nav.php'; ?>
 
 <div class="kpis">
-  <?= kpi('Famílias cadastradas', num($tot['total']), 'home', '', num($pessoas) . ' pessoas · ' . num($dest) . ' cestas destinadas') ?>
-  <?= kpi('Aguardando separação', num($tot['cadastradas']), 'clock', 'warning') ?>
-  <?= kpi('Cestas separadas', num($tot['separadas']), 'package', 'info', 'prontas para entrega') ?>
-  <?= kpi('Cestas entregues', num($tot['entregues']), 'check-circle', 'success', $tot['total'] ? pct($tot['entregues'] / $tot['total'] * 100, 0) . ' concluído' : '—') ?>
+  <?= kpi('Famílias cadastradas', num($tot['total']), 'home', '', num($pessoas) . ' pessoas') ?>
+  <?= kpi('Cestas destinadas', num($tot['destinadas']), 'package', 'info', 'às escolas') ?>
+  <?= kpi('Cestas entregues', num($tot['entregues']), 'check-circle', 'success', num($tot['compareceram']) . ' família(s) vieram') ?>
+  <?= kpi('Com as escolas', num($comEscola), 'school', 'warning', 'para entregar depois') ?>
 </div>
-
-<div class="card mb-3"><div class="card-body">
-  <div class="row-between mb-2"><b>Progresso das entregas</b><span class="small text-2"><?= num($tot['entregues']) ?> de <?= num($tot['total']) ?></span></div>
-  <div class="stacked-bar" style="height:12px"><?php $t = max(1, $tot['total']); ?>
-    <span style="width:<?= $tot['entregues'] / $t * 100 ?>%;background:var(--success)"></span><span style="width:<?= $tot['separadas'] / $t * 100 ?>%;background:var(--info)"></span><span style="width:<?= $tot['cadastradas'] / $t * 100 ?>%;background:var(--warning)"></span></div>
-  <div class="legend mt-2"><span><i style="background:var(--success)"></i>Entregues</span><span><i style="background:var(--info)"></i>Separadas</span><span><i style="background:var(--warning)"></i>Aguardando separação</span></div>
-</div></div>
 
 <div class="card">
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="familias">
-    <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar nome, documento ou nº da cesta…" data-table-search="#tbl-fam" autofocus></div>
+    <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar nome ou documento…" data-table-search="#tbl-fam" autofocus></div>
     <select name="escola_id"><option value="">Todas as escolas</option><?php foreach ($escolas as $es): ?><option value="<?= $es['id'] ?>" <?= selected($f['escola_id'], $es['id']) ?>><?= e($es['nome']) ?></option><?php endforeach; ?></select>
-    <select name="status"><option value="">Todos os status</option><?php foreach (FamiliasController::STATUS as $k => $s): ?><option value="<?= $k ?>" <?= selected($f['status'], $k) ?>><?= $s[0] ?></option><?php endforeach; ?></select>
-    <?php if ($edit && $tot['cadastradas']): ?><button type="button" class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="document.getElementById('form-separar').requestSubmit()"><?= icon('package') ?> Separar todas pendentes</button><?php endif; ?>
+    <select name="situacao"><option value="">Todas</option><option value="pendente" <?= selected($f['situacao'], 'pendente') ?>>Não entregues</option><option value="entregue" <?= selected($f['situacao'], 'entregue') ?>>Entregues</option></select>
   </form>
-  <form id="form-separar" method="post" action="<?= url('familias/separar') ?>" data-confirm="Marcar as cestas de todas as famílias cadastradas<?= $f['escola_id'] ? ' desta escola' : '' ?> como separadas?"><?= csrf_field() ?><input type="hidden" name="escola_id" value="<?= $f['escola_id'] ?>"></form>
-  <div class="table-wrap">
-    <table class="table" id="tbl-fam" data-sortable>
-      <thead><tr><th data-sort>Responsável</th><th data-sort>Escola</th><th data-sort="num" class="num">Integrantes</th><th data-sort>Coleta da cesta</th><th data-sort>Cesta</th><th data-sort>Status</th><th></th></tr></thead>
-      <tbody>
-      <?php foreach ($familias as $fm): [$sl, $st] = FamiliasController::STATUS[$fm['status']]; ?>
-        <tr>
-          <td><a class="cell-title" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?= e($fm['responsavel_nome']) ?></a><div class="cell-sub"><?= e($fm['responsavel_documento'] ?: '') ?> <?= $fm['telefone'] ? '· ' . e($fm['telefone']) : '' ?></div></td>
-          <td class="small"><?= e($fm['escola_nome'] ?? '—') ?></td>
-          <td class="num" data-value="<?= $fm['integrantes'] ?>"><?= $fm['integrantes'] ?> <span class="muted small">(<?= $fm['dependentes'] ?> dep.)</span></td>
-          <td class="small"><?= e($fm['coleta_nome'] ?: $fm['responsavel_nome']) ?></td>
-          <td><?= $fm['cesta_codigo'] ? '<span class="tag mono">' . e($fm['cesta_codigo']) . '</span>' : '<span class="muted">—</span>' ?></td>
-          <td><?= badge($sl, $st) ?><?= $fm['entregue_em'] ? '<div class="xs muted">' . br_datetime($fm['entregue_em']) . '</div>' : '' ?></td>
-          <td class="actions">
-            <?php if ($edit && $fm['status'] === 'cadastrada'): ?><form method="post" action="<?= url('familias/separar') ?>" style="display:inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $fm['id'] ?>"><button class="btn btn-secondary btn-xs"><?= icon('package', 'icon-sm') ?> Separar</button></form><?php endif; ?>
-            <?php if ($edit && $fm['status'] !== 'entregue'): ?><button class="btn btn-success btn-xs" data-open="#modal-entrega" data-fill='<?= e(json_encode(['id' => $fm['id'], 'recebido_por' => $fm['coleta_nome'] ?: $fm['responsavel_nome'], 'nome' => $fm['responsavel_nome'] . ($fm['cesta_codigo'] ? ' · cesta ' . $fm['cesta_codigo'] : '')])) ?>'><?= icon('check', 'icon-sm') ?> Entregar</button><?php endif; ?>
-            <a class="btn btn-ghost btn-icon btn-sm" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?= icon('chevron-right') ?></a>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-      <?php if (!$familias): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhuma família encontrada', 'Cadastre as famílias indicadas pelas escolas.', 'home') ?></td></tr><?php endif; ?>
-      </tbody>
-    </table>
-  </div>
+  <form method="post" action="<?= url('familias/entrega') ?>">
+    <?= csrf_field() ?>
+    <div class="table-wrap">
+      <table class="table" id="tbl-fam" data-sortable>
+        <thead><tr><th data-sort>Responsável</th><th data-sort>Escola</th><th data-sort="num" class="num">Integrantes</th><th>Família veio</th><th>Cesta entregue</th><th data-sort>Situação</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($familias as $fm): [$sl, $st] = FamiliasController::situacao($fm); ?>
+          <tr>
+            <td><a class="cell-title" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?= e($fm['responsavel_nome']) ?></a><div class="cell-sub"><?= e($fm['responsavel_documento'] ?: '') ?> <?= $fm['telefone'] ? '· ' . e($fm['telefone']) : '' ?></div></td>
+            <td class="small"><?= e($fm['escola_nome'] ?? '—') ?></td>
+            <td class="num" data-value="<?= $fm['integrantes'] ?>"><?= $fm['integrantes'] ?> <span class="muted small">(<?= $fm['dependentes'] ?> dep.)</span></td>
+            <td><input type="hidden" name="ids[]" value="<?= $fm['id'] ?>"><label class="check"><input type="checkbox" name="compareceu[<?= $fm['id'] ?>]" value="1" <?= checked($fm['compareceu']) ?> <?= $edit ? '' : 'disabled' ?> aria-label="Família veio: <?= e($fm['responsavel_nome']) ?>"></label></td>
+            <td><label class="check"><input type="checkbox" name="entregue[<?= $fm['id'] ?>]" value="1" <?= checked($fm['entregue']) ?> <?= $edit ? '' : 'disabled' ?> aria-label="Cesta entregue: <?= e($fm['responsavel_nome']) ?>"></label></td>
+            <td><?= badge($sl, $st) ?><?= $fm['entregue_em'] ? '<div class="xs muted">' . br_datetime($fm['entregue_em']) . '</div>' : '' ?></td>
+            <td class="actions"><a class="btn btn-ghost btn-icon btn-sm" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>" title="Detalhes"><?= icon('chevron-right') ?></a></td>
+          </tr>
+        <?php endforeach; ?>
+        <?php if (!$familias): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhuma família encontrada', 'Cadastre as famílias indicadas pelas escolas.', 'home') ?></td></tr><?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+    <?php if ($edit && $familias): ?><div class="card-foot"><button class="btn btn-primary"><?= icon('check') ?> Salvar entrega</button></div><?php endif; ?>
+  </form>
 </div>
-<?php if ($edit) require __DIR__ . '/_modal_entrega.php'; ?>
