@@ -1,7 +1,7 @@
 <?php $ints = old('integrantes', $integrantes); ?>
 <div class="page-head">
   <div><a href="<?= $fam ? url('familias/ver', ['id' => $fam['id']]) : url('familias') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Voltar</a>
-    <h1 class="mt-1"><?= $fam ? 'Editar família' : 'Cadastrar família' ?></h1><p>Cada família possui um cadastro próprio com responsável, integrantes e quem fará a coleta da cesta.</p></div>
+    <h1 class="mt-1"><?= $fam ? 'Editar família' : 'Cadastrar família' ?></h1><p>Cada família é cadastrada pela escola que a indicou, com responsável e integrantes.</p></div>
 </div>
 <form method="post" action="<?= url('familias/salvar') ?>" class="grid grid-side">
   <?= csrf_field() ?><input type="hidden" name="id" value="<?= e($fam['id'] ?? '') ?>">
@@ -22,14 +22,6 @@
         <div class="field col-4"><label>CPF / RG</label><input type="text" name="responsavel_documento" value="<?= e(old('responsavel_documento', $fam['responsavel_documento'] ?? '')) ?>"></div>
         <div class="field col-4"><label>Telefone</label><input type="tel" name="telefone" value="<?= e(old('telefone', $fam['telefone'] ?? '')) ?>"></div>
         <div class="field col-8"><label>Endereço</label><input type="text" name="endereco" value="<?= e(old('endereco', $fam['endereco'] ?? '')) ?>"></div>
-      </div>
-    </div>
-    <div class="form-section">
-      <div class="form-section-title">Responsável pela coleta da cesta</div>
-      <div class="form-section-desc">Quem irá buscar a cesta no dia do evento (em branco = o próprio responsável).</div>
-      <div class="form-grid">
-        <div class="field col-8"><label>Nome</label><input type="text" name="coleta_nome" value="<?= e(old('coleta_nome', $fam['coleta_nome'] ?? '')) ?>"></div>
-        <div class="field col-4"><label>Documento</label><input type="text" name="coleta_documento" value="<?= e(old('coleta_documento', $fam['coleta_documento'] ?? '')) ?>"></div>
       </div>
     </div>
     <div class="form-section" data-rows="#tpl-int">
@@ -54,7 +46,7 @@
     <div class="card highlight"><div class="card-body">
       <h3 style="font-size:15px">Passo a passo</h3>
       <ol class="small text-2 mt-2" style="padding-left:18px;line-height:1.8">
-        <li>O Liceu define a quantidade de cestas da escola.</li><li><b>A escola cadastra as famílias.</b></li><li>O sistema registra famílias e integrantes.</li><li>As cestas são separadas conforme o cadastro.</li><li>No evento, registra-se o recebimento.</li>
+        <li>As cestas montadas são cadastradas em Kits e Cestas.</li><li>A escola é cadastrada com as cestas destinadas a ela.</li><li><b>As famílias são cadastradas pela escola.</b></li><li>No dia da entrega, marca-se se a família veio e se recebeu a cesta.</li><li>Cestas não entregues ficam com a escola.</li>
       </ol>
       <button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> Salvar família</button>
       <?php if (!$fam): ?><button class="btn btn-secondary btn-block mt-1" type="submit" name="novo" value="1" data-no-loading><?= icon('plus') ?> Salvar e cadastrar outra</button><?php endif; ?>

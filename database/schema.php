@@ -88,10 +88,9 @@ function schema_statements(string $driver): array
         turma_id INT NOT NULL REFERENCES turmas(id),
         categoria VARCHAR(20) NOT NULL,
         descricao VARCHAR(160) NOT NULL,
-        subcategoria VARCHAR(40) NULL,
+        genero VARCHAR(20) NULL,
         faixa_etaria VARCHAR(20) NULL,
-        tamanho VARCHAR(10) NULL,
-        qualidade VARCHAR(10) NULL,
+        estado VARCHAR(20) NULL,
         quantidade_inicial INT NOT NULL DEFAULT 0,
         quantidade INT NOT NULL DEFAULT 0,
         validade DATE NULL,
@@ -104,6 +103,7 @@ function schema_statements(string $driver): array
         produto_id INT NOT NULL REFERENCES produtos(id) ON DELETE CASCADE,
         tipo VARCHAR(10) NOT NULL,
         quantidade INT NOT NULL,
+        escola_id INT NULL REFERENCES escolas(id) ON DELETE SET NULL,
         motivo VARCHAR(255) NULL,
         usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
         criado_em DATETIME NOT NULL";
@@ -219,10 +219,9 @@ function schema_statements(string $driver): array
         responsavel_documento VARCHAR(40) NULL,
         telefone VARCHAR(40) NULL,
         endereco VARCHAR(255) NULL,
-        coleta_nome VARCHAR(160) NULL,
-        coleta_documento VARCHAR(40) NULL,
-        status VARCHAR(20) NOT NULL DEFAULT 'cadastrada',
-        cesta_codigo VARCHAR(40) NULL,
+        compareceu INT NOT NULL DEFAULT 0,
+        entregue INT NOT NULL DEFAULT 0,
+        entregue_em DATETIME NULL,
         observacoes TEXT NULL,
         usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
         criado_em DATETIME NOT NULL,
@@ -236,16 +235,6 @@ function schema_statements(string $driver): array
         idade INT NULL,
         dependente INT NOT NULL DEFAULT 0,
         observacoes VARCHAR(255) NULL";
-
-    $tables['familia_entregas'] = "
-        id $PK,
-        familia_id INT NOT NULL REFERENCES familias(id) ON DELETE CASCADE,
-        recebido_por VARCHAR(160) NOT NULL,
-        documento VARCHAR(40) NULL,
-        observacoes TEXT NULL,
-        estornada INT NOT NULL DEFAULT 0,
-        usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
-        criado_em DATETIME NOT NULL";
 
     /* ============ PONTUAÇÃO E METAS ============ */
     $tables['pontuacao_regras'] = "
@@ -295,11 +284,12 @@ function schema_statements(string $driver): array
         'idx_produtos_val'     => 'produtos(validade)',
         'idx_produtos_lote'    => 'produtos(lote_id)',
         'idx_mov_produto'      => 'movimentacoes_estoque(produto_id)',
+        'idx_mov_escola'       => 'movimentacoes_estoque(escola_id)',
         'idx_rifas_turma'      => 'lotes_rifas(turma_id)',
         'idx_rifas_status'     => 'lotes_rifas(status)',
         'idx_rhist_lote'       => 'rifas_historico(lote_id)',
         'idx_fin_data'         => 'financeiro(data)',
-        'idx_fam_status'       => 'familias(status)',
+        'idx_fam_escola'       => 'familias(escola_id)',
         'idx_audit_data'       => 'auditoria(criado_em)',
         'idx_ponthist'         => 'pontuacao_historico(data, turma_id)',
     ];

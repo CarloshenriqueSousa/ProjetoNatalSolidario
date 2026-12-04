@@ -14,8 +14,9 @@ $defaults = [
     'DB_HOST'     => '127.0.0.1',
     'DB_PORT'     => '3306',
     'DB_NAME'     => 'natal_solidario',
-    'DB_USER'     => 'admin',
-    'DB_PASS'     => 'bdjmf',
+    // Credenciais reais ficam em config/config.local.php (fora do Git) ou nas variáveis NS_DB_USER / NS_DB_PASS.
+    'DB_USER'     => 'root',
+    'DB_PASS'     => '',
     'DB_SQLITE'   => __DIR__ . '/../storage/natal_solidario.sqlite',
 
     'APP_NAME'    => 'Natal Solidário',

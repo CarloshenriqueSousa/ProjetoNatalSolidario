@@ -15,7 +15,7 @@ class Auth
         'dashboard'     => ['Dashboard', 'grid'],
         'turmas'        => ['Turmas', 'school'],
         'usuarios'      => ['Usuários', 'users'],
-        'estoque'       => ['Produtos & Estoque', 'box'],
+        'estoque'       => ['Kits e Cestas', 'box'],
         'rifas'         => ['Rifas', 'ticket'],
         'financeiro'    => ['Financeiro', 'wallet'],
         'patrocinio'    => ['Patrocínio', 'handshake'],
