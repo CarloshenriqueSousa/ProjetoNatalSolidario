@@ -9,8 +9,8 @@
       </div></div>
       <div class="field col-4"><label class="req">Quantidade</label><input type="number" name="quantidade" min="1" required></div>
       <div class="field col-8"><label class="req">Motivo / destino</label>
-        <input type="text" name="motivo" list="motivos" required placeholder="Ex.: Montagem de cestas">
-        <datalist id="motivos"><option>Montagem de cestas</option><option>Entrega às famílias</option><option>Produto vencido — descarte</option><option>Produto danificado</option><option>Transferência entre turmas</option><option>Doação recebida após conferência</option></datalist></div>
+        <input type="text" name="motivo" list="motivos" required placeholder="Ex.: Doação entregue">
+        <datalist id="motivos"><option>Doação entregue</option><option>Cesta vencida — descarte</option><option>Item danificado</option><option>Correção de contagem</option><option>Doação recebida após conferência</option></datalist></div>
     </div>
     <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary" type="submit"><?= icon('check') ?> Registrar</button></div>
   </form>

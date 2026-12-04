@@ -1,6 +1,6 @@
-<?php $edit = Auth::can('estoque', 'editar'); $c = Produto::CATEGORIAS[$p['categoria']]; $mov = $edit && !Auth::isScoped(); ?>
+<?php $edit = Auth::can('estoque', 'editar'); $c = Produto::CATEGORIAS[$p['categoria']] ?? [$p['categoria']]; $mov = $edit && !Auth::isScoped(); ?>
 <div class="page-head">
-  <div><a href="<?= url('estoque') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Produtos</a>
+  <div><a href="<?= url('estoque') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Kits e Cestas</a>
     <h1 class="mt-1"><?= e($p['descricao']) ?></h1>
     <p><?= e($c[0]) ?> · lote <a class="mono" href="<?= url('estoque/lote', ['id' => $p['lote_id']]) ?>"><?= e($p['lote_codigo']) ?></a> · <?= e($p['turma_nome']) ?></p></div>
   <div class="page-actions">
@@ -23,7 +23,6 @@
     <form method="post" action="<?= url('estoque/salvar-produto') ?>">
       <?= csrf_field() ?><input type="hidden" name="id" value="<?= $p['id'] ?>">
       <div class="card-body form-grid">
-        <div class="field col-8"><label class="req">Descrição</label><input type="text" name="descricao" value="<?= e($p['descricao']) ?>" required></div>
         <div class="field col-4"><label class="req">Qtd. recebida</label><input type="number" name="quantidade" min="1" value="<?= (int) $p['quantidade_inicial'] ?>" required></div>
         <?php $n = ''; $cat = $p['categoria']; require __DIR__ . '/_campos.php'; ?>
       </div>

@@ -15,7 +15,8 @@ function base_path(): string
     static $base = null;
     if ($base === null) {
         $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/index.php');
-        $base = rtrim(dirname($script), '/') . '/';
+        // dirname('/index.php') devolve '\' no Windows; normaliza para não gerar URLs "/\/".
+        $base = rtrim(str_replace('\\', '/', dirname($script)), '/') . '/';
     }
     return $base;
 }
@@ -120,11 +121,15 @@ function money_from_cents(int $cents): string
     return $cents < 0 ? '-' . $formatted : $formatted;
 }
 
+function valid_date(string $v): bool
+{
+    return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $v, $parts) === 1 && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+}
+
 function input_date(string $key): ?string
 {
     $v = (string) input($key, '');
-    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $v, $parts)) return null;
-    return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? $v : null;
+    return valid_date($v) ? $v : null;
 }
 
 function now(): string

@@ -8,7 +8,7 @@ class Rifa
     public const STATUS = [
         'disponivel'           => ['Disponível', 'neutral', 'Lote disponível para ser entregue.'],
         'entregue'             => ['Entregue à turma', 'info', 'Lote entregue ao líder da turma.'],
-        'em_andamento'         => ['Em andamento', 'primary', 'Turma está realizando as vendas.'],
+        'em_andamento'         => ['Em andamento', 'primary', 'Turma está vendendo ou regularizando um déficit financeiro até a segunda data.'],
         'aguardando_prestacao' => ['Aguardando prestação de contas', 'warning', 'Período de vendas encerrado ou data de prestação atingida.'],
         'prestacao_realizada'  => ['Prestação realizada', 'teal', 'Líder informou os resultados do lote.'],
         'com_divergencia'      => ['Com divergência', 'danger', 'Diferenças entre valores/quantidades informados e esperados.'],
@@ -24,7 +24,7 @@ class Rifa
         'rejeitada'  => ['Rejeitada', 'danger'],
     ];
 
-    /** Status em que a turma ainda está com as rifas em mãos (antes da prestação). */
+    /** Status que ainda permitem registrar ou refazer a prestação de contas. */
     public const ABERTOS = ['entregue', 'em_andamento', 'aguardando_prestacao', 'em_atraso'];
 
     public static function statusBadge(string $s): string
@@ -95,6 +95,15 @@ class Rifa
         ];
     }
 
+    public static function statusPrestacao(array $lote, array $calculo, ?string $hoje = null): string
+    {
+        if (!$calculo['divergente']) return 'prestacao_realizada';
+        $hoje = $hoje ?? today();
+        $deficit = Financeiro::toCents($calculo['diferenca']) < 0;
+        $dentroDoPrazo = !empty($lote['data_prevista_2']) && $lote['data_prevista_2'] >= $hoje;
+        return $calculo['pendentes'] === 0 && $deficit && $dentroDoPrazo ? 'em_andamento' : 'com_divergencia';
+    }
+
     public static function historico(int $loteId, string $acao, ?string $de, ?string $para, string $detalhes = ''): void
     {
         Database::insert('rifas_historico', [
@@ -124,7 +133,9 @@ class Rifa
     {
         $hoje = today();
         $lotes = Database::all(
-            "SELECT * FROM lotes_rifas WHERE status IN ('entregue','em_andamento','aguardando_prestacao') AND data_prevista IS NOT NULL AND data_prevista <= :h",
+            "SELECT * FROM lotes_rifas
+             WHERE status IN ('entregue','em_andamento','aguardando_prestacao')
+               AND data_prestacao IS NULL AND data_prevista IS NOT NULL AND data_prevista <= :h",
             [':h' => $hoje]
         );
         foreach ($lotes as $l) {
@@ -138,6 +149,24 @@ class Rifa
                     'criado_em' => now(),
                 ]);
             }
+        }
+        $regularizacoesVencidas = Database::all(
+            "SELECT * FROM lotes_rifas
+             WHERE status = 'em_andamento' AND data_prestacao IS NOT NULL
+               AND (data_prevista_2 IS NULL OR data_prevista_2 < :h)",
+            [':h' => $hoje]
+        );
+        foreach ($regularizacoesVencidas as $l) {
+            $novo = 'com_divergencia';
+            Database::update('lotes_rifas', (int) $l['id'], ['status' => $novo, 'atualizado_em' => now()]);
+            Database::insert('rifas_historico', [
+                'lote_id' => $l['id'], 'usuario_id' => null, 'acao' => 'Prazo de regularização expirado',
+                'status_anterior' => $l['status'], 'status_novo' => $novo,
+                'detalhes' => $l['data_prevista_2']
+                    ? 'A pendência financeira não foi regularizada até ' . br_date($l['data_prevista_2']) . '.'
+                    : 'O lote voltou para correção sem prazo adicional de regularização.',
+                'criado_em' => now(),
+            ]);
         }
     }
 
@@ -162,8 +191,8 @@ class Rifa
     /** Valor ainda pendente de recebimento de um lote. */
     public static function valorPendente(array $l): string
     {
-        if ($l['status'] === 'cancelado') return '0.00';
-        if (in_array($l['status'], self::ABERTOS, true) || $l['status'] === 'disponivel') {
+        if ($l['status'] === 'cancelado' || ($l['resolucao_divergencia'] ?? null) === 'perdoada') return '0.00';
+        if ($l['status'] === 'disponivel' || (in_array($l['status'], self::ABERTOS, true) && empty($l['data_prestacao']))) {
             return '0.00'; // ainda não há base de cálculo (vendas não informadas)
         }
         return Financeiro::fromCents(max(0, Financeiro::toCents($l['valor_esperado']) - Financeiro::toCents($l['valor_entregue'])));
@@ -218,20 +247,23 @@ class Rifa
         );
         $valoresPorTurma = [];
         foreach (Database::all(
-            "SELECT turma_id, valor_esperado, valor_entregue FROM lotes_rifas
+            "SELECT turma_id, valor_esperado, valor_entregue, resolucao_divergencia FROM lotes_rifas
              WHERE status NOT IN ('cancelado','disponivel')"
         ) as $lote) {
             $id = (int) $lote['turma_id'];
-            $valoresPorTurma[$id] ??= ['esperado' => 0, 'arrecadado' => 0];
+            $valoresPorTurma[$id] ??= ['esperado' => 0, 'arrecadado' => 0, 'perdoado' => 0];
             $valoresPorTurma[$id]['esperado'] += Financeiro::toCents($lote['valor_esperado']);
             $valoresPorTurma[$id]['arrecadado'] += Financeiro::toCents($lote['valor_entregue']);
+            if ($lote['resolucao_divergencia'] === 'perdoada') {
+                $valoresPorTurma[$id]['perdoado'] += max(0, Financeiro::toCents($lote['valor_esperado']) - Financeiro::toCents($lote['valor_entregue']));
+            }
         }
         foreach ($rows as &$r) {
             $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
-            $valores = $valoresPorTurma[(int) $r['turma_id']] ?? ['esperado' => 0, 'arrecadado' => 0];
+            $valores = $valoresPorTurma[(int) $r['turma_id']] ?? ['esperado' => 0, 'arrecadado' => 0, 'perdoado' => 0];
             $r['esperado'] = Financeiro::fromCents($valores['esperado']);
             $r['arrecadado'] = Financeiro::fromCents($valores['arrecadado']);
-            $r['pendente_valor'] = Financeiro::fromCents(max(0, $valores['esperado'] - $valores['arrecadado']));
+            $r['pendente_valor'] = Financeiro::fromCents(max(0, $valores['esperado'] - $valores['arrecadado'] - $valores['perdoado']));
             $r['em_aberto'] = (int) $r['entregues'] - (int) $r['vendidas'] - (int) $r['devolvidas'] - (int) $r['perdidas'];
         }
         unset($r);
@@ -250,9 +282,13 @@ class Rifa
         $pagamentos = [];
         foreach (Database::all(
             "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
-             WHERE r.status IN ('prestacao_realizada','com_divergencia') AND r.valor_entregue < r.valor_esperado"
+             WHERE (r.status IN ('prestacao_realizada','com_divergencia')
+                    OR (r.status = 'em_andamento' AND r.data_prestacao IS NOT NULL))
+               AND r.valor_entregue < r.valor_esperado"
         ) as $l) {
-            $limite = date('Y-m-d', strtotime(($l['data_prestacao'] ?: $l['data_prevista'] ?: $hoje) . " +$tolerancia days"));
+            $limite = $l['status'] === 'em_andamento' && $l['data_prevista_2']
+                ? $l['data_prevista_2']
+                : date('Y-m-d', strtotime(($l['data_prestacao'] ?: $l['data_prevista'] ?: $hoje) . " +$tolerancia days"));
             $l['limite_pagamento'] = $limite;
             $l['atrasado'] = $limite < $hoje;
             $pagamentos[] = $l;
@@ -299,13 +335,17 @@ class Rifa
             $p
         );
         $esperadoCents = $arrecadadoCents = 0;
-        foreach (Database::all("SELECT valor_esperado, valor_entregue FROM lotes_rifas WHERE $w", $p) as $lote) {
+        $perdoadoCents = 0;
+        foreach (Database::all("SELECT valor_esperado, valor_entregue, resolucao_divergencia FROM lotes_rifas WHERE $w", $p) as $lote) {
             $esperadoCents += Financeiro::toCents($lote['valor_esperado']);
             $arrecadadoCents += Financeiro::toCents($lote['valor_entregue']);
+            if ($lote['resolucao_divergencia'] === 'perdoada') {
+                $perdoadoCents += max(0, Financeiro::toCents($lote['valor_esperado']) - Financeiro::toCents($lote['valor_entregue']));
+            }
         }
         $r['esperado'] = Financeiro::fromCents($esperadoCents);
         $r['arrecadado'] = Financeiro::fromCents($arrecadadoCents);
-        $r['pendente'] = Financeiro::fromCents(max(0, $esperadoCents - $arrecadadoCents));
+        $r['pendente'] = Financeiro::fromCents(max(0, $esperadoCents - $arrecadadoCents - $perdoadoCents));
         $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
         $r['disponiveis'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status = 'disponivel'" . ($turmaId ? ' AND turma_id = :t' : ''), $p);
         return $r;
