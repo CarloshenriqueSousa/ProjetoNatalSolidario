@@ -150,3 +150,6 @@ Design system próprio em `public/assets/css/app.css`:
 
 Desenvolvimento → GitHub → Avaliação → Aprovação → Projeto Oficial.
 Cada integrante trabalha em uma branch do seu módulo (ex.: `rifas/prestacao`) e abre um Pull Request para revisão do grupo.
+
+- [Configuração do banco de dados](BD.md)
+- [Fluxo de branches e Pull Requests](FLUXO_DE_PR.md)
