@@ -125,62 +125,50 @@ $calculo = Rifa::calcular($loteCalculo, 3, 1, 1, '0.20');
 $assert($calculo['esperado'] === '0.20' && $calculo['diferenca'] === '0.00' && !$calculo['divergente'], 'calcula prestação de rifas sem erro de arredondamento');
 $calculo = Rifa::calcular($loteCalculo, 3, 1, 1, '0.19');
 $assert($calculo['diferenca'] === '-0.01' && $calculo['divergente'], 'detecta divergência de exatamente um centavo');
-$assert(Rifa::statusPrestacao(['data_prevista_2' => date('Y-m-d', strtotime('+1 day'))], $calculo) === 'em_andamento', 'mantém déficit financeiro em regularização até a segunda data');
-$assert(Rifa::statusPrestacao(['data_prevista_2' => today()], $calculo) === 'em_andamento', 'considera válida a segunda data durante todo o dia');
-$assert(Rifa::statusPrestacao(['data_prevista_2' => null], $calculo) === 'com_divergencia', 'envia déficit sem prazo de regularização para conferência');
+$assert(Rifa::statusAcerto($calculo) === 'pendente', 'deixa com pendência o acerto com um centavo faltando');
+$assert(Rifa::resumoAcerto($calculo) === 'Faltam ' . money('0.01'), 'resume a falta em uma frase');
+$assert(Rifa::statusAcerto(Rifa::calcular($loteCalculo, 3, 1, 1, '0.20')) === 'encerrado', 'encerra sozinho quando tudo bate');
+$assert(Rifa::resumoAcerto(Rifa::calcular($loteCalculo, 3, 1, 1, '0.20')) === 'Tudo certo', 'resume acerto exato como "Tudo certo"');
+$calculoQtdPendente = Rifa::calcular($loteCalculo, 3, 0, 0, '0.15');
+$assert(Rifa::statusAcerto($calculoQtdPendente) === 'pendente' && Rifa::resumoAcerto($calculoQtdPendente) === '2 rifa(s) sem destino', 'aponta rifas sem destino mesmo com o dinheiro certo');
 $assert(Rifa::valorPendente([
-    'status' => 'em_andamento', 'data_prestacao' => today(), 'valor_esperado' => '0.20', 'valor_entregue' => '0.19',
-]) === '0.01', 'mantém o déficit cobrável durante o prazo de regularização');
+    'status' => 'com_turma', 'data_prestacao' => null, 'valor_esperado' => '0.20', 'valor_entregue' => '0.00',
+]) === '0.00', 'não cobra lotes com a turma antes do acerto');
 $assert(Rifa::valorPendente([
-    'status' => 'em_andamento', 'data_prestacao' => null, 'valor_esperado' => '0.20', 'valor_entregue' => '0.00',
-]) === '0.00', 'não cobra lotes em andamento antes da prestação');
-$calculoQtdPendente = Rifa::calcular($loteCalculo, 3, 0, 0, '0.14');
-$assert(Rifa::statusPrestacao(['data_prevista_2' => date('Y-m-d', strtotime('+1 day'))], $calculoQtdPendente) === 'com_divergencia', 'não aplica prazo de regularização quando há rifas sem destino');
+    'status' => 'pendente', 'data_prestacao' => today(), 'valor_esperado' => '0.20', 'valor_entregue' => '0.19',
+]) === '0.01', 'cobra a falta de lotes com pendência');
 
-$colunasRifa = array_column(Database::all('PRAGMA table_info(lotes_rifas)'), 'name');
-$assert(in_array('data_prevista_2', $colunasRifa, true) && in_array('resolucao_divergencia', $colunasRifa, true), 'cria as colunas de prazo e resolução no schema');
-Installer::migrate();
-$assert(Settings::get('rifa_regularizacao_dias') === '0', 'mantém desativado por padrão o segundo prazo global');
-
-$loteRegularizacaoId = Database::insert('lotes_rifas', [
-    'codigo' => 'TESTE-REG-1',
-    'turma_id' => $turmaB,
-    'quantidade' => 5,
-    'valor_unitario' => '0.05',
-    'status' => 'em_andamento',
-    'valor_esperado' => '0.20',
-    'valor_entregue' => '0.19',
-    'data_prestacao' => today(),
-    'data_prevista_2' => date('Y-m-d', strtotime('-1 day')),
-    'criado_em' => now(),
+$novoLote = static fn(string $codigo, array $extra) => Database::insert('lotes_rifas', $extra + [
+    'codigo' => $codigo, 'turma_id' => $turmaB, 'quantidade' => 5, 'valor_unitario' => '0.05', 'criado_em' => now(),
 ]);
+$statusDe = static fn(int $id) => Database::value('SELECT status FROM lotes_rifas WHERE id = :id', [':id' => $id]);
+$atrasado = $novoLote('TESTE-ATRASO', ['status' => 'com_turma', 'data_prevista' => date('Y-m-d', strtotime('-1 day'))]);
+$noPrazo = $novoLote('TESTE-PRAZO', ['status' => 'com_turma', 'data_prevista' => today()]);
+$prorrogado = $novoLote('TESTE-PRORROGADO', ['status' => 'atrasado', 'data_prevista' => date('Y-m-d', strtotime('+3 days'))]);
 Rifa::sincronizarStatus();
-$regularizacaoVencida = Database::one('SELECT status FROM lotes_rifas WHERE id = :id', [':id' => $loteRegularizacaoId]);
-$assert($regularizacaoVencida['status'] === 'com_divergencia', 'converte regularização vencida em divergência');
-$historicoRegularizacao = Database::value("SELECT COUNT(*) FROM rifas_historico WHERE lote_id = :id AND acao = 'Prazo de regularização expirado'", [':id' => $loteRegularizacaoId]);
-$assert((int) $historicoRegularizacao === 1, 'registra a expiração do prazo no histórico');
-$loteGraceId = Database::insert('lotes_rifas', [
-    'codigo' => 'TESTE-REG-2',
-    'turma_id' => $turmaB,
-    'quantidade' => 5,
-    'valor_unitario' => '0.05',
-    'status' => 'em_andamento',
-    'valor_esperado' => '0.20',
-    'valor_entregue' => '0.19',
-    'data_prestacao' => today(),
-    'data_prevista_2' => date('Y-m-d', strtotime('+1 day')),
-    'criado_em' => now(),
-]);
-$pendencias = Rifa::pendencias();
-$pagamentoGrace = current(array_filter($pendencias['pagamentos'], static fn($l) => (int) $l['id'] === $loteGraceId));
-$assert($pagamentoGrace && $pagamentoGrace['limite_pagamento'] === date('Y-m-d', strtotime('+1 day')) && !$pagamentoGrace['atrasado'], 'mostra déficit em regularização no painel com o segundo prazo');
+$assert($statusDe($atrasado) === 'atrasado' && $statusDe($noPrazo) === 'com_turma', 'marca atraso só depois do dia do prazo');
+$assert($statusDe($prorrogado) === 'com_turma', 'tira do atraso quando o prazo é prorrogado');
+
+$antigos = [
+    'finalizado' => [['data_prestacao' => today(), 'valor_esperado' => '0.20', 'valor_entregue' => '0.19', 'qtd_vendida' => 4, 'qtd_devolvida' => 1], 'encerrado'],
+    'com_divergencia' => [['data_prestacao' => today(), 'valor_esperado' => '0.20', 'valor_entregue' => '0.19', 'qtd_vendida' => 4, 'qtd_devolvida' => 1], 'pendente'],
+    'prestacao_realizada' => [['data_prestacao' => today(), 'valor_esperado' => '0.20', 'valor_entregue' => '0.20', 'qtd_vendida' => 4, 'qtd_devolvida' => 1], 'encerrado'],
+    'em_andamento' => [['data_prevista' => date('Y-m-d', strtotime('+2 days'))], 'com_turma'],
+    'aguardando_prestacao' => [['data_prevista' => date('Y-m-d', strtotime('-2 days'))], 'atrasado'],
+    'em_atraso' => [['data_prevista' => date('Y-m-d', strtotime('-2 days'))], 'atrasado'],
+];
+$ids = [];
+foreach ($antigos as $st => [$extra]) $ids[$st] = $novoLote('TESTE-ANTIGO-' . $st, ['status' => $st] + $extra);
+Installer::migrate();
+foreach ($antigos as $st => [, $esperado]) $assert($statusDe($ids[$st]) === $esperado, "converte o status antigo \"$st\" para \"$esperado\"");
+$assert(count(array_filter(Rifa::atencao(), static fn($l) => $l['codigo'] === 'TESTE-ANTIGO-com_divergencia')) === 1, 'lista lotes com pendência em "Precisa de atenção"');
 
 $loteId = Database::insert('lotes_rifas', [
     'codigo' => 'TESTE-FIN-1',
     'turma_id' => $turmaA,
     'quantidade' => 1,
     'valor_unitario' => '0.05',
-    'status' => 'prestacao_realizada',
+    'status' => 'pendente',
     'valor_esperado' => '0.05',
     'valor_entregue' => '0.03',
     'data_prestacao' => today(),
@@ -205,7 +193,7 @@ $lotePerdoadoId = Database::insert('lotes_rifas', [
     'turma_id' => $turmaA,
     'quantidade' => 1,
     'valor_unitario' => '0.05',
-    'status' => 'finalizado',
+    'status' => 'encerrado',
     'valor_esperado' => '0.05',
     'valor_entregue' => '0.03',
     'data_prestacao' => today(),

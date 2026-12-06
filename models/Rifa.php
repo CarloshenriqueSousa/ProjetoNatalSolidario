@@ -5,31 +5,25 @@
  */
 class Rifa
 {
+    /** Fluxo: Entregar → Acertar contas → Encerrado. Atraso e pendência são alertas desse fluxo. */
     public const STATUS = [
-        'disponivel'           => ['Disponível', 'neutral', 'Lote disponível para ser entregue.'],
-        'entregue'             => ['Entregue à turma', 'info', 'Lote entregue ao líder da turma.'],
-        'em_andamento'         => ['Em andamento', 'primary', 'Turma está vendendo ou regularizando um déficit financeiro até a segunda data.'],
-        'aguardando_prestacao' => ['Aguardando prestação de contas', 'warning', 'Período de vendas encerrado ou data de prestação atingida.'],
-        'prestacao_realizada'  => ['Prestação realizada', 'teal', 'Líder informou os resultados do lote.'],
-        'com_divergencia'      => ['Com divergência', 'danger', 'Diferenças entre valores/quantidades informados e esperados.'],
-        'em_atraso'            => ['Em atraso', 'danger', 'Prestação de contas não realizada dentro da data estabelecida.'],
-        'finalizado'           => ['Finalizado', 'success', 'Prestação conferida e lote encerrado.'],
-        'cancelado'            => ['Cancelado', 'muted', 'Lote cancelado pelo responsável.'],
+        'disponivel' => ['Não entregue', 'neutral', 'Lote cadastrado, ainda não entregue à turma.'],
+        'com_turma'  => ['Com a turma', 'info', 'A turma está vendendo e o prazo ainda não venceu.'],
+        'atrasado'   => ['Atrasado', 'danger', 'O prazo venceu e a turma ainda não acertou as contas.'],
+        'pendente'   => ['Com pendência', 'warning', 'A turma acertou, mas falta dinheiro ou faltam rifas.'],
+        'encerrado'  => ['Encerrado', 'success', 'Contas acertadas. Nada mais a fazer.'],
+        'cancelado'  => ['Cancelado', 'muted', 'Lote cancelado pelo responsável.'],
     ];
 
-    public const CONFERENCIA = [
-        'aprovada'   => ['Aprovada', 'success'],
-        'pendente'   => ['Pendente', 'warning'],
-        'divergencia'=> ['Com divergência', 'danger'],
-        'rejeitada'  => ['Rejeitada', 'danger'],
-    ];
+    /** Status em que o acerto de contas pode ser feito (ou refeito). */
+    public const ABERTOS = ['com_turma', 'atrasado', 'pendente'];
 
-    /** Status que ainda permitem registrar ou refazer a prestação de contas. */
-    public const ABERTOS = ['entregue', 'em_andamento', 'aguardando_prestacao', 'em_atraso'];
+    /** Status do fluxo antigo (9 etapas), convertidos automaticamente por migrarStatusAntigos(). */
+    private const ANTIGOS = ['entregue', 'em_andamento', 'aguardando_prestacao', 'em_atraso', 'prestacao_realizada', 'com_divergencia', 'finalizado'];
 
     public static function statusBadge(string $s): string
     {
-        [$label, $tone] = self::STATUS[$s] ?? [$s, 'neutral'];
+        [$label, $tone] = self::STATUS[$s] ?? [ucfirst(str_replace('_', ' ', $s)), 'neutral']; // status antigos no histórico
         return badge($label, $tone);
     }
 
@@ -95,13 +89,39 @@ class Rifa
         ];
     }
 
-    public static function statusPrestacao(array $lote, array $calculo, ?string $hoje = null): string
+    /** Depois do acerto: tudo bate → encerrado; senão fica com pendência. */
+    public static function statusAcerto(array $calculo): string
     {
-        if (!$calculo['divergente']) return 'prestacao_realizada';
-        $hoje = $hoje ?? today();
-        $deficit = Financeiro::toCents($calculo['diferenca']) < 0;
-        $dentroDoPrazo = !empty($lote['data_prevista_2']) && $lote['data_prevista_2'] >= $hoje;
-        return $calculo['pendentes'] === 0 && $deficit && $dentroDoPrazo ? 'em_andamento' : 'com_divergencia';
+        return $calculo['divergente'] ? 'pendente' : 'encerrado';
+    }
+
+    /** Frase curta do acerto: "Tudo certo" ou "Faltam R$ 40,00 · 8 rifa(s) sem destino". */
+    public static function resumoAcerto(array $calculo): string
+    {
+        $dif = Financeiro::toCents($calculo['diferenca']);
+        $partes = [];
+        if ($dif < 0) $partes[] = 'Faltam ' . money(money_from_cents(-$dif));
+        if ($dif > 0) $partes[] = 'Sobram ' . money(money_from_cents($dif));
+        if ($calculo['pendentes'] > 0) $partes[] = $calculo['pendentes'] . ' rifa(s) sem destino';
+        if ($calculo['pendentes'] < 0) $partes[] = 'quantidades acima do lote';
+        return $partes ? implode(' · ', $partes) : 'Tudo certo';
+    }
+
+    public static function calcularLote(array $l): array
+    {
+        return self::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], $l['valor_entregue']);
+    }
+
+    /** Próxima ação de quem está logado: [rótulo, rota, ícone] ou null. */
+    public static function proximoPasso(array $l): ?array
+    {
+        if (Auth::isScoped()) return null;
+        return match ($l['status']) {
+            'disponivel' => Auth::canHandleRifas('entregar') ? ['Entregar à turma', 'rifas/ver', 'truck'] : null,
+            'com_turma', 'atrasado' => Auth::canHandleRifas('receber') ? ['Acertar contas', 'rifas/acerto', 'receipt'] : null,
+            'pendente' => Auth::canHandleRifas('receber') ? ['Lançar o que falta', 'rifas/acerto', 'dollar'] : null,
+            default => null,
+        };
     }
 
     public static function historico(int $loteId, string $acao, ?string $de, ?string $para, string $detalhes = ''): void
@@ -124,59 +144,39 @@ class Rifa
         self::historico((int) $lote['id'], $acao, $lote['status'], $novo, $detalhes);
     }
 
-    /**
-     * Atualização automática de status por data:
-     *  - data prevista atingida  -> Aguardando prestação de contas
-     *  - data prevista ultrapassada sem prestação -> Em atraso
-     */
+    /** Prazo vencido sem acerto → Atrasado; prazo prorrogado → volta para Com a turma. */
     public static function sincronizarStatus(): void
     {
         $hoje = today();
-        $lotes = Database::all(
-            "SELECT * FROM lotes_rifas
-             WHERE status IN ('entregue','em_andamento','aguardando_prestacao')
-               AND data_prestacao IS NULL AND data_prevista IS NOT NULL AND data_prevista <= :h",
-            [':h' => $hoje]
-        );
-        foreach ($lotes as $l) {
-            $novo = $l['data_prevista'] < $hoje ? 'em_atraso' : 'aguardando_prestacao';
-            if ($novo !== $l['status']) {
-                Database::update('lotes_rifas', (int) $l['id'], ['status' => $novo, 'atualizado_em' => now()]);
+        $mudancas = [
+            ['com_turma', 'atrasado', 'data_prevista < :h', 'Prazo vencido sem acerto de contas.'],
+            ['atrasado', 'com_turma', 'data_prevista >= :h', 'Prazo prorrogado.'],
+        ];
+        foreach ($mudancas as [$de, $para, $cond, $detalhe]) {
+            foreach (Database::all("SELECT id FROM lotes_rifas WHERE status = :s AND data_prevista IS NOT NULL AND $cond", [':s' => $de, ':h' => $hoje]) as $l) {
+                Database::update('lotes_rifas', (int) $l['id'], ['status' => $para, 'atualizado_em' => now()]);
                 Database::insert('rifas_historico', [
                     'lote_id' => $l['id'], 'usuario_id' => null, 'acao' => 'Atualização automática',
-                    'status_anterior' => $l['status'], 'status_novo' => $novo,
-                    'detalhes' => $novo === 'em_atraso' ? 'Data de prestação ultrapassada.' : 'Data de prestação atingida.',
-                    'criado_em' => now(),
+                    'status_anterior' => $de, 'status_novo' => $para, 'detalhes' => $detalhe, 'criado_em' => now(),
                 ]);
             }
         }
-        $regularizacoesVencidas = Database::all(
-            "SELECT * FROM lotes_rifas
-             WHERE status = 'em_andamento' AND data_prestacao IS NOT NULL
-               AND (data_prevista_2 IS NULL OR data_prevista_2 < :h)",
-            [':h' => $hoje]
-        );
-        foreach ($regularizacoesVencidas as $l) {
-            $novo = 'com_divergencia';
-            Database::update('lotes_rifas', (int) $l['id'], ['status' => $novo, 'atualizado_em' => now()]);
-            Database::insert('rifas_historico', [
-                'lote_id' => $l['id'], 'usuario_id' => null, 'acao' => 'Prazo de regularização expirado',
-                'status_anterior' => $l['status'], 'status_novo' => $novo,
-                'detalhes' => $l['data_prevista_2']
-                    ? 'A pendência financeira não foi regularizada até ' . br_date($l['data_prevista_2']) . '.'
-                    : 'O lote voltou para correção sem prazo adicional de regularização.',
-                'criado_em' => now(),
-            ]);
-        }
     }
 
-    public static function devolucoes(int $loteId): array
+    /** Converte lotes do fluxo antigo de 9 status para o fluxo simplificado, sem perder dados. */
+    public static function migrarStatusAntigos(): void
     {
-        return Database::all(
-            'SELECT d.*, u.nome AS recebedor FROM rifas_devolucoes d LEFT JOIN usuarios u ON u.id = d.usuario_id
-             WHERE d.lote_id = :l ORDER BY d.data_devolucao DESC, d.id DESC',
-            [':l' => $loteId]
-        );
+        $ph = implode(',', array_map(fn($s) => "'$s'", self::ANTIGOS));
+        foreach (Database::all("SELECT * FROM lotes_rifas WHERE status IN ($ph)") as $l) {
+            if ($l['status'] === 'finalizado') $novo = 'encerrado';
+            elseif ($l['data_prestacao']) $novo = self::statusAcerto(self::calcularLote($l));
+            else $novo = $l['data_prevista'] && $l['data_prevista'] < today() ? 'atrasado' : 'com_turma';
+            Database::update('lotes_rifas', (int) $l['id'], ['status' => $novo]);
+            Database::insert('rifas_historico', [
+                'lote_id' => $l['id'], 'usuario_id' => null, 'acao' => 'Fluxo de rifas simplificado',
+                'status_anterior' => $l['status'], 'status_novo' => $novo, 'detalhes' => 'Situação convertida para o novo fluxo.', 'criado_em' => now(),
+            ]);
+        }
     }
 
     public static function historicoLote(int $loteId): array
@@ -192,9 +192,7 @@ class Rifa
     public static function valorPendente(array $l): string
     {
         if ($l['status'] === 'cancelado' || ($l['resolucao_divergencia'] ?? null) === 'perdoada') return '0.00';
-        if ($l['status'] === 'disponivel' || (in_array($l['status'], self::ABERTOS, true) && empty($l['data_prestacao']))) {
-            return '0.00'; // ainda não há base de cálculo (vendas não informadas)
-        }
+        if (empty($l['data_prestacao'])) return '0.00'; // sem acerto ainda não há vendas informadas
         return Financeiro::fromCents(max(0, Financeiro::toCents($l['valor_esperado']) - Financeiro::toCents($l['valor_entregue'])));
     }
 
@@ -235,8 +233,7 @@ class Rifa
                     COALESCE(SUM(r.qtd_vendida),0) AS vendidas,
                     COALESCE(SUM(r.qtd_devolvida),0) AS devolvidas,
                     COALESCE(SUM(r.qtd_perdida),0) AS perdidas,
-                    COALESCE(SUM(CASE WHEN r.status IN ('aguardando_prestacao','em_atraso') THEN 1 ELSE 0 END),0) AS pendentes_prestacao,
-                    COALESCE(SUM(CASE WHEN r.status = 'em_atraso' THEN 1 ELSE 0 END),0) AS atrasados,
+                    COALESCE(SUM(CASE WHEN r.status = 'atrasado' THEN 1 ELSE 0 END),0) AS atrasados,
                     COALESCE(SUM(CASE WHEN r.data_prestacao IS NOT NULL AND r.data_prestacao <= r.data_prevista THEN 1 ELSE 0 END),0) AS no_prazo,
                     COALESCE(SUM(CASE WHEN r.data_prestacao IS NOT NULL AND r.data_prestacao > r.data_prevista THEN 1 ELSE 0 END),0) AS fora_prazo
              FROM turmas t
@@ -270,54 +267,16 @@ class Rifa
         return $rows;
     }
 
-    /** Pendências e alertas para o painel do administrador. */
-    public static function pendencias(): array
+    /** Lotes que precisam de alguma ação: atrasados primeiro, depois os com pendência. */
+    public static function atencao(?int $turmaId = null): array
     {
-        $hoje = today();
-        $tolerancia = Settings::int('rifa_prazo_pagamento_dias');
-        $prestacao = Database::all(
+        $p = $turmaId ? [':t' => $turmaId] : [];
+        return Database::all(
             "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
-             WHERE r.status IN ('aguardando_prestacao','em_atraso') ORDER BY r.data_prevista"
+             WHERE r.status IN ('atrasado','pendente')" . ($turmaId ? ' AND r.turma_id = :t' : '') . "
+             ORDER BY CASE r.status WHEN 'atrasado' THEN 0 ELSE 1 END, r.data_prevista",
+            $p
         );
-        $pagamentos = [];
-        foreach (Database::all(
-            "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
-             WHERE (r.status IN ('prestacao_realizada','com_divergencia')
-                    OR (r.status = 'em_andamento' AND r.data_prestacao IS NOT NULL))
-               AND r.valor_entregue < r.valor_esperado"
-        ) as $l) {
-            $limite = $l['status'] === 'em_andamento' && $l['data_prevista_2']
-                ? $l['data_prevista_2']
-                : date('Y-m-d', strtotime(($l['data_prestacao'] ?: $l['data_prevista'] ?: $hoje) . " +$tolerancia days"));
-            $l['limite_pagamento'] = $limite;
-            $l['atrasado'] = $limite < $hoje;
-            $pagamentos[] = $l;
-        }
-        $divergencias = Database::all(
-            "SELECT d.*, r.codigo, t.nome AS turma_nome FROM rifas_devolucoes d
-             JOIN lotes_rifas r ON r.id = d.lote_id JOIN turmas t ON t.id = r.turma_id
-             WHERE d.divergencia = 1 ORDER BY d.id DESC LIMIT 20"
-        );
-        $naoDevolvidas = Database::all(
-            "SELECT r.id, r.codigo, t.nome AS turma_nome, r.quantidade, r.qtd_devolvida, r.qtd_vendida, r.qtd_perdida, r.status, r.data_prevista
-             FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
-             WHERE r.status NOT IN ('cancelado','disponivel','finalizado')
-               AND (r.quantidade - r.qtd_vendida - r.qtd_devolvida - r.qtd_perdida) > 0
-             ORDER BY r.data_prevista"
-        );
-        $conferir = Database::all(
-            "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
-             WHERE r.status IN ('prestacao_realizada','com_divergencia') AND (r.conferencia IS NULL OR r.conferencia = 'pendente')
-             ORDER BY r.data_prestacao"
-        );
-        $historico = Database::all(
-            "SELECT h.*, r.codigo, t.nome AS turma_nome, u.nome AS usuario_nome FROM rifas_historico h
-             JOIN lotes_rifas r ON r.id = h.lote_id JOIN turmas t ON t.id = r.turma_id
-             LEFT JOIN usuarios u ON u.id = h.usuario_id
-             WHERE h.status_novo IN ('em_atraso','com_divergencia','finalizado') OR h.acao LIKE 'Pagamento%'
-             ORDER BY h.id DESC LIMIT 30"
-        );
-        return compact('prestacao', 'pagamentos', 'divergencias', 'naoDevolvidas', 'conferir', 'historico');
     }
 
     public static function totais(?int $turmaId = null): array
@@ -328,9 +287,9 @@ class Rifa
         $r = Database::one(
             "SELECT COUNT(*) AS lotes, COALESCE(SUM(quantidade),0) AS entregues, COALESCE(SUM(qtd_vendida),0) AS vendidas,
                     COALESCE(SUM(qtd_devolvida),0) AS devolvidas, COALESCE(SUM(qtd_perdida),0) AS perdidas,
-                    COALESCE(SUM(CASE WHEN status IN ('aguardando_prestacao','em_atraso') THEN 1 ELSE 0 END),0) AS aguardando,
-                    COALESCE(SUM(CASE WHEN status = 'em_atraso' THEN 1 ELSE 0 END),0) AS atrasados,
-                    COALESCE(SUM(CASE WHEN status = 'com_divergencia' THEN 1 ELSE 0 END),0) AS divergentes
+                    COALESCE(SUM(CASE WHEN status IN ('com_turma','atrasado') THEN 1 ELSE 0 END),0) AS com_turma,
+                    COALESCE(SUM(CASE WHEN status = 'atrasado' THEN 1 ELSE 0 END),0) AS atrasados,
+                    COALESCE(SUM(CASE WHEN status = 'pendente' THEN 1 ELSE 0 END),0) AS pendentes
              FROM lotes_rifas WHERE $w",
             $p
         );

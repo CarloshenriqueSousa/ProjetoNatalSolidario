@@ -2,17 +2,12 @@
 $admin = Auth::isAdmin();
 $unit = $l['valor_unitario'] ?? Settings::float('rifa_valor');
 $prazo = $l['data_prevista'] ?? date('Y-m-d', strtotime('+' . Settings::int('rifa_prazo_dias') . ' days'));
-$regularizacaoDias = Settings::int('rifa_regularizacao_dias');
-$prazo2Padrao = !$l && $regularizacaoDias > 0
-    ? date('Y-m-d', strtotime('+' . $regularizacaoDias . ' days', strtotime($prazo)))
-    : '';
-$prazo2 = $l['data_prevista_2'] ?? $prazo2Padrao;
 $numeracao = Settings::get('rifa_usar_numeracao') === '1' || !empty($l['numero_inicial']);
 ?>
 <div class="page-head">
   <div><a href="<?= $l ? url('rifas/ver', ['id' => $l['id']]) : url('rifas') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Voltar</a>
     <h1 class="mt-1"><?= $l ? 'Editar lote ' . e($l['codigo']) : 'Entregar rifas à turma' ?></h1>
-    <p><?= $l ? 'Toda alteração fica registrada no histórico do lote.' : 'Registre o lote entregue ao líder da turma. O sistema calcula tudo automaticamente.' ?></p></div>
+    <p><?= $l ? 'Toda alteração fica registrada no histórico do lote.' : 'Registre as rifas entregues ao líder da turma. Depois é só fazer o acerto de contas até o prazo.' ?></p></div>
 </div>
 
 <form method="post" action="<?= url('rifas/salvar') ?>" class="grid grid-side" data-rifa-entrega>
@@ -48,10 +43,8 @@ $numeracao = Settings::get('rifa_usar_numeracao') === '1' || !empty($l['numero_i
       <div class="form-section-title">Datas e observações</div>
       <div class="form-grid mt-2">
         <div class="field col-6"><label>Data da entrega</label><input type="date" name="data_entrega" value="<?= e(old('data_entrega', $l['data_entrega'] ?? today())) ?>"></div>
-        <div class="field col-6"><label class="req">Prazo para devolução / prestação de contas</label><input type="date" name="data_prevista" value="<?= e(old('data_prevista', $prazo)) ?>" required>
+        <div class="field col-6"><label class="req">Prazo para o acerto de contas</label><input type="date" name="data_prevista" value="<?= e(old('data_prevista', $prazo)) ?>" required>
           <span class="hint">Padrão: <?= Settings::int('rifa_prazo_dias') ?> dias após a entrega.</span></div>
-        <div class="field col-6"><label>Prazo para regularização (opcional)</label><input type="date" name="data_prevista_2" value="<?= e(old('data_prevista_2', $prazo2)) ?>">
-          <span class="hint">Segunda data para corrigir pendência financeira. Deixe em branco para desativar.</span></div>
         <div class="field col-12"><label>Observações</label><textarea name="observacoes"><?= e(old('observacoes', $l['observacoes'] ?? '')) ?></textarea></div>
       </div>
     </div>
@@ -60,13 +53,12 @@ $numeracao = Settings::get('rifa_usar_numeracao') === '1' || !empty($l['numero_i
   <div class="stack">
     <div class="card highlight"><div class="card-body">
       <?php if (!$l): ?>
-        <label class="switch"><input type="checkbox" name="entregar_agora" value="1" checked><span class="track"></span> Entregar agora à turma</label>
-        <p class="xs muted mt-1">Desmarque para apenas cadastrar o lote como <b>Disponível</b>.</p>
+        <div class="row-between"><span class="small text-2">Ao registrar</span><?= Rifa::statusBadge('com_turma') ?></div>
       <?php else: ?>
-        <div class="row-between"><span class="small text-2">Status atual</span><?= Rifa::statusBadge($l['status']) ?></div>
+        <div class="row-between"><span class="small text-2">Situação atual</span><?= Rifa::statusBadge($l['status']) ?></div>
       <?php endif; ?>
       <dl class="dl mt-2"><dt>Entregue por</dt><dd><?= e($l['entregador_nome'] ?? Auth::user()['nome']) ?></dd><dt>Registro</dt><dd><?= $l ? br_date($l['criado_em']) : date('d/m/Y') ?></dd></dl>
-      <button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> <?= $l ? 'Salvar alterações' : 'Registrar lote' ?></button>
+      <button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> <?= $l ? 'Salvar alterações' : 'Entregar rifas' ?></button>
     </div></div>
     <div class="alert alert-info"><?= icon('info') ?><div class="small"><b>Fórmula padrão</b>Rifas vendidas × valor unitário = valor a receber<?= Settings::get('rifa_perdida_cobrar') === '1' ? '. Rifas perdidas também devem ser pagas.' : '.' ?></div></div>
   </div>
