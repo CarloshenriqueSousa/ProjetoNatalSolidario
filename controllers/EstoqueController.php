@@ -40,12 +40,20 @@ class EstoqueController extends Controller
         ]);
     }
 
-    /** Registros de doação (cada entrega cadastrada pela turma). */
+    /** Lista única: quando cada turma doou e quando seu saldo foi contabilizado em lote. */
     public function registros(): void
     {
         Auth::require('estoque');
         $tid = Auth::scopeTurma(input_int('turma_id'));
-        $this->view('estoque/registros', ['title' => 'Registros de doação', 'lotes' => Produto::lotes($tid), 'turmas' => $this->turmas(), 'turmaId' => $tid]);
+        $registros = [];
+        foreach (Produto::lotes($tid) as $l) {
+            $registros[] = ['tipo' => 'doado', 'data' => $l['criado_em'], 'turma_nome' => $l['turma_nome'], 'categoria' => $l['categoria'], 'quantidade' => (int) $l['total_inicial']];
+        }
+        foreach (Lote::list(['turma_id' => $tid]) as $l) {
+            $registros[] = ['tipo' => 'contabilizado', 'data' => $l['criado_em'], 'turma_nome' => $l['turma_nome'], 'categoria' => $l['categoria'], 'quantidade' => (int) $l['quantidade']];
+        }
+        usort($registros, fn($a, $b) => strcmp($b['data'], $a['data']));
+        $this->view('estoque/registros', ['title' => 'Registros', 'registros' => $registros, 'turmas' => $this->turmas(), 'turmaId' => $tid]);
     }
 
     public function registro(): void

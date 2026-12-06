@@ -1,6 +1,6 @@
 <?php $c = Produto::categorias(true)[$lote['categoria']] ?? [$lote['categoria']]; $mov = Auth::can('estoque', 'editar') && !Auth::isScoped(); ?>
 <div class="page-head">
-  <div><a href="<?= url('estoque/registros') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Registros de doação</a>
+  <div><a href="<?= url('estoque/registros') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Registros</a>
     <h1 class="mt-1 mono"><?= e($lote['codigo']) ?></h1>
     <p><?= e($c[0]) ?> · <?= e($lote['turma_nome']) ?> · registrado por <?= e($lote['usuario_nome'] ?? '—') ?> em <?= br_datetime($lote['criado_em']) ?></p></div>
   <div class="page-actions"><button class="btn btn-secondary" onclick="window.print()"><?= icon('printer') ?> Imprimir</button></div>
