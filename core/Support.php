@@ -58,10 +58,28 @@ class Settings
         // Divisão dos recursos
         'perc_turma'                => '30',
         'perc_escola'               => '70',
+        // Categorias de entrada sobre as quais a divisão turma/escola é aplicada (JSON)
+        'divisao_categorias'        => '["rifas"]',
+        // Categorias do financeiro editadas pelo diretor (JSON; vazio = padrão do sistema)
+        'fin_categorias'            => '',
         // Estoque
         'validade_alerta_dias'      => '60',
         'validade_minima_dias'      => '30',
+        'kits_habilitado'           => '0',
+        'cestas_maximo'             => '100000',
+        // Tamanho de cada lote na contabilização (0 = um único lote por turma e categoria)
+        'lote_tamanho_cesta'        => '0',
+        'lote_tamanho_roupa'        => '0',
+        'lote_tamanho_brinquedo'    => '0',
+        'lote_tamanho_kit'          => '0',
     ];
+
+    /** Lista JSON salva nas configurações (ex.: divisao_categorias). */
+    public static function json(string $key): array
+    {
+        $v = json_decode((string) self::get($key, ''), true);
+        return is_array($v) ? $v : [];
+    }
 
     private static ?array $cache = null;
 

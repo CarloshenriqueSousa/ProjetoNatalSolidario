@@ -30,7 +30,7 @@ class FinanceiroController extends Controller
         $cat = (string) input('categoria');
         $errors = $this->required(['descricao' => 'Descrição', 'data' => 'Data']);
         if (!in_array($tipo, ['entrada', 'saida'], true)) $errors[] = 'Selecione um tipo de lançamento válido.';
-        if (!isset(Financeiro::CATEGORIAS[$tipo][$cat])) $errors[] = 'Selecione uma categoria válida.';
+        if (!isset(Financeiro::categorias()[$tipo][$cat])) $errors[] = 'Selecione uma categoria válida.';
         if ($cat === 'rifas') $errors[] = 'Entradas de rifas são lançadas automaticamente pela prestação de contas.';
         if ($cat === 'patrocinio') $errors[] = 'Registre contribuições em dinheiro pelo módulo Patrocínio.';
         if ($cat === 'repasse') $errors[] = 'Use a ação “Repassar” na divisão por turma para registrar repasses.';
@@ -50,6 +50,8 @@ class FinanceiroController extends Controller
         $data = [
             'tipo' => $tipo, 'categoria' => $cat, 'descricao' => $descricao, 'valor' => money_from_cents($valorCents),
             'data' => $data, 'turma_id' => $turmaId, 'observacoes' => input('observacoes'),
+            // Evento / Bazar: tipo do evento descrito livremente (ex.: bazar, gincana, show).
+            'evento_tipo' => $cat === 'evento' ? (mb_substr((string) input('evento_tipo', ''), 0, 120) ?: null) : null,
         ];
         if ($id) {
             $atual = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => $id]);

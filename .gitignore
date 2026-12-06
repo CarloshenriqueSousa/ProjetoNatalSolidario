@@ -2,3 +2,4 @@ config/config.local.php
 storage/*.sqlite*
 storage/*.log
 .DS_Store
+public/uploads/

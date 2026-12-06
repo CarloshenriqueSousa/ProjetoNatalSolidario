@@ -46,7 +46,7 @@
     <div class="card highlight"><div class="card-body">
       <h3 style="font-size:15px">Passo a passo</h3>
       <ol class="small text-2 mt-2" style="padding-left:18px;line-height:1.8">
-        <li>As cestas montadas são cadastradas em Kits e Cestas.</li><li>A escola é cadastrada com as cestas destinadas a ela.</li><li><b>As famílias são cadastradas pela escola.</b></li><li>No dia da entrega, marca-se se a família veio e se recebeu a cesta.</li><li>Cestas não entregues ficam com a escola.</li>
+        <li>As cestas montadas são cadastradas no Estoque.</li><li>A escola é cadastrada com as cestas destinadas a ela.</li><li><b>As famílias são cadastradas pela escola.</b></li><li>No dia da entrega, marca-se se a família veio e se recebeu a cesta.</li><li>Cestas não entregues ficam com a escola.</li>
       </ol>
       <button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> Salvar família</button>
       <?php if (!$fam): ?><button class="btn btn-secondary btn-block mt-1" type="submit" name="novo" value="1" data-no-loading><?= icon('plus') ?> Salvar e cadastrar outra</button><?php endif; ?>

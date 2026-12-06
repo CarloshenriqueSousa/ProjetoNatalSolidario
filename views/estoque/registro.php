@@ -1,6 +1,6 @@
-<?php $c = Produto::CATEGORIAS[$lote['categoria']] ?? [$lote['categoria']]; $mov = Auth::can('estoque', 'editar') && !Auth::isScoped(); ?>
+<?php $c = Produto::categorias(true)[$lote['categoria']] ?? [$lote['categoria']]; $mov = Auth::can('estoque', 'editar') && !Auth::isScoped(); ?>
 <div class="page-head">
-  <div><a href="<?= url('estoque/lotes') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Lotes</a>
+  <div><a href="<?= url('estoque/registros') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Registros de doação</a>
     <h1 class="mt-1 mono"><?= e($lote['codigo']) ?></h1>
     <p><?= e($c[0]) ?> · <?= e($lote['turma_nome']) ?> · registrado por <?= e($lote['usuario_nome'] ?? '—') ?> em <?= br_datetime($lote['criado_em']) ?></p></div>
   <div class="page-actions"><button class="btn btn-secondary" onclick="window.print()"><?= icon('printer') ?> Imprimir</button></div>
@@ -19,7 +19,7 @@
             <a class="btn btn-ghost btn-icon btn-sm" href="<?= url('estoque/produto', ['id' => $p['id']]) ?>"><?= icon('eye') ?></a></td></tr>
       <?php endforeach; ?>
       </tbody>
-      <tfoot><tr><td colspan="3">Total do lote</td><td class="num"><?= num(array_sum(array_column($produtos, 'quantidade_inicial'))) ?></td><td class="num"><?= num(array_sum(array_column($produtos, 'quantidade'))) ?></td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="3">Total do registro</td><td class="num"><?= num(array_sum(array_column($produtos, 'quantidade_inicial'))) ?></td><td class="num"><?= num(array_sum(array_column($produtos, 'quantidade'))) ?></td><td></td></tr></tfoot>
     </table>
   </div>
 </div>

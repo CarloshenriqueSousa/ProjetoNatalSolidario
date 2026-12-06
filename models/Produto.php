@@ -1,6 +1,6 @@
 <?php
 /**
- * Kits e cestas: lotes por turma, entradas/saídas, validade e destinação às escolas.
+ * Estoque: registros de doação por turma, entradas/saídas, validade e destinação às escolas.
  */
 class Produto
 {
@@ -10,6 +10,14 @@ class Produto
         'roupa'     => ['Roupas', 'shirt', '#2563eb'],
         'brinquedo' => ['Brinquedos', 'gift', '#d97706'],
     ];
+    /** Kits (ex.: cesta básica + higiene) ficam desligados até o diretor habilitá-los nas Configurações. */
+    public const KIT = ['kit' => ['Kits', 'layers', '#7457e0']];
+
+    /** Categorias em uso; $todas inclui kits desligados (para exibir registros antigos). */
+    public static function categorias(bool $todas = false): array
+    {
+        return $todas || Settings::get('kits_habilitado') === '1' ? self::CATEGORIAS + self::KIT : self::CATEGORIAS;
+    }
 
     public const ROUPA_FAIXAS = ['crianca' => 'Criança', 'adolescente' => 'Adolescente', 'adulto' => 'Adulto'];
     public const ROUPA_GENEROS = ['masculina' => 'Masculina', 'feminina' => 'Feminina'];
@@ -31,7 +39,7 @@ class Produto
 
     public static function catLabel(?string $c): string
     {
-        return self::CATEGORIAS[$c][0] ?? (string) $c;
+        return self::categorias(true)[$c][0] ?? (string) $c;
     }
 
     public static function detalhe(array $p): string
@@ -223,7 +231,7 @@ class Produto
             $turmaId ? [':t' => $turmaId] : []
         );
         $out = [];
-        foreach (self::CATEGORIAS as $k => $c) {
+        foreach (self::categorias() as $k => $c) {
             $out[$k] = ['label' => $c[0], 'color' => $c[2], 'itens' => 0, 'doado' => 0, 'estoque' => 0];
         }
         foreach ($rows as $r) {
@@ -263,9 +271,9 @@ class Produto
         foreach ($rows as $r) {
             $id = $r['id'];
             if (!isset($out[$id])) {
-                $out[$id] = ['id' => $id, 'nome' => $r['nome'], 'total' => 0, 'estoque' => 0, 'cats' => array_fill_keys(array_keys(self::CATEGORIAS), 0)];
+                $out[$id] = ['id' => $id, 'nome' => $r['nome'], 'total' => 0, 'estoque' => 0, 'cats' => array_fill_keys(array_keys(self::categorias()), 0)];
             }
-            if (isset(self::CATEGORIAS[$r['categoria']])) {
+            if (isset($out[$id]['cats'][$r['categoria']])) {
                 $out[$id]['cats'][$r['categoria']] = (int) $r['doado'];
                 $out[$id]['total'] += (int) $r['doado'];
                 $out[$id]['estoque'] += (int) $r['estoque'];

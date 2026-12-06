@@ -35,6 +35,23 @@ class Installer
         if (in_array('entregue', $added, true) && in_array('status', self::columns('familias'), true)) {
             Database::run("UPDATE familias SET entregue = 1, compareceu = 1, entregue_em = atualizado_em WHERE status = 'entregue'");
         }
+        self::ensureColumns('financeiro', ['evento_tipo' => 'VARCHAR(120) NULL']);
+        $added = self::ensureColumns('patrocinadores', [
+            'cpf' => 'VARCHAR(14) NULL', 'cnpj' => 'VARCHAR(18) NULL', 'localizacao' => 'VARCHAR(255) NULL',
+            'video_url' => 'VARCHAR(255) NULL', 'logo' => 'VARCHAR(255) NULL',
+        ]);
+        // O antigo campo único "CNPJ / CPF" é separado conforme a quantidade de dígitos.
+        if (in_array('cpf', $added, true)) {
+            foreach (Database::all("SELECT id, documento FROM patrocinadores WHERE documento IS NOT NULL AND documento <> ''") as $p) {
+                foreach (['cpf', 'cnpj'] as $tipo) {
+                    $doc = normalize_document($p['documento'], $tipo);
+                    if ($doc) Database::update('patrocinadores', (int) $p['id'], [$tipo => $doc]);
+                }
+            }
+        }
+        foreach (schema_statements(Database::driver()) as $sql) {
+            if (str_contains($sql, 'TABLE IF NOT EXISTS lotes_estoque ')) Database::pdo()->exec($sql);
+        }
     }
 
     private static function columns(string $table): array

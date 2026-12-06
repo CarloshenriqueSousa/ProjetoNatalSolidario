@@ -169,9 +169,14 @@ function schema_statements(string $driver): array
         id $PK,
         nome VARCHAR(160) NOT NULL,
         documento VARCHAR(40) NULL,
+        cpf VARCHAR(14) NULL,
+        cnpj VARCHAR(18) NULL,
         contato_nome VARCHAR(120) NULL,
         telefone VARCHAR(40) NULL,
         email VARCHAR(160) NULL,
+        localizacao VARCHAR(255) NULL,
+        video_url VARCHAR(255) NULL,
+        logo VARCHAR(255) NULL,
         observacoes TEXT NULL,
         ativo INT NOT NULL DEFAULT 1,
         criado_em DATETIME NOT NULL";
@@ -192,6 +197,7 @@ function schema_statements(string $driver): array
         tipo VARCHAR(10) NOT NULL,
         categoria VARCHAR(30) NOT NULL,
         descricao VARCHAR(255) NOT NULL,
+        evento_tipo VARCHAR(120) NULL,
         valor $MONEY NOT NULL,
         data DATE NOT NULL,
         turma_id INT NULL REFERENCES turmas(id) ON DELETE SET NULL,
@@ -235,6 +241,22 @@ function schema_statements(string $driver): array
         idade INT NULL,
         dependente INT NOT NULL DEFAULT 0,
         observacoes VARCHAR(255) NULL";
+
+    /* Lotes contabilizados no fim da coleta: saldo da turma por categoria, dividido pelo tamanho configurado. */
+    $tables['lotes_estoque'] = "
+        id $PK,
+        codigo VARCHAR(40) NOT NULL UNIQUE,
+        turma_id INT NOT NULL REFERENCES turmas(id),
+        categoria VARCHAR(20) NOT NULL,
+        quantidade INT NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'na_escola',
+        escola_id INT NULL REFERENCES escolas(id) ON DELETE SET NULL,
+        destino VARCHAR(255) NULL,
+        entregue_em DATETIME NULL,
+        entregue_por INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
+        observacoes TEXT NULL,
+        usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
+        criado_em DATETIME NOT NULL";
 
     /* ============ PONTUAÇÃO E METAS ============ */
     $tables['pontuacao_regras'] = "
@@ -290,6 +312,7 @@ function schema_statements(string $driver): array
         'idx_rhist_lote'       => 'rifas_historico(lote_id)',
         'idx_fin_data'         => 'financeiro(data)',
         'idx_fam_escola'       => 'familias(escola_id)',
+        'idx_lotes_est_turma'  => 'lotes_estoque(turma_id, categoria)',
         'idx_audit_data'       => 'auditoria(criado_em)',
         'idx_ponthist'         => 'pontuacao_historico(data, turma_id)',
     ];

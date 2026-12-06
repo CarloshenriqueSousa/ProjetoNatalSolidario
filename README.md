@@ -30,6 +30,7 @@ Requer PDO SQLite habilitado no PHP CLI.
 ```bash
 php tests/financeiro.php
 php tests/estoque_familias.php
+php tests/ajustes_diretor.php
 ```
 
 ### Opção C: SQLite (sem MySQL)

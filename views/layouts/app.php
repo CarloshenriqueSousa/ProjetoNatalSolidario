@@ -9,7 +9,7 @@ $groups = [
 ];
 $labels = Auth::MODULES;
 if (Auth::isScoped()) {
-    $labels['estoque'][0] = 'Kits e cestas da turma';
+    $labels['estoque'][0] = 'Estoque da turma';
     $labels['rifas'][0] = 'Rifas da turma';
 }
 $counts = [];

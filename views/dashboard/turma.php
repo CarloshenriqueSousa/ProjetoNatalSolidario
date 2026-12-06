@@ -11,8 +11,8 @@
 
 <div class="kpis">
   <?= kpi('Itens arrecadados', num($produtos['doado']), 'gift', '', num($produtos['lotes']) . ' lotes registrados', array_column($evolucao, 'value')) ?>
-  <?php foreach (Produto::CATEGORIAS as $k => $c): ?>
-    <?= kpi($c[0], num($categorias[$k]['doado']), $c[1], ['cesta' => 'success', 'roupa' => 'info', 'brinquedo' => 'warning'][$k]) ?>
+  <?php foreach (Produto::categorias() as $k => $c): ?>
+    <?= kpi($c[0], num($categorias[$k]['doado']), $c[1], ['cesta' => 'success', 'roupa' => 'info', 'brinquedo' => 'warning'][$k] ?? 'violet') ?>
   <?php endforeach; ?>
 </div>
 

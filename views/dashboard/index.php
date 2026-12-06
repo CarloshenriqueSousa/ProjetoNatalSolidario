@@ -58,12 +58,12 @@ $evoVals = array_column($evolucao, 'value');
 <div class="grid <?= isset($ranking) ? 'grid-main' : '' ?> mb-3">
   <div class="card">
     <div class="card-head"><div><h3>Arrecadação por turma</h3><p>Itens doados por categoria</p></div>
-      <div class="legend"><?php foreach (Produto::CATEGORIAS as $k => $c): ?><span><i style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span><?php endforeach; ?></div></div>
+      <div class="legend"><?php foreach (Produto::categorias() as $k => $c): ?><span><i style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span><?php endforeach; ?></div></div>
     <div class="card-body">
       <div class="chart" data-chart="bar" data-height="270" data-config="<?= chart_config([
           'stacked' => true,
           'labels' => array_column($porTurma, 'nome'),
-          'series' => array_values(array_map(fn($k, $c) => ['name' => $c[0], 'color' => $c[2], 'values' => array_map(fn($t) => $t['cats'][$k], $porTurma)], array_keys(Produto::CATEGORIAS), Produto::CATEGORIAS)),
+          'series' => array_values(array_map(fn($k, $c) => ['name' => $c[0], 'color' => $c[2], 'values' => array_map(fn($t) => $t['cats'][$k], $porTurma)], array_keys(Produto::categorias()), Produto::categorias())),
       ]) ?>"></div>
     </div>
   </div>
@@ -123,7 +123,7 @@ $evoVals = array_column($evolucao, 'value');
       <ul class="list">
         <?php foreach (array_slice($proximos, 0, 6) as $p): ?>
           <li class="list-item">
-            <span class="li-icon"><?= icon(Produto::CATEGORIAS[$p['categoria']][1]) ?></span>
+            <span class="li-icon"><?= icon(Produto::categorias(true)[$p['categoria']][1]) ?></span>
             <div class="li-main"><div class="li-title"><?= e($p['descricao']) ?></div><div class="li-sub"><?= e($p['turma_nome']) ?> · <?= num($p['quantidade']) ?> un.</div></div>
             <?= Produto::validadeBadge($p['validade']) ?>
           </li>
