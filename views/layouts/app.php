@@ -14,7 +14,7 @@ if (Auth::isScoped()) {
 }
 $counts = [];
 if ($user && Auth::can('rifas') && !Auth::isScoped()) {
-    $counts['rifas'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status IN ('em_atraso','com_divergencia','aguardando_prestacao')");
+    $counts['rifas'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status IN ('atrasado','pendente')");
 }
 $natal = strtotime(date('Y') . '-12-24');
 if ($natal < strtotime('today')) $natal = strtotime((date('Y') + 1) . '-12-24');

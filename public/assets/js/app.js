@@ -258,11 +258,16 @@
       out('esperado').textContent = brlCents(esperadoCents);
       out('diferenca').textContent = (diferencaCents > 0 ? '+' : '') + brlCents(diferencaCents);
       out('diferenca').className = diferencaCents === 0 ? 'pos' : 'neg';
-      out('percentual').textContent = (qtd ? (v / qtd * 100) : 0).toFixed(1).replace('.', ',') + '%';
-      const ok = pend === 0 && diferencaCents === 0;
-      const st = out('status');
-      st.className = 'badge badge-' + (pend < 0 ? 'danger' : ok ? 'teal' : 'danger');
-      st.textContent = pend < 0 ? 'Quantidades excedem o lote' : ok ? 'Prestação realizada' : 'Com divergência';
+      // Mesma frase de Rifa::resumoAcerto()
+      const partes = [];
+      if (diferencaCents < 0) partes.push('Faltam ' + brlCents(-diferencaCents));
+      if (diferencaCents > 0) partes.push('Sobram ' + brlCents(diferencaCents));
+      if (pend > 0) partes.push(pend + ' rifa(s) sem destino');
+      if (pend < 0) partes.push('quantidades acima do lote');
+      const ok = !partes.length;
+      out('resumo').textContent = ok ? '✅ Tudo certo' : '⚠ ' + partes.join(' · ');
+      out('resumo').className = 'calc-big mt-2 ' + (ok ? 'pos' : 'neg');
+      out('status').textContent = pend < 0 ? 'Corrija as quantidades.' : ok ? 'O lote será encerrado.' : 'O lote ficará com pendência até a turma acertar o restante.';
     };
     calc.addEventListener('input', run);
     $$('[data-fill-esperado]', calc).forEach((b) => b.addEventListener('click', (e) => {

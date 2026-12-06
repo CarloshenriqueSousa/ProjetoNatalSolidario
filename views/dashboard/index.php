@@ -29,13 +29,10 @@ $evoVals = array_column($evolucao, 'value');
   <?php endif; ?>
 </div>
 
-<?php if (isset($pend) && ($pend['prestacao'] || $pend['conferir'] || $produtos['vencidos'])): ?>
+<?php if (!empty($atencao) || $produtos['vencidos']): ?>
 <div class="grid grid-3 mb-3" style="gap:12px">
-  <?php if ($pend['prestacao']): ?>
-    <a class="alert alert-danger" href="<?= url('rifas/pendencias') ?>"><?= icon('alert') ?><div><b><?= count($pend['prestacao']) ?> lote(s) aguardando prestação</b><span class="small"><?= count(array_filter($pend['prestacao'], fn($l) => $l['status'] === 'em_atraso')) ?> em atraso · ver pendências</span></div></a>
-  <?php endif; ?>
-  <?php if ($pend['conferir']): ?>
-    <a class="alert alert-warning" href="<?= url('rifas/pendencias') ?>"><?= icon('clock') ?><div><b><?= count($pend['conferir']) ?> prestação(ões) para conferir</b><span class="small">Aprovar, marcar divergência ou rejeitar</span></div></a>
+  <?php if (!empty($atencao)): $natr = count(array_filter($atencao, fn($l) => $l['status'] === 'atrasado')); ?>
+    <a class="alert alert-<?= $natr ? 'danger' : 'warning' ?>" href="<?= url('rifas') ?>"><?= icon('alert') ?><div><b><?= count($atencao) ?> lote(s) de rifas precisam de atenção</b><span class="small"><?= $natr ?> atrasado(s) · <?= count($atencao) - $natr ?> com pendência</span></div></a>
   <?php endif; ?>
   <?php if ($produtos['vencidos']): ?>
     <a class="alert alert-warning" href="<?= url('estoque', ['validade' => 'vencido']) ?>"><?= icon('calendar') ?><div><b><?= $produtos['vencidos'] ?> produto(s) vencido(s) em estoque</b><span class="small">Revisar e registrar saída</span></div></a>
@@ -145,7 +142,7 @@ $evoVals = array_column($evolucao, 'value');
         <dt>Valor esperado</dt><dd><?= money($rifas['esperado']) ?></dd>
         <dt>Valor recebido</dt><dd class="pos"><?= money($rifas['arrecadado']) ?></dd>
         <dt>Valor pendente</dt><dd class="<?= $rifas['pendente'] > 0 ? 'neg' : '' ?>"><?= money($rifas['pendente']) ?></dd>
-        <dt>Aguardando prestação</dt><dd><?= $rifas['aguardando'] ?> <?php if ($rifas['atrasados']): ?><span class="badge badge-danger"><?= $rifas['atrasados'] ?> atraso</span><?php endif; ?></dd>
+        <dt>Com as turmas</dt><dd><?= $rifas['com_turma'] ?> <?php if ($rifas['atrasados']): ?><span class="badge badge-danger"><?= $rifas['atrasados'] ?> atraso</span><?php endif; ?></dd>
       </dl>
     </div>
   </div>

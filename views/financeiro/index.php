@@ -31,7 +31,7 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
   <?= kpi('Total arrecadado', money($resumo['entradas']), 'arrow-down', 'success', money($resumo['rifas']) . ' em rifas') ?>
   <?= kpi('Total utilizado', money($resumo['saidas']), 'arrow-up', 'danger', money($resumo['repasses']) . ' em repasses') ?>
   <?= kpi('Saldo final', money($resumo['saldo']), 'wallet', $resumo['saldo'] >= 0 ? 'info' : 'danger', 'Entradas − saídas') ?>
-  <?= kpi('A receber (rifas)', money($rifas['pendente']), 'ticket', 'warning', $rifas['aguardando'] . ' lote(s) aguardando prestação') ?>
+  <?= kpi('A receber (rifas)', money($rifas['pendente']), 'ticket', 'warning', $rifas['com_turma'] . ' lote(s) com as turmas') ?>
 </div>
 
 <div class="grid grid-main mb-3">

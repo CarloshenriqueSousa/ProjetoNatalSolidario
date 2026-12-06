@@ -25,7 +25,7 @@
       </div>
     </div>
     <div class="form-section" data-rows="#tpl-int">
-      <div class="row-between mb-2"><div><div class="form-section-title">Integrantes, filhos e dependentes</div><div class="form-section-desc" style="margin:0">Inclua todas as pessoas da família.</div></div><button class="btn btn-secondary btn-sm" data-add-row><?= icon('plus') ?> Adicionar</button></div>
+      <div class="row-between mb-2"><div><div class="form-section-title">Integrantes, filhos e dependentes</div><div class="form-section-desc" style="margin:0">Inclua todas as pessoas da família.</div></div></div>
       <div data-rows-list>
         <?php foreach ($ints as $i => $it): ?>
           <div class="lote-row" data-row>
@@ -37,7 +37,7 @@
           </div>
         <?php endforeach; ?>
       </div>
-      <button class="btn btn-ghost btn-sm" data-add-row><?= icon('plus') ?> Adicionar integrante</button>
+      <button class="btn btn-secondary btn-sm" data-add-row><?= icon('plus') ?> Adicionar integrante</button>
       <datalist id="parentescos"><option>Responsável</option><option>Cônjuge</option><option>Filho(a)</option><option>Enteado(a)</option><option>Neto(a)</option><option>Avô/Avó</option><option>Irmão(ã)</option><option>Outro</option></datalist>
     </div>
     <div class="form-section"><div class="field"><label>Observações</label><textarea name="observacoes" placeholder="Ex.: necessidades especiais ou restrições alimentares…"><?= e(old('observacoes', $fam['observacoes'] ?? '')) ?></textarea></div></div>
