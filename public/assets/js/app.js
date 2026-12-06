@@ -191,7 +191,8 @@
       const scope = n.closest('[data-scope]') || n.closest('form') || document;
       const fields = $$(`[name="${name}"], [data-name="${name}"]`, scope);
       let v = '';
-      fields.forEach((f) => { if ((f.type === 'radio' || f.type === 'checkbox') ? f.checked : true) v = f.type === 'checkbox' ? (f.checked ? '1' : '0') : f.value; });
+      // Campos desativados (escondidos por outra condição) não decidem o valor.
+      fields.forEach((f) => { if (!f.disabled && ((f.type === 'radio' || f.type === 'checkbox') ? f.checked : true)) v = f.type === 'checkbox' ? (f.checked ? '1' : '0') : f.value; });
       const show = vals.split('|').includes(v);
       n.classList.toggle('hide', !show);
       $$('input, select, textarea', n).forEach((i) => (i.disabled = !show));
@@ -289,6 +290,28 @@
     const b = $(a.dataset.percPair);
     a.addEventListener('input', () => { const v = Math.min(100, Math.max(0, parseFloat(a.value.replace(',', '.')) || 0)); b.value = (100 - v).toString(); });
     b.addEventListener('input', () => { const v = Math.min(100, Math.max(0, parseFloat(b.value.replace(',', '.')) || 0)); a.value = (100 - v).toString(); });
+  });
+
+  /* ---------- Máscaras: telefone (todo input[type=tel]), CPF e CNPJ ---------- */
+  const masks = {
+    phone: (d) => d.slice(0, 11).replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d)(\d{4})$/, '$1-$2'),
+    cpf: (d) => d.slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3}\.\d{3})(\d)/, '$1.$2').replace(/\.(\d{3})(\d)/, '.$1-$2'),
+    cnpj: (d) => d.slice(0, 14).replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2}\.\d{3})(\d)/, '$1.$2').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2'),
+  };
+  const maskOf = (i) => (i.type === 'tel' ? 'phone' : i.dataset.mask);
+  $$('input[type=tel]').forEach((i) => { i.maxLength = 15; i.inputMode = 'numeric'; if (!i.placeholder) i.placeholder = '(00) 00000-0000'; });
+  document.addEventListener('input', (e) => {
+    const i = e.target;
+    const m = i.matches && i.matches('input[type=tel], input[data-mask]') ? masks[maskOf(i)] : null;
+    if (m) i.value = m(i.value.replace(/\D/g, ''));
+  });
+
+  /* ---------- Marcar todas as opções de uma coluna (permissões) ---------- */
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-check-all]');
+    if (!b) return;
+    e.preventDefault();
+    $$(`input[type=radio][value="${b.dataset.checkAll}"]`, b.closest('table')).forEach((r) => { r.checked = true; });
   });
 
   /* ---------- Contas de demonstração no login ---------- */

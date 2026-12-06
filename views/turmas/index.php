@@ -14,7 +14,7 @@
     <table class="table" id="tbl-turmas" data-sortable>
       <thead><tr>
         <th data-sort>Turma</th><th data-sort>Líder</th><th data-sort="num" class="num">Lotes</th><th data-sort="num">Itens arrecadados</th>
-        <th data-sort="num" class="num">Estoque</th><th data-sort="num" class="num">Rifas</th><th>Resp. coleta</th><th>Status</th><th></th>
+        <th data-sort="num" class="num" title="Unidades em lotes contabilizados que ainda estão na escola">Estoque (lotes)</th><th data-sort="num" class="num">Rifas</th><th>Resp. coleta</th><th>Status</th><th></th>
       </tr></thead>
       <tbody>
       <?php foreach ($turmas as $t): ?>

@@ -1,7 +1,7 @@
 <?php
 /**
- * Kits e Cestas — cadastro por lote (cestas, roupas, brinquedos), entradas/saídas, validade e histórico.
- * Responsáveis de Coleta registram e consultam somente a própria turma.
+ * Estoque — registro de doações (cestas, roupas, brinquedos), entradas/saídas, validade, histórico
+ * e lotes contabilizados no fim da coleta. Responsáveis de Coleta registram e consultam somente a própria turma.
  */
 class EstoqueController extends Controller
 {
@@ -31,7 +31,7 @@ class EstoqueController extends Controller
             'em_estoque'=> input('em_estoque', ''),
         ];
         $this->view('estoque/index', [
-            'title'    => Auth::isScoped() ? 'Kits e cestas da turma' : 'Kits e Cestas',
+            'title'    => Auth::isScoped() ? 'Estoque da turma' : 'Estoque',
             'f'        => $f,
             'produtos' => Produto::list($f),
             'totais'   => Produto::totais($f['turma_id']),
@@ -40,14 +40,23 @@ class EstoqueController extends Controller
         ]);
     }
 
-    public function lotes(): void
+    /** Lista única: quando cada turma doou e quando seu saldo foi contabilizado em lote. */
+    public function registros(): void
     {
         Auth::require('estoque');
         $tid = Auth::scopeTurma(input_int('turma_id'));
-        $this->view('estoque/lotes', ['title' => 'Lotes de produtos', 'lotes' => Produto::lotes($tid), 'turmas' => $this->turmas(), 'turmaId' => $tid]);
+        $registros = [];
+        foreach (Produto::lotes($tid) as $l) {
+            $registros[] = ['tipo' => 'doado', 'data' => $l['criado_em'], 'turma_nome' => $l['turma_nome'], 'categoria' => $l['categoria'], 'quantidade' => (int) $l['total_inicial']];
+        }
+        foreach (Lote::list(['turma_id' => $tid]) as $l) {
+            $registros[] = ['tipo' => 'contabilizado', 'data' => $l['criado_em'], 'turma_nome' => $l['turma_nome'], 'categoria' => $l['categoria'], 'quantidade' => (int) $l['quantidade']];
+        }
+        usort($registros, fn($a, $b) => strcmp($b['data'], $a['data']));
+        $this->view('estoque/registros', ['title' => 'Registros', 'registros' => $registros, 'turmas' => $this->turmas(), 'turmaId' => $tid]);
     }
 
-    public function lote(): void
+    public function registro(): void
     {
         Auth::require('estoque');
         $lote = Database::one(
@@ -55,9 +64,77 @@ class EstoqueController extends Controller
              LEFT JOIN usuarios u ON u.id = l.usuario_id WHERE l.id = :id',
             [':id' => input_int('id')]
         );
-        if (!$lote) redirect('estoque/lotes');
+        if (!$lote) redirect('estoque/registros');
         $this->guardTurma((int) $lote['turma_id']);
-        $this->view('estoque/lote', ['title' => 'Lote ' . $lote['codigo'], 'lote' => $lote, 'produtos' => Produto::list(['lote_id' => $lote['id']])]);
+        $this->view('estoque/registro', ['title' => 'Registro ' . $lote['codigo'], 'lote' => $lote, 'produtos' => Produto::list(['lote_id' => $lote['id']])]);
+    }
+
+    /** Lotes contabilizados: na escola e entregues (com origem e destino). */
+    public function lotes(): void
+    {
+        Auth::require('estoque');
+        $f = ['turma_id' => Auth::scopeTurma(input_int('turma_id')), 'categoria' => input('categoria', '')];
+        $this->view('estoque/lotes', [
+            'title'      => 'Lotes',
+            'f'          => $f,
+            'naEscola'   => Lote::list($f + ['status' => 'na_escola']),
+            'entregues'  => Lote::list($f + ['status' => 'entregue']),
+            'pendentes'  => Lote::pendentes($f['turma_id']),
+            'totais'     => Lote::totais($f['turma_id']),
+            'turmas'     => $this->turmas(),
+            'escolas'    => Database::all('SELECT id, nome FROM escolas ORDER BY nome'),
+        ]);
+    }
+
+    /** Contabilização e entrega de lotes são feitas pela organização, não pelas turmas. */
+    private function guardLotes(): void
+    {
+        Auth::require('estoque', 'editar');
+        $this->post();
+        if (Auth::isScoped()) Auth::deny('A contabilização dos lotes é feita pela organização.');
+    }
+
+    public function contabilizar(): void
+    {
+        $this->guardLotes();
+        $tid = input_int('turma_id') ?: null;
+        [$lotes, $unidades] = Lote::contabilizar($tid);
+        if ($lotes) {
+            Audit::log('estoque', 'contabilizou_lotes', $tid, "$lotes lote(s) · $unidades unidade(s)");
+            flash('success', "$lotes lote(s) contabilizado(s) com " . num($unidades) . ' unidade(s).');
+        } else {
+            flash('info', 'Não há saldo pendente para contabilizar.');
+        }
+        redirect('estoque/lotes', array_filter(['turma_id' => $tid]));
+    }
+
+    public function entregarLote(): void
+    {
+        $this->guardLotes();
+        $id = input_int('id');
+        $destino = mb_substr((string) input('destino', ''), 0, 255);
+        try {
+            Lote::entregar($id, input_int('escola_id') ?: null, $destino, (string) input('observacoes', ''));
+            Audit::log('estoque', 'entregou_lote', $id, $destino);
+            flash('success', 'Lote entregue. Veja os detalhes na aba “Entregues”.');
+        } catch (RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('estoque/lotes');
+    }
+
+    public function desfazerLote(): void
+    {
+        $this->guardLotes();
+        $id = input_int('id');
+        try {
+            Lote::desfazer($id);
+            Audit::log('estoque', 'desfez_lote', $id);
+            flash('success', 'Lote desfeito. O saldo voltou a ficar pendente de contabilização.');
+        } catch (RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('estoque/lotes');
     }
 
     public function novo(): void
@@ -99,6 +176,10 @@ class EstoqueController extends Controller
             }
             return $row;
         }
+        if ($cat === 'kit') {
+            if ($row['descricao'] === '') $errors[] = "Item $n: informe a descrição do kit.";
+            return $row;
+        }
 
         [$generos, $faixas, $estados] = Produto::opcoes($cat);
         foreach (['genero' => [$generos, 'o gênero'], 'faixa_etaria' => [$faixas, 'a faixa etária'], 'estado' => [$estados, 'o estado']] as $campo => [$opcoes, $rotulo]) {
@@ -116,6 +197,17 @@ class EstoqueController extends Controller
         return $row;
     }
 
+    /** Limite total de cestas definido pelo diretor (no máximo 100.000). Retorna a mensagem de erro, se exceder. */
+    public static function excedeMaximoCestas(int $novas): ?string
+    {
+        if ($novas <= 0) return null;
+        $max = min(Lote::TAMANHO_MAXIMO, Settings::int('cestas_maximo') ?: Lote::TAMANHO_MAXIMO);
+        $atual = (int) Database::value("SELECT COALESCE(SUM(quantidade_inicial),0) FROM produtos WHERE categoria = 'cesta'");
+        return $atual + $novas > $max
+            ? 'Limite de ' . num($max) . ' cestas atingido: já há ' . num($atual) . ' registrada(s). O diretor pode ajustar o limite nas Configurações.'
+            : null;
+    }
+
     public function salvarLote(): void
     {
         Auth::require('estoque', 'editar');
@@ -124,14 +216,15 @@ class EstoqueController extends Controller
         $cat = (string) input('categoria');
         $errors = [];
         if (!$turmaId || !Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => $turmaId])) $errors[] = 'Selecione a turma.';
-        if (!isset(Produto::CATEGORIAS[$cat])) $errors[] = 'Selecione a categoria do lote.';
+        if (!isset(Produto::categorias()[$cat])) $errors[] = 'Selecione a categoria da doação.';
         $itens = [];
         foreach ($errors ? [] : array_values((array) ($_POST['itens'] ?? [])) as $i => $it) {
             if (!is_array($it)) continue;
             $row = $this->item($it, $cat, $i + 1, (bool) input('aceitar_validade'), $errors);
             if ($row) $itens[] = $row;
         }
-        if (!$itens && !$errors) $errors[] = 'Adicione ao menos um item ao lote.';
+        if (!$itens && !$errors) $errors[] = 'Adicione ao menos um item à doação.';
+        if ($cat === 'cesta' && !$errors && ($erro = self::excedeMaximoCestas(array_sum(array_column($itens, 'quantidade'))))) $errors[] = $erro;
         if ($errors) $this->fail($errors, 'estoque/novo');
 
         $loteId = Database::transaction(function () use ($turmaId, $cat, $itens) {
@@ -152,9 +245,9 @@ class EstoqueController extends Controller
         });
         $total = array_sum(array_column($itens, 'quantidade'));
         Audit::log('estoque', 'registrou_lote', $loteId, count($itens) . " itens · $total unidades");
-        flash('success', "Lote registrado com " . count($itens) . " produto(s) e $total unidade(s).");
+        flash('success', "Doação registrada com " . count($itens) . " produto(s) e $total unidade(s).");
         if (input('continuar')) redirect('estoque/novo');
-        redirect('estoque/lote', ['id' => $loteId]);
+        redirect('estoque/registro', ['id' => $loteId]);
     }
 
     public function produto(): void
@@ -180,6 +273,7 @@ class EstoqueController extends Controller
         $novaInicial = (int) ($it['quantidade'] ?? 0);
         $saidas = $p['quantidade_inicial'] - $p['quantidade'];
         if ($novaInicial < $saidas) $errors[] = "A quantidade recebida não pode ser menor que o total já destinado ($saidas).";
+        if ($p['categoria'] === 'cesta' && ($erro = self::excedeMaximoCestas($novaInicial - (int) $p['quantidade_inicial']))) $errors[] = $erro;
         if ($errors || !$row) $this->fail($errors ?: ['Dados inválidos.'], 'estoque/produto', ['id' => $p['id']]);
         $delta = $novaInicial - (int) $p['quantidade_inicial'];
         Database::update('produtos', (int) $p['id'], [

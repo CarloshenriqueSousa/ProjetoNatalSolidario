@@ -1,7 +1,7 @@
 <?php $catOld = old('categoria', 'cesta'); ?>
 <div class="page-head">
-  <div><div class="eyebrow"><?= icon('plus', 'icon-sm') ?> Entrada de kits e cestas</div><h1>Registrar doação</h1>
-    <p>Cadastro por lote: confira, conte e registre as cestas, roupas e brinquedos entregues pela turma.</p></div>
+  <div><div class="eyebrow"><?= icon('plus', 'icon-sm') ?> Entrada no estoque</div><h1>Registrar doação</h1>
+    <p>Confira, conte e registre as cestas, roupas e brinquedos entregues pela turma. Os lotes são contabilizados no fim da coleta.</p></div>
 </div>
 
 <form method="post" action="<?= url('estoque/salvar-lote') ?>" class="grid grid-side" data-scope>
@@ -10,7 +10,7 @@
     <div class="card"><div class="card-body">
       <div class="form-section">
         <div class="form-section-title">1. Turma e categoria</div>
-        <div class="form-section-desc">Cada lote reúne itens de uma mesma categoria entregues pela turma.</div>
+        <div class="form-section-desc">Cada registro reúne itens de uma mesma categoria entregues pela turma.</div>
         <div class="form-grid mb-2">
           <div class="field col-6"><label class="req">Turma</label>
             <?php if ($turmaFixa): ?><input type="text" value="<?= e($turmaFixa['nome']) ?>" readonly><input type="hidden" name="turma_id" value="<?= $turmaFixa['id'] ?>">
@@ -18,14 +18,14 @@
           </div>
         </div>
         <div class="choice-grid">
-          <?php foreach (Produto::CATEGORIAS as $k => [$l, $ic]): ?>
+          <?php foreach (Produto::categorias() as $k => [$l, $ic]): ?>
             <label class="choice"><input type="radio" name="categoria" value="<?= $k ?>" <?= $catOld === $k ? 'checked' : '' ?>><span class="choice-body"><span class="ci"><?= icon($ic) ?></span><?= e($l) ?></span></label>
           <?php endforeach; ?>
         </div>
       </div>
 
       <div class="form-section" data-rows="#tpl-item" data-min="1">
-        <div class="row-between mb-2"><div><div class="form-section-title">2. Itens do lote</div><div class="form-section-desc" style="margin:0">Adicione uma linha para cada tipo de item.</div></div>
+        <div class="row-between mb-2"><div><div class="form-section-title">2. Itens da doação</div><div class="form-section-desc" style="margin:0">Adicione uma linha para cada tipo de item.</div></div>
           <button class="btn btn-secondary btn-sm" data-add-row><?= icon('plus') ?> Adicionar item</button></div>
         <div data-rows-list>
           <?php foreach (old('itens', []) as $i => $it): ?>
@@ -49,10 +49,10 @@
 
   <div class="stack">
     <div class="card highlight"><div class="card-body">
-      <h3 style="font-size:15px">Resumo do lote</h3>
-      <p class="small text-2 mt-1">O código do lote e a data de cadastro são gerados automaticamente pelo sistema.</p>
+      <h3 style="font-size:15px">Resumo da doação</h3>
+      <p class="small text-2 mt-1">O código do registro e a data de cadastro são gerados automaticamente pelo sistema.</p>
       <dl class="dl mt-2"><dt>Itens</dt><dd data-sum-items>0</dd><dt>Unidades</dt><dd data-sum-qty>0</dd><dt>Data</dt><dd><?= date('d/m/Y H:i') ?></dd></dl>
-      <button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> Salvar lote</button>
+      <button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> Salvar doação</button>
       <button class="btn btn-secondary btn-block mt-1" type="submit" name="continuar" value="1" data-no-loading><?= icon('plus') ?> Salvar e registrar outro</button>
     </div></div>
     <div class="alert alert-info"><?= icon('info') ?><div class="small"><b>Dica de conferência</b>Separe os itens por categoria antes de contar. Cestas vencidas não devem ser recebidas.</div></div>

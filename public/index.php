@@ -29,8 +29,12 @@ $routes = [
     'usuarios/link-senha'   => ['UsuariosController', 'linkSenha'],
 
     'estoque'               => ['EstoqueController', 'index'],
+    'estoque/registros'     => ['EstoqueController', 'registros'],
+    'estoque/registro'      => ['EstoqueController', 'registro'],
     'estoque/lotes'         => ['EstoqueController', 'lotes'],
-    'estoque/lote'          => ['EstoqueController', 'lote'],
+    'estoque/contabilizar'  => ['EstoqueController', 'contabilizar'],
+    'estoque/entregar-lote' => ['EstoqueController', 'entregarLote'],
+    'estoque/desfazer-lote' => ['EstoqueController', 'desfazerLote'],
     'estoque/novo'          => ['EstoqueController', 'novo'],
     'estoque/salvar-lote'   => ['EstoqueController', 'salvarLote'],
     'estoque/produto'       => ['EstoqueController', 'produto'],

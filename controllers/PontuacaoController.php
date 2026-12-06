@@ -8,10 +8,6 @@ class PontuacaoController extends Controller
     public const ORDENS = [
         'pontos'     => 'Maior pontuação',
         'vendidas'   => 'Maior quantidade vendida',
-        'arrecadado' => 'Maior valor arrecadado',
-        'percentual' => 'Maior percentual de vendas',
-        'prazos'     => 'Melhor cumprimento dos prazos',
-        'itens'      => 'Mais itens doados',
     ];
 
     public function index(): void

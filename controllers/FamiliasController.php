@@ -1,7 +1,7 @@
 <?php
 /**
  * Famílias — cestas por escola.
- * Fluxo: cestas cadastradas em Kits e Cestas → escola cadastrada com N cestas (baixa no estoque) →
+ * Fluxo: cestas cadastradas no Estoque → escola cadastrada com N cestas (baixa no estoque) →
  * famílias cadastradas por escola → no dia da entrega, checkbox "veio" e "entregue".
  * Cesta não entregue fica com a escola responsável, que entrega depois.
  */
@@ -74,6 +74,7 @@ class FamiliasController extends Controller
         $errors = $this->required(['responsavel_nome' => 'Nome do responsável', 'escola_id' => 'Escola']);
         $escola = Database::one('SELECT * FROM escolas WHERE id = :id', [':id' => input_int('escola_id')]);
         if (input_int('escola_id') && !$escola) $errors[] = 'Escola não encontrada.';
+        $telefone = input_phone($errors);
         $integrantes = [];
         foreach (array_values((array) ($_POST['integrantes'] ?? [])) as $it) {
             if (!is_array($it) || trim((string) ($it['nome'] ?? '')) === '') continue;
@@ -91,7 +92,7 @@ class FamiliasController extends Controller
 
         $data = [
             'escola_id' => (int) $escola['id'], 'responsavel_nome' => input('responsavel_nome'), 'responsavel_documento' => input('responsavel_documento'),
-            'telefone' => input('telefone'), 'endereco' => input('endereco'), 'observacoes' => input('observacoes'), 'atualizado_em' => now(),
+            'telefone' => $telefone, 'endereco' => input('endereco'), 'observacoes' => input('observacoes'), 'atualizado_em' => now(),
         ];
         Database::transaction(function () use (&$id, $data, $integrantes) {
             if ($id) {
@@ -220,11 +221,12 @@ class FamiliasController extends Controller
         if ($cestas < 0) $errors[] = 'A quantidade de cestas não pode ser negativa.';
         $entregues = $id ? (int) Database::value('SELECT COALESCE(SUM(entregue),0) FROM familias WHERE escola_id = :e', [':e' => $id]) : 0;
         if ($cestas < $entregues) $errors[] = "Esta escola já entregou $entregues cesta(s); o total não pode ser menor que isso.";
+        $telefone = input_phone($errors);
         if ($errors) $this->fail($errors, 'familias/escolas');
 
         $data = [
             'nome' => input('nome'), 'endereco' => input('endereco'), 'contato_nome' => input('contato_nome'),
-            'telefone' => input('telefone'), 'cestas_destinadas' => $cestas, 'observacoes' => input('observacoes'),
+            'telefone' => $telefone, 'cestas_destinadas' => $cestas, 'observacoes' => input('observacoes'),
         ];
         $delta = $cestas - (int) ($atual['cestas_destinadas'] ?? 0);
         try {

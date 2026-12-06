@@ -34,7 +34,7 @@
     <input type="hidden" name="r" value="estoque">
     <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar produto ou lote… (Enter)" data-table-search="#tbl-prod"></div>
     <?php if (!$scoped): ?><select name="turma_id"><option value="">Escola toda</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
-    <select name="categoria"><option value="">Todas as categorias</option><?php foreach (Produto::CATEGORIAS as $k => $c): ?><option value="<?= $k ?>" <?= selected($f['categoria'], $k) ?>><?= e($c[0]) ?></option><?php endforeach; ?></select>
+    <select name="categoria"><option value="">Todas as categorias</option><?php foreach (Produto::categorias() as $k => $c): ?><option value="<?= $k ?>" <?= selected($f['categoria'], $k) ?>><?= e($c[0]) ?></option><?php endforeach; ?></select>
     <select name="validade"><option value="">Qualquer validade</option><option value="proximo" <?= selected($f['validade'], 'proximo') ?>>Próximos do vencimento</option><option value="vencido" <?= selected($f['validade'], 'vencido') ?>>Vencidos</option></select>
     <label class="check small"><input type="checkbox" name="em_estoque" value="1" <?= checked($f['em_estoque']) ?>> Só com saldo</label>
     <span class="muted small" style="margin-left:auto"><?= count($produtos) ?> produto(s)</span>
@@ -43,11 +43,11 @@
     <table class="table" id="tbl-prod" data-sortable>
       <thead><tr><th data-sort>Item</th><th data-sort>Lote</th><?php if (!$scoped): ?><th data-sort>Turma</th><?php endif; ?><th data-sort>Validade</th><th data-sort="num" class="num">Recebido</th><th data-sort="num" class="num">Saldo</th><th data-sort>Registro</th><th></th></tr></thead>
       <tbody>
-      <?php foreach ($produtos as $p): $c = Produto::CATEGORIAS[$p['categoria']] ?? [$p['categoria'], 'box', '#64748b']; ?>
+      <?php foreach ($produtos as $p): $c = Produto::categorias(true)[$p['categoria']] ?? [$p['categoria'], 'box', '#64748b']; ?>
         <tr>
           <td><div class="cell-user"><span class="li-icon" style="width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:<?= $c[2] ?>1a;color:<?= $c[2] ?>"><?= icon($c[1], 'icon-sm') ?></span>
             <div><a class="cell-title" href="<?= url('estoque/produto', ['id' => $p['id']]) ?>"><?= e($p['descricao']) ?></a><div class="cell-sub"><?= e($c[0]) ?><?= Produto::detalhe($p) ? ' · ' . e(Produto::detalhe($p)) : '' ?></div></div></div></td>
-          <td><a class="tag mono" href="<?= url('estoque/lote', ['id' => $p['lote_id']]) ?>"><?= e($p['lote_codigo']) ?></a></td>
+          <td><a class="tag mono" href="<?= url('estoque/registro', ['id' => $p['lote_id']]) ?>"><?= e($p['lote_codigo']) ?></a></td>
           <?php if (!$scoped): ?><td><?= e($p['turma_nome']) ?></td><?php endif; ?>
           <td data-value="<?= e($p['validade'] ?? '9999') ?>"><?= Produto::validadeBadge($p['validade']) ?></td>
           <td class="num"><?= num($p['quantidade_inicial']) ?></td>

@@ -15,7 +15,53 @@ class ConfiguracoesController extends Controller
         'rifa_perdida_cobrar' => ['bool', 'Cobrar rifas perdidas'],
         'perc_turma' => ['pct', 'Percentual da turma'], 'perc_escola' => ['pct', 'Percentual da escola'],
         'validade_alerta_dias' => ['int', 'Alerta de vencimento'], 'validade_minima_dias' => ['int', 'Validade mínima (edital)'],
+        'kits_habilitado' => ['bool', 'Kits no estoque'], 'cestas_maximo' => ['int', 'Quantidade máxima de cestas'],
+        'lote_tamanho_cesta' => ['int', 'Cestas por lote'], 'lote_tamanho_roupa' => ['int', 'Roupas por lote'],
+        'lote_tamanho_brinquedo' => ['int', 'Brinquedos por lote'], 'lote_tamanho_kit' => ['int', 'Kits por lote'],
+        // Listas salvas em JSON: chegam por campos próprios (div_cat[], fin_cat[]), nunca por cfg[].
+        'divisao_categorias' => ['json', 'Categorias divididas entre turma e escola'],
+        'fin_categorias' => ['json', 'Categorias do financeiro'],
     ];
+
+    private const ACENTOS = ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ü' => 'u', 'ç' => 'c'];
+
+    /** Lê as categorias do financeiro editadas no formulário. Retorna [entrada => [chave => rótulo], saida => [...]]. */
+    private function categoriasFinanceiro(array &$errors): array
+    {
+        $atuais = Financeiro::categorias();
+        $usadas = array_merge(array_keys(Financeiro::CATEGORIAS['entrada']), array_keys(Financeiro::CATEGORIAS['saida']), array_keys($atuais['entrada']), array_keys($atuais['saida']));
+        $out = [];
+        foreach (['entrada' => 'entrada', 'saida' => 'saída'] as $tipo => $nomeTipo) {
+            $lista = [];
+            foreach ((array) ($_POST['fin_cat'][$tipo] ?? []) as $k => $label) {
+                $k = (string) $k;
+                if (!is_string($label) || !isset($atuais[$tipo][$k]) || in_array($k, Financeiro::SISTEMA[$tipo], true)) continue;
+                $label = trim($label);
+                if ($label === '') { $errors[] = "Informe o nome de todas as categorias de $nomeTipo."; continue; }
+                $lista[$k] = mb_substr($label, 0, 60);
+            }
+            foreach ((array) ($_POST['fin_cat_novo'][$tipo] ?? []) as $label) {
+                $label = is_string($label) ? trim($label) : '';
+                if ($label === '') continue;
+                $base = substr(trim(preg_replace('/[^a-z0-9]+/', '_', strtr(mb_strtolower($label), self::ACENTOS)), '_'), 0, 24) ?: 'categoria';
+                $k = $base;
+                for ($n = 2; in_array($k, $usadas, true); $n++) $k = $base . '_' . $n;
+                $usadas[] = $k;
+                $lista[$k] = mb_substr($label, 0, 60);
+            }
+            foreach (Financeiro::SISTEMA[$tipo] as $k) $lista[$k] = Financeiro::CATEGORIAS[$tipo][$k];
+            foreach (array_diff_key($atuais[$tipo], $lista) as $k => $l) {
+                if (Database::value('SELECT COUNT(*) FROM financeiro WHERE categoria = :c', [':c' => $k])) {
+                    $errors[] = "A categoria \"$l\" possui lançamentos e não pode ser removida. Renomeie-a, se preferir.";
+                    $lista[$k] = $l;
+                }
+            }
+            if (count(array_unique(array_map('mb_strtolower', $lista))) !== count($lista)) $errors[] = "Há categorias de $nomeTipo com o mesmo nome.";
+            if (!array_diff_key($lista, array_flip(Financeiro::SISTEMA[$tipo]))) $errors[] = "Mantenha ao menos uma categoria de $nomeTipo para lançamentos manuais.";
+            $out[$tipo] = $lista;
+        }
+        return $out;
+    }
 
     public function index(): void
     {
@@ -32,13 +78,15 @@ class ConfiguracoesController extends Controller
         $errors = [];
         $vals = [];
         foreach ($in as $k => $v) {
-            if (!isset(self::CAMPOS[$k])) continue;
+            if (!isset(self::CAMPOS[$k]) || self::CAMPOS[$k][0] === 'json') continue;
             [$tipo, $label] = self::CAMPOS[$k];
             $v = is_string($v) ? trim($v) : '';
             switch ($tipo) {
                 case 'int':
                     if (!ctype_digit($v)) $errors[] = "\"$label\" deve ser um número inteiro.";
                     elseif ($k === 'rifa_regularizacao_dias' && (int) $v > 3650) $errors[] = "\"$label\" não pode ultrapassar 3650 dias.";
+                    elseif ($k === 'cestas_maximo' && ((int) $v < 1 || (int) $v > Lote::TAMANHO_MAXIMO)) $errors[] = "\"$label\" deve estar entre 1 e " . num(Lote::TAMANHO_MAXIMO) . '.';
+                    elseif (str_starts_with($k, 'lote_tamanho_') && (int) $v > Lote::TAMANHO_MAXIMO) $errors[] = "\"$label\" não pode ultrapassar " . num(Lote::TAMANHO_MAXIMO) . '.';
                     break;
                 case 'money':
                     $v = (string) parse_money($v);
@@ -59,6 +107,16 @@ class ConfiguracoesController extends Controller
             foreach (self::CAMPOS as $k => [$tipo]) {
                 if ($tipo === 'bool') $vals[$k] = !empty($in[$k]) ? '1' : '0';
             }
+        }
+        $entradas = array_keys(Financeiro::categorias()['entrada']);
+        if (input('_fin_cat')) {
+            $fin = $this->categoriasFinanceiro($errors);
+            $vals['fin_categorias'] = json_encode($fin, JSON_UNESCAPED_UNICODE);
+            $entradas = array_keys($fin['entrada']);
+        }
+        if (input('_divisao')) {
+            $div = array_values(array_intersect(array_filter((array) ($_POST['div_cat'] ?? []), 'is_string'), $entradas));
+            $vals['divisao_categorias'] = json_encode($div);
         }
         if (isset($vals['perc_turma']) || isset($vals['perc_escola'])) {
             $pt = (float) ($vals['perc_turma'] ?? Settings::get('perc_turma'));

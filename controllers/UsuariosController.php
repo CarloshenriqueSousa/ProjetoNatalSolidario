@@ -78,6 +78,7 @@ class UsuariosController extends Controller
         $senha = (string) ($_POST['senha'] ?? '');
         if (!$id && strlen($senha) < 6) $errors[] = 'Defina uma senha inicial com pelo menos 6 caracteres.';
         if ($senha !== '' && strlen($senha) < 6) $errors[] = 'A senha deve ter pelo menos 6 caracteres.';
+        $telefone = input_phone($errors);
         if (Database::value('SELECT COUNT(*) FROM usuarios WHERE LOWER(email) = LOWER(:e) AND id <> :id', [':e' => input('email'), ':id' => $id])) {
             $errors[] = 'Já existe um usuário com esse e-mail.';
         }
@@ -86,7 +87,7 @@ class UsuariosController extends Controller
         $data = [
             'nome'     => input('nome'),
             'email'    => strtolower((string) input('email')),
-            'telefone' => input('telefone'),
+            'telefone' => $telefone,
             'perfil'   => $perfil,
             'turma_id' => in_array($perfil, ['coleta', 'turma'], true) ? input_int('turma_id') : null,
             'atualizado_em' => now(),

@@ -132,6 +132,51 @@ function input_date(string $key): ?string
     return valid_date($v) ? $v : null;
 }
 
+function only_digits(string $v): string
+{
+    return preg_replace('/\D+/', '', $v);
+}
+
+/** Telefone no padrão "(85) 99999-9999" ou "(85) 3333-4444". '' quando vazio, null quando inválido. */
+function normalize_phone(string $v): ?string
+{
+    $d = only_digits($v);
+    if ($d === '') return '';
+    if (strlen($d) === 11) return sprintf('(%s) %s-%s', substr($d, 0, 2), substr($d, 2, 5), substr($d, 7));
+    if (strlen($d) === 10) return sprintf('(%s) %s-%s', substr($d, 0, 2), substr($d, 2, 4), substr($d, 6));
+    return null;
+}
+
+/** Telefone do formulário já padronizado (null quando vazio); telefone inválido vira mensagem em $errors. */
+function input_phone(array &$errors, string $key = 'telefone'): ?string
+{
+    $tel = normalize_phone((string) input($key, ''));
+    if ($tel === null) $errors[] = 'Telefone inválido: informe DDD + número, ex.: (85) 99999-9999.';
+    return $tel ?: null;
+}
+
+/** Valida e formata CPF (000.000.000-00) ou CNPJ (00.000.000/0000-00). '' quando vazio, null quando inválido. */
+function normalize_document(string $v, string $tipo): ?string
+{
+    $d = only_digits($v);
+    if ($d === '') return '';
+    $len = $tipo === 'cpf' ? 11 : 14;
+    if (strlen($d) !== $len || preg_match('/^(\d)\1+$/', $d)) return null;
+    // Dígitos verificadores: pesos decrescentes (CPF) ou 5..2/9..2 (CNPJ), módulo 11.
+    for ($pos = $len - 2; $pos < $len; $pos++) {
+        $sum = 0;
+        for ($i = 0; $i < $pos; $i++) {
+            $peso = $tipo === 'cpf' ? $pos + 1 - $i : (($pos - $i - 1) % 8) + 2;
+            $sum += (int) $d[$i] * $peso;
+        }
+        $dv = $sum % 11 < 2 ? 0 : 11 - $sum % 11;
+        if ((int) $d[$pos] !== $dv) return null;
+    }
+    return $tipo === 'cpf'
+        ? vsprintf('%s.%s.%s-%s', [substr($d, 0, 3), substr($d, 3, 3), substr($d, 6, 3), substr($d, 9)])
+        : vsprintf('%s.%s.%s/%s-%s', [substr($d, 0, 2), substr($d, 2, 3), substr($d, 5, 3), substr($d, 8, 4), substr($d, 12)]);
+}
+
 function now(): string
 {
     return date('Y-m-d H:i:s');

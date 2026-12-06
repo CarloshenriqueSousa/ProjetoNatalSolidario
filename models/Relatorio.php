@@ -10,7 +10,7 @@ class Relatorio
 {
     /** Tipos disponíveis: chave => [título, descrição, ícone, módulo exigido] */
     public const TIPOS = [
-        'estoque'    => ['Kits e cestas', 'Saldo atual de cestas, roupas e brinquedos por lote e turma', 'box', 'estoque'],
+        'estoque'    => ['Estoque', 'Saldo atual de cestas, roupas e brinquedos por lote e turma', 'box', 'estoque'],
         'doacoes'    => ['Doações', 'Arrecadação por turma e categoria', 'gift', 'estoque'],
         'produtos'   => ['Lotes', 'Todos os lotes e itens registrados', 'layers', 'estoque'],
         'validade'   => ['Validade das cestas', 'Cestas vencidas e próximas do vencimento', 'calendar', 'estoque'],
@@ -44,7 +44,7 @@ class Relatorio
                 $rows = Produto::list(['turma_id' => $turmaId, 'categoria' => $p['categoria'] ?? null]);
                 $t = Produto::totais($turmaId);
                 return [
-                    'titulo' => 'Relatório de Kits e Cestas', 'subtitulo' => $escopo,
+                    'titulo' => 'Relatório de Estoque', 'subtitulo' => $escopo,
                     'resumo' => [['Itens arrecadados', num($t['doado'])], ['Em estoque', num($t['estoque'])], ['Lotes', num($t['lotes'])], ['Cestas vencidas em estoque', num($t['vencidos'])]],
                     'secoes' => [[
                         'titulo' => 'Itens',
@@ -56,7 +56,7 @@ class Relatorio
 
             case 'doacoes':
                 $pt = Produto::porTurma();
-                $cats = Produto::CATEGORIAS;
+                $cats = Produto::categorias();
                 $cols = [['Turma', 'text']];
                 foreach ($cats as $c) $cols[] = [$c[0], 'int'];
                 $cols[] = ['Total', 'int'];
