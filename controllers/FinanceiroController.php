@@ -55,8 +55,8 @@ class FinanceiroController extends Controller
         ];
         if ($id) {
             $atual = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => $id]);
-            if (!$atual || $atual['lote_rifa_id'] || $atual['patrocinio_id']) {
-                flash('error', 'Lançamentos automáticos (rifas/patrocínio) devem ser alterados no módulo de origem.');
+            if (!$atual || $atual['lote_rifa_id'] || $atual['patrocinio_id'] || $atual['categoria'] === 'repasse') {
+                flash('error', 'Lançamentos automáticos (rifas/patrocínio) e repasses não podem ser alterados por aqui.');
                 redirect('financeiro');
             }
             Database::update('financeiro', $id, $data);
@@ -83,8 +83,9 @@ class FinanceiroController extends Controller
         try {
             [$id, $nomeTurma] = Database::transaction(function () use ($tid, $valorCents): array {
                 $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
-                $t = Database::one('SELECT nome FROM turmas WHERE id = :id AND ativo = 1' . $lock, [':id' => $tid]);
-                if (!$t) throw new DomainException('A turma selecionada não está ativa.');
+                // Turma desativada ainda pode ter valores a receber: o limite é o saldo pendente abaixo.
+                $t = Database::one('SELECT nome FROM turmas WHERE id = :id' . $lock, [':id' => $tid]);
+                if (!$t) throw new DomainException('Turma não encontrada.');
                 $pendenteCents = Financeiro::repassePendenteTurmaCents($tid);
                 if ($valorCents > $pendenteCents) {
                     throw new DomainException('O valor do repasse excede o saldo pendente da turma.');
@@ -110,8 +111,8 @@ class FinanceiroController extends Controller
         Auth::require('financeiro', 'editar');
         $this->post();
         $m = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => input_int('id')]);
-        if (!$m || $m['lote_rifa_id'] || $m['patrocinio_id']) {
-            flash('error', 'Lançamentos automáticos (rifas/patrocínio) devem ser removidos no módulo de origem.');
+        if (!$m || $m['lote_rifa_id'] || $m['patrocinio_id'] || $m['categoria'] === 'repasse') {
+            flash('error', 'Lançamentos automáticos (rifas/patrocínio) e repasses não podem ser removidos por aqui.');
         } else {
             Database::run('DELETE FROM financeiro WHERE id = :id', [':id' => $m['id']]);
             Audit::log('financeiro', 'excluiu_lancamento', (int) $m['id'], $m['descricao'] . ' ' . money($m['valor']));

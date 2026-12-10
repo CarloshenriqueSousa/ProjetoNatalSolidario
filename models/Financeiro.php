@@ -144,7 +144,6 @@ class Financeiro
     /** Divisão por turma: arrecadado nas categorias da divisão × percentual da turma. */
     public static function divisaoPorTurma(array $f = []): array
     {
-        $rows = Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome');
         $totais = [];
         $params = [];
         $where = ["turma_id IS NOT NULL AND ((tipo = 'entrada' AND " . self::divisaoSql($params) . ") OR (tipo = 'saida' AND categoria = 'repasse'))"];
@@ -162,6 +161,11 @@ class Financeiro
             $key = $mov['tipo'] === 'entrada' ? 'arrecadado' : 'repassado';
             $totais[$id][$key] += self::toCents($mov['valor']);
         }
+        // Turmas ativas + inativas que ainda têm valores, para a divisão bater com o resumo geral.
+        $rows = array_values(array_filter(
+            Database::all('SELECT id, nome, ativo FROM turmas ORDER BY nome'),
+            fn($t) => (int) $t['ativo'] === 1 || isset($totais[(int) $t['id']])
+        ));
         foreach ($rows as &$r) {
             $totaisDaTurma = $totais[(int) $r['id']] ?? ['arrecadado' => 0, 'repassado' => 0];
             $divisao = self::dividirCents($totaisDaTurma['arrecadado']);

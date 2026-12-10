@@ -174,8 +174,10 @@ class PatrocinioController extends Controller
         $this->post();
         $c = Database::one('SELECT * FROM patrocinios WHERE id = :id', [':id' => input_int('id')]);
         if ($c) {
-            Database::run('DELETE FROM financeiro WHERE patrocinio_id = :c', [':c' => $c['id']]);
-            Database::run('DELETE FROM patrocinios WHERE id = :c', [':c' => $c['id']]);
+            Database::transaction(function () use ($c) {
+                Database::run('DELETE FROM financeiro WHERE patrocinio_id = :c', [':c' => $c['id']]);
+                Database::run('DELETE FROM patrocinios WHERE id = :c', [':c' => $c['id']]);
+            });
             Audit::log('patrocinio', 'excluiu_contribuicao', (int) $c['id'], $c['tipo'] . ' ' . money($c['valor']));
             flash('success', 'Contribuição removida (e o lançamento financeiro correspondente).');
             redirect('patrocinio/ver', ['id' => $c['patrocinador_id']]);

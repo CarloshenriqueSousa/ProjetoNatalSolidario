@@ -74,6 +74,12 @@ class RifasController extends Controller
         $back = $id ? ['rifas/editar', ['id' => $id]] : ['rifas/novo', []];
 
         $errors = $this->required(['turma_id' => 'Turma', 'quantidade' => 'Quantidade de rifas', 'data_prevista' => 'Prazo para o acerto de contas']);
+        $turmaId = input_int('turma_id');
+        $turmaOk = $turmaId > 0 && Database::value(
+            'SELECT COUNT(*) FROM turmas WHERE id = :id AND (ativo = 1 OR id = :atual)',
+            [':id' => $turmaId, ':atual' => (int) ($atual['turma_id'] ?? 0)]
+        );
+        if ($turmaId > 0 && !$turmaOk) $errors[] = 'Selecione uma turma ativa válida.';
         $qtd = input_int('quantidade');
         if ($qtd <= 0) $errors[] = 'A quantidade de rifas deve ser maior que zero.';
         $unitCents = Auth::isAdmin()
@@ -95,7 +101,7 @@ class RifasController extends Controller
         if ($errors) $this->fail($errors, ...$back);
 
         $data = [
-            'turma_id'        => input_int('turma_id'),
+            'turma_id'        => $turmaId,
             'lider_nome'      => input('lider_nome'),
             'recebedor_turma' => input('recebedor_turma'),
             'quantidade'      => $qtd,
@@ -277,6 +283,7 @@ class RifasController extends Controller
     /** Diretor encerra um lote com pendência (perdoa a falta ou aceita a diferença), com justificativa. */
     public function encerrar(): void
     {
+        Auth::requireLogin();
         if (!Auth::isAdmin()) Auth::deny('Somente o diretor pode encerrar um lote com pendência.');
         $this->post();
         $l = $this->lote();

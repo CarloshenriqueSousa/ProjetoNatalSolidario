@@ -86,8 +86,10 @@ class ConfiguracoesController extends Controller
                     elseif (str_starts_with($k, 'lote_tamanho_') && (int) $v > Lote::TAMANHO_MAXIMO) $errors[] = "\"$label\" não pode ultrapassar " . num(Lote::TAMANHO_MAXIMO) . '.';
                     break;
                 case 'money':
-                    $v = (string) parse_money($v);
-                    if ((float) $v < 0) $errors[] = "\"$label\" não pode ser negativo.";
+                    $cents = parse_money_cents($v === '' ? '0' : $v);
+                    if ($cents === null) $errors[] = "\"$label\" deve ser um valor válido.";
+                    elseif ($cents < 0) $errors[] = "\"$label\" não pode ser negativo.";
+                    $v = money_from_cents($cents ?? 0);
                     break;
                 case 'pct':
                     $v = str_replace(',', '.', $v);
@@ -120,8 +122,8 @@ class ConfiguracoesController extends Controller
             $pe = (float) ($vals['perc_escola'] ?? Settings::get('perc_escola'));
             if (abs($pt + $pe - 100) > 0.001) $errors[] = 'Os percentuais da turma e da escola devem somar 100%.';
         }
-        if ($vals['rifa_valor'] ?? null) {
-            if ((float) $vals['rifa_valor'] <= 0) $errors[] = 'O valor da rifa deve ser maior que zero.';
+        if (isset($vals['rifa_valor'])) {
+            if (parse_money_cents($vals['rifa_valor']) <= 0) $errors[] = 'O valor da rifa deve ser maior que zero.';
         }
         if ($errors) $this->fail($errors, $voltar);
         $alteradas = [];

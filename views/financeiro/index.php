@@ -107,7 +107,7 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
     <div class="table-wrap"><table class="table">
       <thead><tr><th>Turma</th><th class="num">Arrecadado</th><th class="num">Parte da turma</th><th class="num">Parte da escola</th><th class="num">Repassado</th><th class="num">A repassar</th><th></th></tr></thead>
       <tbody><?php foreach ($divisao as $d): ?>
-        <tr><td class="cell-title"><?= e($d['nome']) ?></td><td class="num"><?= money($d['arrecadado']) ?></td><td class="num strong"><?= money($d['parte_turma']) ?></td><td class="num"><?= money($d['parte_escola']) ?></td>
+        <tr><td class="cell-title"><?= e($d['nome']) ?><?php if (!(int) $d['ativo']): ?> <span class="muted small">(inativa)</span><?php endif; ?></td><td class="num"><?= money($d['arrecadado']) ?></td><td class="num strong"><?= money($d['parte_turma']) ?></td><td class="num"><?= money($d['parte_escola']) ?></td>
           <td class="num"><?= money($d['repassado']) ?></td><td class="num <?= $d['a_repassar'] > 0 ? 'neg strong' : 'muted' ?>"><?= money($d['a_repassar']) ?></td>
           <td class="actions"><?php if ($edit && $d['a_repassar'] > 0): ?><button class="btn btn-secondary btn-xs" data-open="#modal-repasse" data-fill='<?= e(json_encode(['turma_id' => $d['id'], 'valor' => number_format($d['a_repassar'], 2, ',', ''), 'turma_nome' => $d['nome']])) ?>'><?= icon('arrow-right', 'icon-sm') ?> Repassar</button><?php endif; ?></td></tr>
       <?php endforeach; ?></tbody>
