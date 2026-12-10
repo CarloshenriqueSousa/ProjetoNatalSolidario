@@ -177,7 +177,11 @@ class FamiliasController extends Controller
                 flash('error', 'Famílias que já receberam a cesta não podem ser excluídas.');
                 back();
             }
-            Database::run('DELETE FROM familias WHERE id = :id', [':id' => $fam['id']]);
+            Database::transaction(function () use ($fam) {
+                // Remoção explícita: bancos MySQL antigos não têm ON DELETE CASCADE ativo.
+                Database::run('DELETE FROM familia_integrantes WHERE familia_id = :id', [':id' => $fam['id']]);
+                Database::run('DELETE FROM familias WHERE id = :id', [':id' => $fam['id']]);
+            });
             Audit::log('familias', 'excluiu_familia', (int) $fam['id'], $fam['responsavel_nome']);
             flash('success', 'Cadastro excluído.');
         }

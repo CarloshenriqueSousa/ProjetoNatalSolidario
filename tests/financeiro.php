@@ -159,6 +159,7 @@ $antigos = [
 ];
 $ids = [];
 foreach ($antigos as $st => [$extra]) $ids[$st] = $novoLote('TESTE-ANTIGO-' . $st, ['status' => $st] + $extra);
+Settings::set('schema_version', '1'); // instalação antiga: versão do banco anterior à atual
 Installer::migrate();
 foreach ($antigos as $st => [, $esperado]) $assert($statusDe($ids[$st]) === $esperado, "converte o status antigo \"$st\" para \"$esperado\"");
 $assert(count(array_filter(Rifa::atencao(), static fn($l) => $l['codigo'] === 'TESTE-ANTIGO-com_divergencia')) === 1, 'lista lotes com pendência em "Precisa de atenção"');

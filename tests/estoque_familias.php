@@ -103,6 +103,7 @@ Database::pdo()->exec("CREATE TABLE familias (id INTEGER PRIMARY KEY AUTOINCREME
     observacoes TEXT, usuario_id INT, criado_em DATETIME NOT NULL, atualizado_em DATETIME)");
 Database::insert('familias', ['escola_id' => $escola, 'responsavel_nome' => 'Antiga entregue', 'status' => 'entregue', 'criado_em' => now(), 'atualizado_em' => '2026-12-01 10:00:00']);
 Database::insert('familias', ['escola_id' => $escola, 'responsavel_nome' => 'Antiga pendente', 'status' => 'cesta_separada', 'criado_em' => now()]);
+Settings::set('schema_version', '1'); // instalação antiga: versão do banco anterior à atual
 Installer::migrate();
 $rows = Database::all('SELECT responsavel_nome, entregue, compareceu, entregue_em FROM familias ORDER BY id');
 $assert((int) $rows[0]['entregue'] === 1 && $rows[0]['entregue_em'] === '2026-12-01 10:00:00', 'migração marca como entregue quem já tinha recebido');
