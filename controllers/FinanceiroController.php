@@ -55,8 +55,8 @@ class FinanceiroController extends Controller
         ];
         if ($id) {
             $atual = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => $id]);
-            if (!$atual || $atual['lote_rifa_id'] || $atual['patrocinio_id']) {
-                flash('error', 'Lançamentos automáticos (rifas/patrocínio) devem ser alterados no módulo de origem.');
+            if (!$atual || $atual['lote_rifa_id'] || $atual['patrocinio_id'] || $atual['categoria'] === 'repasse') {
+                flash('error', 'Lançamentos automáticos (rifas/patrocínio) e repasses não podem ser alterados por aqui.');
                 redirect('financeiro');
             }
             Database::update('financeiro', $id, $data);
@@ -110,8 +110,8 @@ class FinanceiroController extends Controller
         Auth::require('financeiro', 'editar');
         $this->post();
         $m = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => input_int('id')]);
-        if (!$m || $m['lote_rifa_id'] || $m['patrocinio_id']) {
-            flash('error', 'Lançamentos automáticos (rifas/patrocínio) devem ser removidos no módulo de origem.');
+        if (!$m || $m['lote_rifa_id'] || $m['patrocinio_id'] || $m['categoria'] === 'repasse') {
+            flash('error', 'Lançamentos automáticos (rifas/patrocínio) e repasses não podem ser removidos por aqui.');
         } else {
             Database::run('DELETE FROM financeiro WHERE id = :id', [':id' => $m['id']]);
             Audit::log('financeiro', 'excluiu_lancamento', (int) $m['id'], $m['descricao'] . ' ' . money($m['valor']));

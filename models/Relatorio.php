@@ -143,8 +143,9 @@ class Relatorio
                 ];
 
             case 'rifas':
-                $t = Rifa::totais();
+                $t = Rifa::totais($turmaId);
                 $res = Rifa::resumoPorTurma();
+                if ($turmaId) $res = array_values(array_filter($res, fn($r) => (int) $r['turma_id'] === (int) $turmaId));
                 $lotes = Rifa::list(['turma_id' => $turmaId]);
                 return [
                     'titulo' => 'Relatório de Rifas e Acerto de Contas', 'subtitulo' => $escopo . ' · valor unitário padrão ' . money(Settings::float('rifa_valor')),

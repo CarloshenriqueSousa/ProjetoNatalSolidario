@@ -276,14 +276,17 @@ class EstoqueController extends Controller
         if ($p['categoria'] === 'cesta' && ($erro = self::excedeMaximoCestas($novaInicial - (int) $p['quantidade_inicial']))) $errors[] = $erro;
         if ($errors || !$row) $this->fail($errors ?: ['Dados inválidos.'], 'estoque/produto', ['id' => $p['id']]);
         $delta = $novaInicial - (int) $p['quantidade_inicial'];
-        Database::update('produtos', (int) $p['id'], [
-            'descricao' => $row['descricao'], 'faixa_etaria' => $row['faixa_etaria'],
-            'genero' => $row['genero'], 'estado' => $row['estado'], 'validade' => $row['validade'],
-            'quantidade_inicial' => $novaInicial, 'quantidade' => (int) $p['quantidade'] + $delta, 'atualizado_em' => now(),
-        ]);
-        if ($delta !== 0) {
-            Database::insert('movimentacoes_estoque', ['produto_id' => $p['id'], 'tipo' => 'ajuste', 'quantidade' => $delta, 'motivo' => 'Correção da quantidade recebida', 'usuario_id' => Auth::id(), 'criado_em' => now()]);
-        }
+        Database::transaction(function () use ($p, $row, $novaInicial, $delta) {
+            Database::run(
+                'UPDATE produtos SET descricao = :d, faixa_etaria = :f, genero = :g, estado = :e, validade = :v,
+                        quantidade_inicial = :qi, quantidade = quantidade + :delta, atualizado_em = :n WHERE id = :id',
+                [':d' => $row['descricao'], ':f' => $row['faixa_etaria'], ':g' => $row['genero'], ':e' => $row['estado'], ':v' => $row['validade'],
+                 ':qi' => $novaInicial, ':delta' => $delta, ':n' => now(), ':id' => $p['id']]
+            );
+            if ($delta !== 0) {
+                Database::insert('movimentacoes_estoque', ['produto_id' => $p['id'], 'tipo' => 'ajuste', 'quantidade' => $delta, 'motivo' => 'Correção da quantidade recebida', 'usuario_id' => Auth::id(), 'criado_em' => now()]);
+            }
+        });
         Audit::log('estoque', 'corrigiu_produto', (int) $p['id'], $row['descricao']);
         flash('success', 'Produto atualizado.');
         redirect('estoque/produto', ['id' => $p['id']]);
@@ -304,10 +307,14 @@ class EstoqueController extends Controller
                 flash('error', 'Há cestas deste item destinadas a escolas. Reduza as cestas da escola antes de excluir.');
                 back();
             }
-            Database::run('DELETE FROM produtos WHERE id = :id', [':id' => $p['id']]);
-            if (!Database::value('SELECT COUNT(*) FROM produtos WHERE lote_id = :l', [':l' => $p['lote_id']])) {
-                Database::run('DELETE FROM lotes_produtos WHERE id = :l', [':l' => $p['lote_id']]);
-            }
+            Database::transaction(function () use ($p) {
+                // Remoção explícita: bancos MySQL antigos não têm ON DELETE CASCADE ativo.
+                Database::run('DELETE FROM movimentacoes_estoque WHERE produto_id = :id', [':id' => $p['id']]);
+                Database::run('DELETE FROM produtos WHERE id = :id', [':id' => $p['id']]);
+                if (!Database::value('SELECT COUNT(*) FROM produtos WHERE lote_id = :l', [':l' => $p['lote_id']])) {
+                    Database::run('DELETE FROM lotes_produtos WHERE id = :l', [':l' => $p['lote_id']]);
+                }
+            });
             Audit::log('estoque', 'excluiu_produto', (int) $p['id'], $p['descricao'] . ' · lote ' . $p['lote_codigo']);
             flash('success', 'Produto excluído.');
         }
@@ -321,7 +328,7 @@ class EstoqueController extends Controller
         if (Auth::isScoped()) Auth::deny('Saídas de estoque são registradas pela organização.');
         $id = input_int('produto_id');
         try {
-            Produto::movimentar($id, input('tipo') === 'entrada' ? 'entrada' : 'saida', input_int('quantidade'), (string) input('motivo'));
+            Database::transaction(fn() => Produto::movimentar($id, input('tipo') === 'entrada' ? 'entrada' : 'saida', input_int('quantidade'), (string) input('motivo')));
             Audit::log('estoque', 'movimentou_estoque', $id, input('tipo') . ' ' . input_int('quantidade') . ' · ' . input('motivo'));
             flash('success', 'Movimentação registrada.');
         } catch (RuntimeException $e) {
