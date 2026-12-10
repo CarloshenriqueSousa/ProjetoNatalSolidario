@@ -56,7 +56,11 @@ $descr = [
       <div class="card-head"><div><h3>Permissões do sub-administrador</h3><p>Escolha o que esta conta pode ver e editar.</p></div></div>
       <div class="table-wrap">
         <table class="table perm-table">
-          <thead><tr><th>Módulo</th><th class="center">Sem acesso</th><th class="center">Visualizar</th><th class="center">Editar</th></tr></thead>
+          <thead><tr><th>Módulo</th><th class="center">Sem acesso</th><th class="center">Visualizar</th><th class="center">Editar</th></tr>
+            <tr><th class="small text-2">Aplicar a todos os módulos</th>
+              <?php foreach (['' => 'Sem acesso a tudo', 'ver' => 'Visualizar tudo', 'editar' => 'Editar tudo'] as $v => $l): ?>
+                <th class="center"><button type="button" class="btn btn-secondary btn-xs" data-check-all="<?= $v ?>"><?= e($l) ?></button></th>
+              <?php endforeach; ?></tr></thead>
           <tbody>
           <?php foreach (UsuariosController::MODULOS_SUBADMIN as $m): $cur = $perms[$m] ?? ''; ?>
             <tr><td><span class="row"><?= icon(Auth::MODULES[$m][1], 'muted') ?><b><?= e(Auth::MODULES[$m][0]) ?></b></span></td>

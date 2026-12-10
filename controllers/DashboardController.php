@@ -26,7 +26,7 @@ class DashboardController extends Controller
 
         if (Auth::can('rifas')) {
             $data['rifas'] = Rifa::totais();
-            $data['pend'] = Rifa::pendencias();
+            $data['atencao'] = Rifa::atencao();
         }
         if (Auth::can('financeiro')) {
             $data['fin'] = Financeiro::resumo();

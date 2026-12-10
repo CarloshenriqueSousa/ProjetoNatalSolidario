@@ -138,17 +138,9 @@ class Pontuacao
             $rows[] = $m + ['pontos' => round($total, 2), 'detalhes' => $det, 'metas' => $metasAtingidas];
         }
 
-        $key = [
-            'pontos'     => 'pontos',
-            'vendidas'   => 'vendidas',
-            'arrecadado' => 'arrecadado',
-            'percentual' => 'percentual',
-            'prazos'     => 'no_prazo',
-            'itens'      => 'itens',
-        ][$ordem] ?? 'pontos';
+        $key = $ordem === 'vendidas' ? 'vendidas' : 'pontos';
         usort($rows, function ($a, $b) use ($key) {
             $c = $b[$key] <=> $a[$key];
-            if ($c === 0 && $key === 'no_prazo') $c = $a['atrasados'] <=> $b['atrasados'];
             return $c !== 0 ? $c : $b['pontos'] <=> $a['pontos'];
         });
         foreach ($rows as $i => &$r) {

@@ -9,12 +9,12 @@ $groups = [
 ];
 $labels = Auth::MODULES;
 if (Auth::isScoped()) {
-    $labels['estoque'][0] = 'Kits e cestas da turma';
+    $labels['estoque'][0] = 'Estoque da turma';
     $labels['rifas'][0] = 'Rifas da turma';
 }
 $counts = [];
 if ($user && Auth::can('rifas') && !Auth::isScoped()) {
-    $counts['rifas'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status IN ('em_atraso','com_divergencia','aguardando_prestacao')");
+    $counts['rifas'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status IN ('atrasado','pendente')");
 }
 $natal = strtotime(date('Y') . '-12-24');
 if ($natal < strtotime('today')) $natal = strtotime((date('Y') + 1) . '-12-24');

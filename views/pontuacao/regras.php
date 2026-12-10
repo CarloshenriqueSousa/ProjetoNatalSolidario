@@ -48,7 +48,7 @@
     <div class="field col-12"><label class="req">Nome</label><input type="text" name="nome" required></div>
     <div class="field col-8"><label class="req">Critério</label><select name="tipo"><?php foreach (Pontuacao::TIPOS as $k => [$l, $u]): ?><option value="<?= $k ?>"><?= e($l) ?> — <?= e($u) ?></option><?php endforeach; ?></select></div>
     <div class="field col-4"><label class="req">Pontos</label><input type="number" step="0.01" name="pontos" required></div>
-    <div class="field col-6" data-show-when="tipo=doacao_item"><label>Categoria</label><select name="parametro"><option value="todas">Todas</option><?php foreach (Produto::CATEGORIAS as $k => $c): ?><option value="<?= $k ?>"><?= e($c[0]) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-6" data-show-when="tipo=doacao_item"><label>Categoria</label><select name="parametro"><option value="todas">Todas</option><?php foreach (Produto::categorias() as $k => $c): ?><option value="<?= $k ?>"><?= e($c[0]) ?></option><?php endforeach; ?></select></div>
     <div class="field col-12"><label>Descrição</label><input type="text" name="descricao"></div>
     <label class="switch col-12"><input type="checkbox" name="ativo" value="1"><span class="track"></span> Regra ativa</label>
   </div>
@@ -58,7 +58,7 @@
   <div class="modal-body form-grid">
     <div class="field col-12"><label class="req">Nome</label><input type="text" name="nome" required></div>
     <div class="field col-6"><label class="req">Tipo</label><select name="tipo"><?php foreach (Pontuacao::META_TIPOS as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
-    <div class="field col-6" data-show-when="tipo=itens_categoria"><label>Categoria</label><select name="categoria"><?php foreach (Produto::CATEGORIAS as $k => $c): ?><option value="<?= $k ?>"><?= e($c[0]) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-6" data-show-when="tipo=itens_categoria"><label>Categoria</label><select name="categoria"><?php foreach (Produto::categorias() as $k => $c): ?><option value="<?= $k ?>"><?= e($c[0]) ?></option><?php endforeach; ?></select></div>
     <div class="field col-6"><label class="req">Alvo</label><input type="text" name="alvo" inputmode="decimal" required></div>
     <div class="field col-6"><label class="req">Pontos de bônus</label><input type="number" step="0.5" min="0" name="pontos" required></div>
     <label class="switch col-12"><input type="checkbox" name="ativo" value="1"><span class="track"></span> Meta ativa</label>

@@ -10,8 +10,8 @@ class TurmasController extends Controller
         $turmas = Database::all(
             "SELECT t.*,
                (SELECT COALESCE(SUM(quantidade_inicial),0) FROM produtos p WHERE p.turma_id = t.id) AS doado,
-               (SELECT COALESCE(SUM(quantidade),0) FROM produtos p WHERE p.turma_id = t.id) AS estoque,
-               (SELECT COUNT(*) FROM lotes_produtos l WHERE l.turma_id = t.id) AS lotes,
+               (SELECT COALESCE(SUM(quantidade),0) FROM lotes_estoque l WHERE l.turma_id = t.id AND l.status = 'na_escola') AS estoque,
+               (SELECT COUNT(*) FROM lotes_estoque l WHERE l.turma_id = t.id) AS lotes,
                (SELECT COUNT(*) FROM usuarios u WHERE u.turma_id = t.id AND u.perfil = 'coleta' AND u.ativo = 1) AS responsaveis,
                (SELECT COALESCE(SUM(qtd_vendida),0) FROM lotes_rifas r WHERE r.turma_id = t.id AND r.status <> 'cancelado') AS rifas_vendidas,
                (SELECT COALESCE(SUM(quantidade),0) FROM lotes_rifas r WHERE r.turma_id = t.id AND r.status NOT IN ('cancelado','disponivel')) AS rifas_entregues
@@ -33,7 +33,8 @@ class TurmasController extends Controller
             'produtos'    => Produto::totais($id),
             'categorias'  => Produto::totaisPorCategoria($id),
             'evolucao'    => Produto::evolucao(14, $id),
-            'lotes'       => array_slice(Produto::lotes($id), 0, 10),
+            'lotes'       => Lote::list(['turma_id' => $id]),
+            'lotesTotais' => Lote::totais($id),
             'usuarios'    => Database::all("SELECT * FROM usuarios WHERE turma_id = :t ORDER BY perfil, nome", [':t' => $id]),
             'rifas'       => Rifa::totais($id),
             'lotesRifa'   => Rifa::list(['turma_id' => $id]),

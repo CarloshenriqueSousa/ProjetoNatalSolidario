@@ -29,13 +29,10 @@ $evoVals = array_column($evolucao, 'value');
   <?php endif; ?>
 </div>
 
-<?php if (isset($pend) && ($pend['prestacao'] || $pend['conferir'] || $produtos['vencidos'])): ?>
+<?php if (!empty($atencao) || $produtos['vencidos']): ?>
 <div class="grid grid-3 mb-3" style="gap:12px">
-  <?php if ($pend['prestacao']): ?>
-    <a class="alert alert-danger" href="<?= url('rifas/pendencias') ?>"><?= icon('alert') ?><div><b><?= count($pend['prestacao']) ?> lote(s) aguardando prestação</b><span class="small"><?= count(array_filter($pend['prestacao'], fn($l) => $l['status'] === 'em_atraso')) ?> em atraso · ver pendências</span></div></a>
-  <?php endif; ?>
-  <?php if ($pend['conferir']): ?>
-    <a class="alert alert-warning" href="<?= url('rifas/pendencias') ?>"><?= icon('clock') ?><div><b><?= count($pend['conferir']) ?> prestação(ões) para conferir</b><span class="small">Aprovar, marcar divergência ou rejeitar</span></div></a>
+  <?php if (!empty($atencao)): $natr = count(array_filter($atencao, fn($l) => $l['status'] === 'atrasado')); ?>
+    <a class="alert alert-<?= $natr ? 'danger' : 'warning' ?>" href="<?= url('rifas') ?>"><?= icon('alert') ?><div><b><?= count($atencao) ?> lote(s) de rifas precisam de atenção</b><span class="small"><?= $natr ?> atrasado(s) · <?= count($atencao) - $natr ?> com pendência</span></div></a>
   <?php endif; ?>
   <?php if ($produtos['vencidos']): ?>
     <a class="alert alert-warning" href="<?= url('estoque', ['validade' => 'vencido']) ?>"><?= icon('calendar') ?><div><b><?= $produtos['vencidos'] ?> produto(s) vencido(s) em estoque</b><span class="small">Revisar e registrar saída</span></div></a>
@@ -58,12 +55,12 @@ $evoVals = array_column($evolucao, 'value');
 <div class="grid <?= isset($ranking) ? 'grid-main' : '' ?> mb-3">
   <div class="card">
     <div class="card-head"><div><h3>Arrecadação por turma</h3><p>Itens doados por categoria</p></div>
-      <div class="legend"><?php foreach (Produto::CATEGORIAS as $k => $c): ?><span><i style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span><?php endforeach; ?></div></div>
+      <div class="legend"><?php foreach (Produto::categorias() as $k => $c): ?><span><i style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span><?php endforeach; ?></div></div>
     <div class="card-body">
       <div class="chart" data-chart="bar" data-height="270" data-config="<?= chart_config([
           'stacked' => true,
           'labels' => array_column($porTurma, 'nome'),
-          'series' => array_values(array_map(fn($k, $c) => ['name' => $c[0], 'color' => $c[2], 'values' => array_map(fn($t) => $t['cats'][$k], $porTurma)], array_keys(Produto::CATEGORIAS), Produto::CATEGORIAS)),
+          'series' => array_values(array_map(fn($k, $c) => ['name' => $c[0], 'color' => $c[2], 'values' => array_map(fn($t) => $t['cats'][$k], $porTurma)], array_keys(Produto::categorias()), Produto::categorias())),
       ]) ?>"></div>
     </div>
   </div>
@@ -123,7 +120,7 @@ $evoVals = array_column($evolucao, 'value');
       <ul class="list">
         <?php foreach (array_slice($proximos, 0, 6) as $p): ?>
           <li class="list-item">
-            <span class="li-icon"><?= icon(Produto::CATEGORIAS[$p['categoria']][1]) ?></span>
+            <span class="li-icon"><?= icon(Produto::categorias(true)[$p['categoria']][1]) ?></span>
             <div class="li-main"><div class="li-title"><?= e($p['descricao']) ?></div><div class="li-sub"><?= e($p['turma_nome']) ?> · <?= num($p['quantidade']) ?> un.</div></div>
             <?= Produto::validadeBadge($p['validade']) ?>
           </li>
@@ -145,7 +142,7 @@ $evoVals = array_column($evolucao, 'value');
         <dt>Valor esperado</dt><dd><?= money($rifas['esperado']) ?></dd>
         <dt>Valor recebido</dt><dd class="pos"><?= money($rifas['arrecadado']) ?></dd>
         <dt>Valor pendente</dt><dd class="<?= $rifas['pendente'] > 0 ? 'neg' : '' ?>"><?= money($rifas['pendente']) ?></dd>
-        <dt>Aguardando prestação</dt><dd><?= $rifas['aguardando'] ?> <?php if ($rifas['atrasados']): ?><span class="badge badge-danger"><?= $rifas['atrasados'] ?> atraso</span><?php endif; ?></dd>
+        <dt>Com as turmas</dt><dd><?= $rifas['com_turma'] ?> <?php if ($rifas['atrasados']): ?><span class="badge badge-danger"><?= $rifas['atrasados'] ?> atraso</span><?php endif; ?></dd>
       </dl>
     </div>
   </div>

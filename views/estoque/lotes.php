@@ -1,27 +1,95 @@
+<?php
+$gest = Auth::can('estoque', 'editar') && !Auth::isScoped();
+$aContabilizar = array_sum(array_column($pendentes, 'a_contabilizar'));
+$cat = fn($k) => Produto::categorias(true)[$k] ?? [$k, 'box', '#64748b'];
+?>
 <div class="page-head">
-  <div><div class="eyebrow"><?= icon('layers', 'icon-sm') ?> Estoque</div><h1>Lotes</h1><p>Controle por lote: cada entrega registrada gera um código único.</p></div>
-  <?php if (Auth::can('estoque', 'editar')): ?><div class="page-actions"><a class="btn btn-primary" href="<?= url('estoque/novo') ?>"><?= icon('plus') ?> Registrar doação</a></div><?php endif; ?>
+  <div><div class="eyebrow"><?= icon('layers', 'icon-sm') ?> Estoque</div><h1>Lotes</h1>
+    <p>Contabilizados no fim da coleta: o saldo de cada turma vira lotes de cestas, roupas e brinquedos. Veja quais estão na escola, de quem são e para onde foram.</p></div>
+  <?php if ($gest && $pendentes): ?><div class="page-actions">
+    <form method="post" action="<?= url('estoque/contabilizar') ?>" data-confirm="Contabilizar <?= num($aContabilizar) ?> unidade(s) em lotes<?= $f['turma_id'] ? ' desta turma' : ' de todas as turmas' ?>?"><?= csrf_field() ?><input type="hidden" name="turma_id" value="<?= e($f['turma_id']) ?>">
+      <button class="btn btn-primary"><?= icon('layers') ?> Contabilizar lotes</button></form></div><?php endif; ?>
 </div>
+
 <?php require __DIR__ . '/_nav.php'; ?>
+
+<div class="kpis">
+  <?= kpi('Lotes na escola', num($totais['na_escola']['lotes']), 'layers', 'info', num($totais['na_escola']['unidades']) . ' unidade(s)') ?>
+  <?= kpi('Lotes entregues', num($totais['entregue']['lotes']), 'truck', 'success', num($totais['entregue']['unidades']) . ' unidade(s)') ?>
+  <?= kpi('A contabilizar', num($aContabilizar), 'clock', $aContabilizar ? 'warning' : '', 'unidade(s) em estoque fora de lotes') ?>
+</div>
+
+<?php if ($pendentes): ?>
+<div class="card mb-3">
+  <div class="card-head"><div><h3>Saldo a contabilizar</h3><p>Estoque das turmas que ainda não virou lote (cestas vencidas não entram).</p></div></div>
+  <div class="table-wrap"><table class="table table-compact">
+    <thead><tr><th>Turma</th><th>Categoria</th><th class="num">Em estoque</th><th class="num">Já em lotes</th><th class="num">A contabilizar</th><th class="num">Lotes a gerar</th></tr></thead>
+    <tbody><?php foreach ($pendentes as $p): $c = $cat($p['categoria']); $tam = Lote::tamanho($p['categoria']); ?>
+      <tr><td class="cell-title"><?= e($p['turma_nome']) ?></td><td><span class="row"><i class="dot" style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span></td>
+        <td class="num"><?= num($p['saldo']) ?></td><td class="num muted"><?= num($p['em_lotes']) ?></td><td class="num strong"><?= num($p['a_contabilizar']) ?></td>
+        <td class="num"><?= num($p['lotes']) ?> <span class="muted small"><?= $tam ? '(até ' . num($tam) . ' cada)' : '(lote único)' ?></span></td></tr>
+    <?php endforeach; ?></tbody>
+  </table></div>
+</div>
+<?php endif; ?>
+
 <div class="card">
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="estoque/lotes">
-    <div class="input-icon search"><?= icon('search') ?><input type="search" placeholder="Buscar lote…" data-table-search="#tbl-lotes"></div>
-    <?php if (!Auth::isScoped()): ?><select name="turma_id"><option value="">Escola toda</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($turmaId, $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
-    <span class="muted small" style="margin-left:auto"><?= count($lotes) ?> lote(s)</span>
+    <?php if (!Auth::isScoped()): ?><select name="turma_id"><option value="">Escola toda</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+    <select name="categoria"><option value="">Todas as categorias</option><?php foreach (Produto::categorias() as $k => $c): ?><option value="<?= $k ?>" <?= selected($f['categoria'], $k) ?>><?= e($c[0]) ?></option><?php endforeach; ?></select>
   </form>
-  <div class="table-wrap">
-    <table class="table" id="tbl-lotes" data-sortable>
-      <thead><tr><th data-sort>Código</th><th data-sort>Categoria</th><th data-sort>Turma</th><th data-sort="num" class="num">Itens</th><th data-sort="num" class="num">Recebido</th><th data-sort="num" class="num">Saldo</th><th data-sort>Registrado por</th><th data-sort>Data</th></tr></thead>
+  <!-- As abas ficam direto no card: o script procura os painéis no elemento pai das abas. -->
+  <div class="tabs" data-tabs style="margin:12px 16px 0">
+    <button data-tab="tab-na-escola" class="active"><?= icon('home', 'icon-sm') ?> Na escola (<?= count($naEscola) ?>)</button>
+    <button data-tab="tab-entregues"><?= icon('truck', 'icon-sm') ?> Entregues (<?= count($entregues) ?>)</button>
+  </div>
+
+  <div class="tab-panel active" id="tab-na-escola"><div class="table-wrap">
+    <table class="table" data-sortable>
+      <thead><tr><th data-sort>Lote</th><th data-sort>Turma (origem)</th><th data-sort>Categoria</th><th data-sort="num" class="num">Quantidade</th><th data-sort>Contabilizado em</th><th></th></tr></thead>
       <tbody>
-      <?php foreach ($lotes as $l): $c = Produto::CATEGORIAS[$l['categoria']]; ?>
-        <tr><td><a class="mono strong" href="<?= url('estoque/lote', ['id' => $l['id']]) ?>"><?= e($l['codigo']) ?></a></td>
+      <?php foreach ($naEscola as $l): $c = $cat($l['categoria']); ?>
+        <tr><td class="mono strong"><?= e($l['codigo']) ?></td><td><?= e($l['turma_nome']) ?></td>
           <td><span class="row"><i class="dot" style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span></td>
-          <td><?= e($l['turma_nome']) ?></td><td class="num"><?= num($l['itens']) ?></td><td class="num"><?= num($l['total_inicial']) ?></td><td class="num strong"><?= num($l['total_atual']) ?></td>
-          <td class="small"><?= e($l['usuario_nome'] ?? '—') ?></td><td class="small text-2" data-value="<?= e($l['criado_em']) ?>"><?= br_datetime($l['criado_em']) ?></td></tr>
+          <td class="num strong"><?= num($l['quantidade']) ?></td>
+          <td class="small text-2" data-value="<?= e($l['criado_em']) ?>"><?= br_datetime($l['criado_em']) ?><div class="cell-sub"><?= e($l['usuario_nome'] ?? '') ?></div></td>
+          <td class="actions"><?php if ($gest): ?>
+            <button class="btn btn-secondary btn-xs" data-open="#modal-entregar" data-fill='<?= e(json_encode(['id' => $l['id'], 'lote_info' => $l['codigo'] . ' · ' . $c[0] . ' · ' . num($l['quantidade']) . ' un. · ' . $l['turma_nome'], 'escola_id' => '', 'destino' => '', 'observacoes' => ''])) ?>'><?= icon('truck', 'icon-sm') ?> Entregar</button>
+            <form method="post" action="<?= url('estoque/desfazer-lote') ?>" style="display:inline" data-confirm="Desfazer o lote <?= e($l['codigo']) ?>? As unidades voltam a ficar pendentes de contabilização."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $l['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm" title="Desfazer lote"><?= icon('undo') ?></button></form>
+          <?php endif; ?></td></tr>
       <?php endforeach; ?>
-      <?php if (!$lotes): ?><tr data-empty><td colspan="8"><?= empty_state('Nenhum lote registrado', '', 'layers') ?></td></tr><?php endif; ?>
+      <?php if (!$naEscola): ?><tr data-empty><td colspan="6"><?= empty_state('Nenhum lote na escola', $pendentes ? 'Use “Contabilizar lotes” quando todas as turmas tiverem entregado as doações.' : 'Os lotes aparecem aqui depois da contabilização do fim da coleta.', 'layers') ?></td></tr><?php endif; ?>
       </tbody>
     </table>
-  </div>
+  </div></div>
+
+  <div class="tab-panel" id="tab-entregues"><div class="table-wrap">
+    <table class="table" data-sortable>
+      <thead><tr><th data-sort>Lote</th><th data-sort>De (turma)</th><th data-sort>Categoria</th><th data-sort="num" class="num">Quantidade</th><th data-sort>Para (destino)</th><th data-sort>Entregue em</th><th>Observações</th></tr></thead>
+      <tbody>
+      <?php foreach ($entregues as $l): $c = $cat($l['categoria']); ?>
+        <tr><td class="mono strong"><?= e($l['codigo']) ?></td><td><?= e($l['turma_nome']) ?></td>
+          <td><span class="row"><i class="dot" style="background:<?= $c[2] ?>"></i><?= e($c[0]) ?></span></td>
+          <td class="num strong"><?= num($l['quantidade']) ?></td>
+          <td><div class="cell-title"><?= e($l['escola_nome'] ?: $l['destino']) ?></div><?php if ($l['escola_nome'] && $l['destino']): ?><div class="cell-sub"><?= e($l['destino']) ?></div><?php endif; ?></td>
+          <td class="small" data-value="<?= e($l['entregue_em']) ?>"><?= br_datetime($l['entregue_em']) ?><div class="cell-sub">por <?= e($l['entregue_por_nome'] ?? '—') ?></div></td>
+          <td class="small text-2"><?= e($l['observacoes'] ?: '—') ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!$entregues): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhum lote entregue', '', 'truck') ?></td></tr><?php endif; ?>
+      </tbody>
+    </table>
+  </div></div>
 </div>
+
+<?php if ($gest): ?>
+<dialog class="modal" id="modal-entregar"><form method="post" action="<?= url('estoque/entregar-lote') ?>"><?= csrf_field() ?><input type="hidden" name="id">
+  <div class="modal-head"><div><h3>Entregar lote</h3><p data-text="lote_info"></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-body form-grid">
+    <div class="field col-6"><label>Escola de destino</label><select name="escola_id"><option value="">— Outro destino —</option><?php foreach ($escolas as $es): ?><option value="<?= $es['id'] ?>"><?= e($es['nome']) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-6"><label>Destino / recebido por</label><input type="text" name="destino" maxlength="255" placeholder="Ex.: Associação do bairro, responsável…"></div>
+    <div class="field col-12"><label>Observações</label><textarea name="observacoes" style="min-height:64px"></textarea></div>
+    <p class="xs muted col-12">Informe a escola ou o destino. A entrega dá baixa no estoque da turma de origem.</p>
+  </div>
+  <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Confirmar entrega</button></div></form></dialog>
+<?php endif; ?>

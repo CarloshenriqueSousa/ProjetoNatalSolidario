@@ -8,10 +8,6 @@ class PontuacaoController extends Controller
     public const ORDENS = [
         'pontos'     => 'Maior pontuação',
         'vendidas'   => 'Maior quantidade vendida',
-        'arrecadado' => 'Maior valor arrecadado',
-        'percentual' => 'Maior percentual de vendas',
-        'prazos'     => 'Melhor cumprimento dos prazos',
-        'itens'      => 'Mais itens doados',
     ];
 
     public function index(): void
@@ -110,7 +106,8 @@ class PontuacaoController extends Controller
         Auth::require('pontuacao', 'editar');
         $this->post();
         $pts = (float) str_replace(',', '.', (string) input('pontos'));
-        if (!input_int('turma_id') || $pts == 0 || !input('motivo')) {
+        $turmaOk = input_int('turma_id') && Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => input_int('turma_id')]);
+        if (!$turmaOk || $pts == 0 || !input('motivo')) {
             flash('error', 'Informe turma, pontos (diferente de zero) e motivo.');
             redirect('pontuacao');
         }

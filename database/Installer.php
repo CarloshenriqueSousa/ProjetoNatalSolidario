@@ -6,22 +6,36 @@ require_once __DIR__ . '/schema.php';
 
 class Installer
 {
+    /** Aumente sempre que migrate() ganhar um passo novo. */
+    public const SCHEMA_VERSION = '3';
+
     public static function createSchema(): void
     {
         $pdo = Database::pdo();
-        foreach (schema_statements(Database::driver()) as $sql) {
-            try {
-                $pdo->exec($sql);
-            } catch (PDOException $e) {
-                // índice já existente no MySQL (não suporta IF NOT EXISTS em índices)
-                if (stripos($sql, 'CREATE INDEX') === false) throw $e;
+        $mysql = Database::driver() === 'mysql';
+        // Algumas tabelas referenciam outras criadas depois (ex.: movimentacoes_estoque → escolas).
+        if ($mysql) $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        try {
+            foreach (schema_statements(Database::driver()) as $sql) {
+                try {
+                    $pdo->exec($sql);
+                } catch (PDOException $e) {
+                    // índice já existente no MySQL (não suporta IF NOT EXISTS em índices)
+                    if (stripos($sql, 'CREATE INDEX') === false) throw $e;
+                }
             }
+        } finally {
+            if ($mysql) $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         }
-        self::migrate();
+        self::migrate(true);
     }
 
-    public static function migrate(): void
+    /** Aplica as migrações pendentes. Sem $force, só roda quando a versão gravada no banco é antiga. */
+    public static function migrate(bool $force = false): void
     {
+        if (!$force && Settings::get('schema_version') === self::SCHEMA_VERSION) {
+            return;
+        }
         self::ensureColumns('lotes_rifas', [
             'data_prevista_2' => 'DATE NULL',
             'resolucao_divergencia' => 'VARCHAR(20) NULL',
@@ -35,6 +49,25 @@ class Installer
         if (in_array('entregue', $added, true) && in_array('status', self::columns('familias'), true)) {
             Database::run("UPDATE familias SET entregue = 1, compareceu = 1, entregue_em = atualizado_em WHERE status = 'entregue'");
         }
+        self::ensureColumns('financeiro', ['evento_tipo' => 'VARCHAR(120) NULL']);
+        $added = self::ensureColumns('patrocinadores', [
+            'cpf' => 'VARCHAR(14) NULL', 'cnpj' => 'VARCHAR(18) NULL', 'localizacao' => 'VARCHAR(255) NULL',
+            'video_url' => 'VARCHAR(255) NULL', 'logo' => 'VARCHAR(255) NULL',
+        ]);
+        // O antigo campo único "CNPJ / CPF" é separado conforme a quantidade de dígitos.
+        if (in_array('cpf', $added, true)) {
+            foreach (Database::all("SELECT id, documento FROM patrocinadores WHERE documento IS NOT NULL AND documento <> ''") as $p) {
+                foreach (['cpf', 'cnpj'] as $tipo) {
+                    $doc = normalize_document($p['documento'], $tipo);
+                    if ($doc) Database::update('patrocinadores', (int) $p['id'], [$tipo => $doc]);
+                }
+            }
+        }
+        foreach (schema_statements(Database::driver()) as $sql) {
+            if (str_contains($sql, 'TABLE IF NOT EXISTS lotes_estoque ')) Database::pdo()->exec($sql);
+        }
+        Rifa::migrarStatusAntigos();
+        Settings::set('schema_version', self::SCHEMA_VERSION);
     }
 
     private static function columns(string $table): array
@@ -189,14 +222,13 @@ class Installer
         $valor = 5.0;
         $cenarios = [
             // turma idx, qtd, vendidas, devolvidas, perdidas, entregue, status, entrega(dias atrás), prevista(offset), prestacao(offset|null)
-            [0, 200, 182, 15, 3, 925.00, 'finalizado', 20, -6, -7],
-            [1, 200, 150, 50, 0, 750.00, 'finalizado', 20, -6, -6],
-            [2, 150, 120, 20, 2, 590.00, 'com_divergencia', 18, -4, -3],
-            [3, 150, 0, 0, 0, 0, 'em_atraso', 18, -2, null],
-            [4, 100, 0, 10, 0, 0, 'em_andamento', 10, 5, null],
-            [5, 100, 0, 0, 0, 0, 'entregue', 3, 12, null],
-            [0, 100, 0, 0, 0, 0, 'em_andamento', 6, 9, null],
-            [1, 100, 0, 0, 0, 0, 'disponivel', 0, 14, null],
+            [0, 200, 182, 15, 3, 925.00, 'encerrado', 20, -6, -7],
+            [1, 200, 150, 50, 0, 750.00, 'encerrado', 20, -6, -6],
+            [2, 150, 120, 20, 2, 590.00, 'pendente', 18, -4, -3],
+            [3, 150, 0, 0, 0, 0, 'atrasado', 18, -2, null],
+            [4, 100, 0, 0, 0, 0, 'com_turma', 10, 5, null],
+            [5, 100, 0, 0, 0, 0, 'com_turma', 3, 12, null],
+            [0, 100, 0, 0, 0, 0, 'com_turma', 6, 9, null],
         ];
         $rn = 1;
         foreach ($cenarios as [$ti, $qtd, $vend, $dev, $perd, $entregue, $status, $entAgo, $prev, $prest]) {
@@ -205,28 +237,21 @@ class Installer
                 'codigo' => 'RF-' . Settings::get('evento_ano', date('Y')) . '-' . str_pad((string) $rn++, 4, '0', STR_PAD_LEFT),
                 'turma_id' => $tids[$ti], 'lider_nome' => $turmas[$ti][4], 'recebedor_turma' => $turmas[$ti][4],
                 'quantidade' => $qtd, 'valor_unitario' => $valor,
-                'data_entrega' => $status === 'disponivel' ? null : $day(-$entAgo), 'data_prevista' => $day($prev),
+                'data_entrega' => $day(-$entAgo), 'data_prevista' => $day($prev),
                 'status' => $status, 'qtd_vendida' => $vend, 'qtd_devolvida' => $dev, 'qtd_perdida' => $perd,
                 'valor_esperado' => $prest !== null ? $esperado : 0, 'valor_entregue' => $entregue,
                 'diferenca' => $prest !== null ? $entregue - $esperado : 0,
                 'data_prestacao' => $prest !== null ? $day($prest) : null,
                 'prestacao_responsavel' => $prest !== null ? $turmas[$ti][4] : null,
-                'conferencia' => $status === 'finalizado' ? 'aprovada' : ($status === 'com_divergencia' ? 'divergencia' : null),
-                'conferido_por' => in_array($status, ['finalizado', 'com_divergencia'], true) ? $adminId : null,
-                'usuario_entrega_id' => $status === 'disponivel' ? null : $adminId,
+                'conferido_por' => $status === 'encerrado' ? $sub : null,
+                'usuario_entrega_id' => $adminId,
                 'usuario_recebimento_id' => $prest !== null ? $sub : null,
-                'observacoes' => $status === 'com_divergencia' ? 'Faltaram 8 rifas sem justificativa e R$ 20,00.' : null,
+                'observacoes' => $status === 'pendente' ? 'Faltaram 8 rifas sem justificativa e R$ 20,00.' : null,
                 'criado_em' => $d($entAgo + 1),
             ]);
-            Database::insert('rifas_historico', ['lote_id' => $lid, 'usuario_id' => $adminId, 'acao' => 'Lote cadastrado', 'status_anterior' => null, 'status_novo' => 'disponivel', 'detalhes' => "$qtd rifas × " . money($valor), 'criado_em' => $d($entAgo + 1)]);
-            if ($status !== 'disponivel') {
-                Database::insert('rifas_historico', ['lote_id' => $lid, 'usuario_id' => $adminId, 'acao' => 'Entrega à turma', 'status_anterior' => 'disponivel', 'status_novo' => 'entregue', 'detalhes' => 'Recebido por ' . $turmas[$ti][4], 'criado_em' => $d($entAgo)]);
-            }
-            if ($dev > 0) {
-                Database::insert('rifas_devolucoes', ['lote_id' => $lid, 'quantidade' => $dev, 'data_devolucao' => $day($prest ?? -1), 'devolvido_por' => $turmas[$ti][4], 'usuario_id' => $sub, 'observacoes' => $ti === 2 ? 'Bloco com 8 rifas faltando.' : null, 'divergencia' => $ti === 2 ? 1 : 0, 'criado_em' => $d(abs($prest ?? 1))]);
-            }
+            Database::insert('rifas_historico', ['lote_id' => $lid, 'usuario_id' => $adminId, 'acao' => 'Entrega à turma', 'status_anterior' => null, 'status_novo' => 'com_turma', 'detalhes' => "$qtd rifas × " . money($valor) . ' · recebido por ' . $turmas[$ti][4], 'criado_em' => $d($entAgo)]);
             if ($prest !== null) {
-                Database::insert('rifas_historico', ['lote_id' => $lid, 'usuario_id' => $sub, 'acao' => 'Prestação de contas', 'status_anterior' => 'aguardando_prestacao', 'status_novo' => $status, 'detalhes' => 'Valor entregue ' . money($entregue), 'criado_em' => $d(abs($prest))]);
+                Database::insert('rifas_historico', ['lote_id' => $lid, 'usuario_id' => $sub, 'acao' => 'Acerto de contas', 'status_anterior' => 'com_turma', 'status_novo' => $status, 'detalhes' => 'Valor recebido ' . money($entregue), 'criado_em' => $d(abs($prest))]);
                 $lote = Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $lid]);
                 Rifa::sincronizarFinanceiro($lote);
             }

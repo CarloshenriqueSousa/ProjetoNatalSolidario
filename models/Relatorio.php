@@ -10,12 +10,12 @@ class Relatorio
 {
     /** Tipos disponíveis: chave => [título, descrição, ícone, módulo exigido] */
     public const TIPOS = [
-        'estoque'    => ['Kits e cestas', 'Saldo atual de cestas, roupas e brinquedos por lote e turma', 'box', 'estoque'],
+        'estoque'    => ['Estoque', 'Saldo atual de cestas, roupas e brinquedos por lote e turma', 'box', 'estoque'],
         'doacoes'    => ['Doações', 'Arrecadação por turma e categoria', 'gift', 'estoque'],
         'produtos'   => ['Lotes', 'Todos os lotes e itens registrados', 'layers', 'estoque'],
         'validade'   => ['Validade das cestas', 'Cestas vencidas e próximas do vencimento', 'calendar', 'estoque'],
         'turma'      => ['Por turma', 'Relatório completo de uma turma', 'school', 'turmas'],
-        'rifas'      => ['Rifas e prestação de contas', 'Lotes, vendas, devoluções e valores', 'ticket', 'rifas'],
+        'rifas'      => ['Rifas e acerto de contas', 'Lotes, vendas, devoluções e valores', 'ticket', 'rifas'],
         'pontuacao'  => ['Pontuação e ranking', 'Classificação das turmas', 'trophy', 'pontuacao'],
         'financeiro' => ['Financeiro', 'Entradas, saídas, divisão e saldo', 'wallet', 'financeiro'],
         'familias'   => ['Famílias e entregas', 'Lista de famílias para o dia do evento', 'home', 'familias'],
@@ -44,7 +44,7 @@ class Relatorio
                 $rows = Produto::list(['turma_id' => $turmaId, 'categoria' => $p['categoria'] ?? null]);
                 $t = Produto::totais($turmaId);
                 return [
-                    'titulo' => 'Relatório de Kits e Cestas', 'subtitulo' => $escopo,
+                    'titulo' => 'Relatório de Estoque', 'subtitulo' => $escopo,
                     'resumo' => [['Itens arrecadados', num($t['doado'])], ['Em estoque', num($t['estoque'])], ['Lotes', num($t['lotes'])], ['Cestas vencidas em estoque', num($t['vencidos'])]],
                     'secoes' => [[
                         'titulo' => 'Itens',
@@ -56,7 +56,7 @@ class Relatorio
 
             case 'doacoes':
                 $pt = Produto::porTurma();
-                $cats = Produto::CATEGORIAS;
+                $cats = Produto::categorias();
                 $cols = [['Turma', 'text']];
                 foreach ($cats as $c) $cols[] = [$c[0], 'int'];
                 $cols[] = ['Total', 'int'];
@@ -135,26 +135,27 @@ class Relatorio
                     'secoes' => [
                         ['titulo' => 'Doações por categoria', 'colunas' => [['Categoria', 'text'], ['Registros', 'int'], ['Doado', 'int'], ['Em estoque', 'int']],
                          'linhas' => array_map(fn($c) => [$c['label'], $c['itens'], $c['doado'], $c['estoque']], array_values($cats))],
-                        ['titulo' => 'Lotes de rifas', 'colunas' => [['Lote', 'text'], ['Status', 'text'], ['Entregues', 'int'], ['Vendidas', 'int'], ['Devolvidas', 'int'], ['Esperado', 'money'], ['Recebido', 'money'], ['Prazo', 'date'], ['Regularização', 'date']],
-                         'linhas' => array_map(fn($l) => [$l['codigo'], Rifa::STATUS[$l['status']][0], $l['quantidade'], $l['qtd_vendida'], $l['qtd_devolvida'], $l['valor_esperado'], $l['valor_entregue'], $l['data_prevista'], $l['data_prevista_2']], Rifa::list(['turma_id' => $turmaId]))],
+                        ['titulo' => 'Lotes de rifas', 'colunas' => [['Lote', 'text'], ['Status', 'text'], ['Entregues', 'int'], ['Vendidas', 'int'], ['Devolvidas', 'int'], ['Esperado', 'money'], ['Recebido', 'money'], ['Prazo', 'date']],
+                         'linhas' => array_map(fn($l) => [$l['codigo'], Rifa::STATUS[$l['status']][0], $l['quantidade'], $l['qtd_vendida'], $l['qtd_devolvida'], $l['valor_esperado'], $l['valor_entregue'], $l['data_prevista']], Rifa::list(['turma_id' => $turmaId]))],
                         ['titulo' => 'Produtos', 'colunas' => [['Produto', 'text'], ['Categoria', 'text'], ['Lote', 'text'], ['Validade', 'date'], ['Recebido', 'int'], ['Saldo', 'int']],
                          'linhas' => array_map(fn($r) => [$r['descricao'], Produto::catLabel($r['categoria']), $r['lote_codigo'], $r['validade'], $r['quantidade_inicial'], $r['quantidade']], Produto::list(['turma_id' => $turmaId]))],
                     ],
                 ];
 
             case 'rifas':
-                $t = Rifa::totais();
+                $t = Rifa::totais($turmaId);
                 $res = Rifa::resumoPorTurma();
+                if ($turmaId) $res = array_values(array_filter($res, fn($r) => (int) $r['turma_id'] === (int) $turmaId));
                 $lotes = Rifa::list(['turma_id' => $turmaId]);
                 return [
-                    'titulo' => 'Relatório de Rifas e Prestação de Contas', 'subtitulo' => $escopo . ' · valor unitário padrão ' . money(Settings::float('rifa_valor')),
+                    'titulo' => 'Relatório de Rifas e Acerto de Contas', 'subtitulo' => $escopo . ' · valor unitário padrão ' . money(Settings::float('rifa_valor')),
                     'resumo' => [['Entregues', num($t['entregues'])], ['Vendidas', num($t['vendidas']) . ' (' . pct($t['percentual']) . ')'], ['Recebido', money($t['arrecadado'])], ['Pendente', money($t['pendente'])]],
                     'secoes' => [
                         ['titulo' => 'Resumo por turma', 'colunas' => [['Turma', 'text'], ['Lotes', 'int'], ['Entregues', 'int'], ['Vendidas', 'int'], ['Devolvidas', 'int'], ['Perdidas', 'int'], ['% vendas', 'pct'], ['Esperado', 'money'], ['Recebido', 'money'], ['Pendente', 'money']],
                          'linhas' => array_map(fn($r) => [$r['turma_nome'], $r['lotes'], $r['entregues'], $r['vendidas'], $r['devolvidas'], $r['perdidas'], $r['percentual'], $r['esperado'], $r['arrecadado'], $r['pendente_valor']], $res),
                          'total' => ['Total', array_sum(array_column($res, 'lotes')), $t['entregues'], $t['vendidas'], $t['devolvidas'], $t['perdidas'], $t['percentual'], $t['esperado'], $t['arrecadado'], $t['pendente']]],
-                        ['titulo' => 'Lotes', 'colunas' => [['Lote', 'text'], ['Turma', 'text'], ['Líder', 'text'], ['Status', 'text'], ['Entregues', 'int'], ['Vendidas', 'int'], ['Devolvidas', 'int'], ['Perdidas', 'int'], ['Esperado', 'money'], ['Entregue', 'money'], ['Diferença', 'money'], ['Entrega', 'date'], ['Prazo', 'date'], ['Regularização', 'date'], ['Prestação', 'date']],
-                         'linhas' => array_map(fn($l) => [$l['codigo'], $l['turma_nome'], $l['lider_nome'], Rifa::STATUS[$l['status']][0], $l['quantidade'], $l['qtd_vendida'], $l['qtd_devolvida'], $l['qtd_perdida'], $l['valor_esperado'], $l['valor_entregue'], $l['diferenca'], $l['data_entrega'], $l['data_prevista'], $l['data_prevista_2'], $l['data_prestacao']], $lotes)],
+                        ['titulo' => 'Lotes', 'colunas' => [['Lote', 'text'], ['Turma', 'text'], ['Líder', 'text'], ['Status', 'text'], ['Entregues', 'int'], ['Vendidas', 'int'], ['Devolvidas', 'int'], ['Perdidas', 'int'], ['Esperado', 'money'], ['Entregue', 'money'], ['Diferença', 'money'], ['Entrega', 'date'], ['Prazo', 'date'], ['Acerto', 'date']],
+                         'linhas' => array_map(fn($l) => [$l['codigo'], $l['turma_nome'], $l['lider_nome'], Rifa::STATUS[$l['status']][0], $l['quantidade'], $l['qtd_vendida'], $l['qtd_devolvida'], $l['qtd_perdida'], $l['valor_esperado'], $l['valor_entregue'], $l['diferenca'], $l['data_entrega'], $l['data_prevista'], $l['data_prestacao']], $lotes)],
                     ],
                 ];
 
@@ -208,18 +209,17 @@ class Relatorio
                 $l = Rifa::find((int) ($p['id'] ?? 0));
                 if (!$l) return ['titulo' => 'Lote não encontrado', 'subtitulo' => '', 'resumo' => [], 'secoes' => []];
                 return [
-                    'titulo' => 'Comprovante de Prestação de Contas', 'subtitulo' => 'Lote ' . $l['codigo'] . ' · ' . $l['turma_nome'],
+                    'titulo' => 'Comprovante do Acerto de Contas', 'subtitulo' => 'Lote ' . $l['codigo'] . ' · ' . $l['turma_nome'],
                     'resumo' => [['Status', Rifa::STATUS[$l['status']][0]], ['Valor esperado', money($l['valor_esperado'])], ['Valor entregue', money($l['valor_entregue'])], ['Diferença', money($l['diferenca'])]],
                     'secoes' => [
                         ['titulo' => 'Dados do lote', 'colunas' => [['Campo', 'text'], ['Valor', 'text']], 'linhas' => [
                             ['Turma responsável', $l['turma_nome']], ['Líder responsável', $l['lider_nome']], ['Recebido na turma por', $l['recebedor_turma']],
                             ['Quantidade de rifas entregues', num($l['quantidade'])], ['Valor unitário', money($l['valor_unitario'])],
-                            ['Data de entrega', br_date($l['data_entrega'])], ['Data prevista para prestação', br_date($l['data_prevista'])],
-                            ['Prazo para regularização', br_date($l['data_prevista_2'])],
+                            ['Data de entrega', br_date($l['data_entrega'])], ['Prazo para o acerto de contas', br_date($l['data_prevista'])],
                             ['Rifas vendidas', num($l['qtd_vendida'])], ['Rifas devolvidas', num($l['qtd_devolvida'])], ['Rifas perdidas', num($l['qtd_perdida'])],
                             ['Valor que deveria ser entregue', money($l['valor_esperado'])], ['Valor efetivamente entregue', money($l['valor_entregue'])],
-                            ['Diferença', money($l['diferenca'])], ['Data da prestação de contas', br_date($l['data_prestacao'])],
-                            ['Prestado por', $l['prestacao_responsavel']], ['Recebido por', $l['recebedor_nome']], ['Observações', $l['observacoes']],
+                            ['Diferença', money($l['diferenca'])], ['Data do acerto de contas', br_date($l['data_prestacao'])],
+                            ['Acertado por', $l['prestacao_responsavel']], ['Recebido por', $l['recebedor_nome']], ['Observações', $l['observacoes']],
                         ]],
                         ['titulo' => 'Histórico', 'colunas' => [['Data', 'text'], ['Ação', 'text'], ['Usuário', 'text'], ['Detalhes', 'text']],
                          'linhas' => array_map(fn($h) => [br_datetime($h['criado_em']), $h['acao'], $h['usuario_nome'] ?? 'Sistema', $h['detalhes']], Rifa::historicoLote((int) $l['id']))],

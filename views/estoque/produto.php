@@ -1,8 +1,8 @@
-<?php $edit = Auth::can('estoque', 'editar'); $c = Produto::CATEGORIAS[$p['categoria']] ?? [$p['categoria']]; $mov = $edit && !Auth::isScoped(); ?>
+<?php $edit = Auth::can('estoque', 'editar'); $c = Produto::categorias(true)[$p['categoria']] ?? [$p['categoria']]; $mov = $edit && !Auth::isScoped(); ?>
 <div class="page-head">
-  <div><a href="<?= url('estoque') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Kits e Cestas</a>
+  <div><a href="<?= url('estoque') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Estoque</a>
     <h1 class="mt-1"><?= e($p['descricao']) ?></h1>
-    <p><?= e($c[0]) ?> · lote <a class="mono" href="<?= url('estoque/lote', ['id' => $p['lote_id']]) ?>"><?= e($p['lote_codigo']) ?></a> · <?= e($p['turma_nome']) ?></p></div>
+    <p><?= e($c[0]) ?> · registro <a class="mono" href="<?= url('estoque/registro', ['id' => $p['lote_id']]) ?>"><?= e($p['lote_codigo']) ?></a> · <?= e($p['turma_nome']) ?></p></div>
   <div class="page-actions">
     <?php if ($mov): ?><button class="btn btn-secondary" data-open="#modal-mov" data-fill='<?= e(json_encode(['produto_id' => $p['id'], 'nome' => $p['descricao'] . ' — saldo ' . $p['quantidade']])) ?>'><?= icon('swap') ?> Entrada/Saída</button><?php endif; ?>
     <?php if ($edit): ?><form method="post" action="<?= url('estoque/excluir') ?>" data-confirm="Excluir este produto? Esta ação não pode ser desfeita."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="btn btn-soft-danger"><?= icon('trash') ?> Excluir</button></form><?php endif; ?>

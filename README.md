@@ -1,6 +1,6 @@
 # 🎄 Natal Solidário — Sistema de Gerenciamento
 
-Sistema web para gerenciar o **Natal Solidário**: arrecadação de doações por turma, kits e cestas (cestas, roupas e brinquedos) com validade das cestas, rifas com prestação de contas, financeiro com divisão turma/escola, patrocínios, cestas por escola e entrega às famílias, pontuação e ranking, relatórios (PDF/Excel/CSV) e auditoria completa.
+Sistema web para gerenciar o **Natal Solidário**: arrecadação de doações por turma, kits e cestas (cestas, roupas e brinquedos) com validade das cestas, rifas com acerto de contas, financeiro com divisão turma/escola, patrocínios, cestas por escola e entrega às famílias, pontuação e ranking, relatórios (PDF/Excel/CSV) e auditoria completa.
 
 Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CSS3 + JavaScript vanilla**: sem frameworks e sem bibliotecas de interface. Funciona com **MySQL/MariaDB (XAMPP)** ou **SQLite** (para testar sem servidor de banco).
 
@@ -30,6 +30,7 @@ Requer PDO SQLite habilitado no PHP CLI.
 ```bash
 php tests/financeiro.php
 php tests/estoque_familias.php
+php tests/ajustes_diretor.php
 ```
 
 ### Opção C: SQLite (sem MySQL)
@@ -83,19 +84,22 @@ Acessos indevidos retornam **HTTP 403**.
 
 O controle é feito **por lote entregue à turma**, sem acompanhar cada rifa ou aluno individualmente.
 
-**Status:** Disponível → Entregue à turma → Em andamento → Aguardando prestação de contas → Prestação realizada → Finalizado.
-Desvios: **Com divergência**, **Em atraso** e **Cancelado**.
+**Fluxo:** Entregar → Acertar contas → Encerrado.
 
-- *Aguardando prestação* e *Em atraso* são definidos **automaticamente** pela data prevista.
-- **Fórmula:** `(vendidas + perdidas) × valor unitário = valor esperado`. A cobrança das perdidas pode ser desligada em Configurações.
-- **Dois prazos opcionais:** prazo inicial e prazo de regularização configurável em dias, com ajuste por lote. Déficits financeiros sem rifas pendentes podem ser regularizados até a segunda data.
-- `pendentes = entregues − vendidas − devolvidas − perdidas`. Rifas sem destino mantêm o lote **Com divergência**; um déficit somente financeiro pode ficar **Em andamento** até o prazo opcional de regularização.
-- Rifas devolvidas **nunca** contam como vendidas.
-- Devolução parcial ou total, pagamento complementar e conferência (**Aprovada / Pendente / Com divergência / Rejeitada**).
-- Toda entrega, edição, devolução, prestação, conferência e cancelamento fica no **histórico do lote**.
-- A resolução de divergências (finalizar com ressalva, perdoar déficit financeiro ou devolver para correção) é exclusiva do diretor e também fica auditada.
-- O valor recebido entra automaticamente no Financeiro.
-- O painel **Pendências e atrasos** reúne prestações pendentes, pagamentos atrasados, rifas não devolvidas e divergências.
+| Situação | Quando acontece |
+|---|---|
+| **Com a turma** | Rifas entregues e prazo ainda não venceu |
+| **Atrasado** | Prazo venceu sem acerto de contas (automático; prorrogar o prazo tira do atraso) |
+| **Com pendência** | Acerto feito, mas falta dinheiro ou faltam rifas |
+| **Encerrado** | Tudo bate — ou o diretor encerrou mesmo assim, com justificativa |
+
+- **Acerto de contas** é uma tela só: vendidas, devolvidas, perdidas e total recebido. O resultado aparece enquanto se digita ("Tudo certo" ou "Faltam R$ 40,00 · 8 rifas sem destino").
+- Se tudo bate, o lote **encerra sozinho**. Se não, fica *Com pendência*; quando a turma trouxer o restante, basta refazer o acerto com o novo total.
+- **Fórmula:** `(vendidas + perdidas) × valor unitário = valor esperado`. A cobrança das perdidas pode ser desligada em Configurações. Rifas devolvidas **nunca** contam como vendidas.
+- Só o diretor pode **encerrar mesmo assim** um lote com pendência; a falta em dinheiro é perdoada e a decisão fica no histórico.
+- A lista de rifas mostra no topo o que **precisa de atenção** e, em cada lote, **o que fazer** em seguida.
+- Toda entrega, edição, acerto e cancelamento fica no **histórico do lote**, e o valor recebido entra automaticamente no Financeiro.
+- Lotes do fluxo antigo (9 status) são convertidos automaticamente, sem perder dados.
 
 ---
 

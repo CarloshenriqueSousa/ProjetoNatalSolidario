@@ -25,7 +25,7 @@
       </div>
     </div>
     <div class="form-section" data-rows="#tpl-int">
-      <div class="row-between mb-2"><div><div class="form-section-title">Integrantes, filhos e dependentes</div><div class="form-section-desc" style="margin:0">Inclua todas as pessoas da família.</div></div><button class="btn btn-secondary btn-sm" data-add-row><?= icon('plus') ?> Adicionar</button></div>
+      <div class="row-between mb-2"><div><div class="form-section-title">Integrantes, filhos e dependentes</div><div class="form-section-desc" style="margin:0">Inclua todas as pessoas da família.</div></div></div>
       <div data-rows-list>
         <?php foreach ($ints as $i => $it): ?>
           <div class="lote-row" data-row>
@@ -37,7 +37,7 @@
           </div>
         <?php endforeach; ?>
       </div>
-      <button class="btn btn-ghost btn-sm" data-add-row><?= icon('plus') ?> Adicionar integrante</button>
+      <button class="btn btn-secondary btn-sm" data-add-row><?= icon('plus') ?> Adicionar integrante</button>
       <datalist id="parentescos"><option>Responsável</option><option>Cônjuge</option><option>Filho(a)</option><option>Enteado(a)</option><option>Neto(a)</option><option>Avô/Avó</option><option>Irmão(ã)</option><option>Outro</option></datalist>
     </div>
     <div class="form-section"><div class="field"><label>Observações</label><textarea name="observacoes" placeholder="Ex.: necessidades especiais ou restrições alimentares…"><?= e(old('observacoes', $fam['observacoes'] ?? '')) ?></textarea></div></div>
@@ -46,7 +46,7 @@
     <div class="card highlight"><div class="card-body">
       <h3 style="font-size:15px">Passo a passo</h3>
       <ol class="small text-2 mt-2" style="padding-left:18px;line-height:1.8">
-        <li>As cestas montadas são cadastradas em Kits e Cestas.</li><li>A escola é cadastrada com as cestas destinadas a ela.</li><li><b>As famílias são cadastradas pela escola.</b></li><li>No dia da entrega, marca-se se a família veio e se recebeu a cesta.</li><li>Cestas não entregues ficam com a escola.</li>
+        <li>As cestas montadas são cadastradas no Estoque.</li><li>A escola é cadastrada com as cestas destinadas a ela.</li><li><b>As famílias são cadastradas pela escola.</b></li><li>No dia da entrega, marca-se se a família veio e se recebeu a cesta.</li><li>Cestas não entregues ficam com a escola.</li>
       </ol>
       <button class="btn btn-primary btn-block mt-3" type="submit"><?= icon('check') ?> Salvar família</button>
       <?php if (!$fam): ?><button class="btn btn-secondary btn-block mt-1" type="submit" name="novo" value="1" data-no-loading><?= icon('plus') ?> Salvar e cadastrar outra</button><?php endif; ?>

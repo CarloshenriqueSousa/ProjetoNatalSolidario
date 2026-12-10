@@ -1,6 +1,6 @@
 <?php
 /**
- * Kits e cestas: lotes por turma, entradas/saídas, validade e destinação às escolas.
+ * Estoque: registros de doação por turma, entradas/saídas, validade e destinação às escolas.
  */
 class Produto
 {
@@ -10,6 +10,14 @@ class Produto
         'roupa'     => ['Roupas', 'shirt', '#2563eb'],
         'brinquedo' => ['Brinquedos', 'gift', '#d97706'],
     ];
+    /** Kits (ex.: cesta básica + higiene) ficam desligados até o diretor habilitá-los nas Configurações. */
+    public const KIT = ['kit' => ['Kits', 'layers', '#7457e0']];
+
+    /** Categorias em uso; $todas inclui kits desligados (para exibir registros antigos). */
+    public static function categorias(bool $todas = false): array
+    {
+        return $todas || Settings::get('kits_habilitado') === '1' ? self::CATEGORIAS + self::KIT : self::CATEGORIAS;
+    }
 
     public const ROUPA_FAIXAS = ['crianca' => 'Criança', 'adolescente' => 'Adolescente', 'adulto' => 'Adulto'];
     public const ROUPA_GENEROS = ['masculina' => 'Masculina', 'feminina' => 'Feminina'];
@@ -31,7 +39,7 @@ class Produto
 
     public static function catLabel(?string $c): string
     {
-        return self::CATEGORIAS[$c][0] ?? (string) $c;
+        return self::categorias(true)[$c][0] ?? (string) $c;
     }
 
     public static function detalhe(array $p): string
@@ -137,10 +145,24 @@ class Produto
         $p = Database::one('SELECT * FROM produtos WHERE id = :id', [':id' => $produtoId]);
         if (!$p) throw new RuntimeException('Item não encontrado.');
         if ($qtd <= 0) throw new RuntimeException('Informe uma quantidade maior que zero.');
-        $saldo = (int) $p['quantidade'];
-        $novo = $tipo === 'saida' ? $saldo - $qtd : $saldo + $qtd;
-        if ($novo < 0) throw new RuntimeException("Saldo insuficiente. Disponível: $saldo.");
-        Database::update('produtos', $produtoId, ['quantidade' => $novo, 'atualizado_em' => now()]);
+        if ($tipo === 'saida') {
+            // Atualização condicional: duas saídas simultâneas não deixam o saldo negativo.
+            $ok = Database::run(
+                'UPDATE produtos SET quantidade = quantidade - :q, atualizado_em = :n WHERE id = :id AND quantidade >= :min',
+                [':q' => $qtd, ':min' => $qtd, ':n' => now(), ':id' => $produtoId]
+            )->rowCount();
+            if (!$ok) {
+                $saldo = (int) Database::value('SELECT quantidade FROM produtos WHERE id = :id', [':id' => $produtoId]);
+                throw new RuntimeException("Saldo insuficiente. Disponível: $saldo.");
+            }
+        } else {
+            // Entrada manual é mercadoria nova recebida: soma também ao total recebido.
+            // Devolução de escola ($escolaId) só repõe o saldo do que já tinha sido recebido.
+            $recebido = $escolaId === null ? ', quantidade_inicial = quantidade_inicial + :q2' : '';
+            $params = [':q' => $qtd, ':n' => now(), ':id' => $produtoId];
+            if ($escolaId === null) $params[':q2'] = $qtd;
+            Database::run("UPDATE produtos SET quantidade = quantidade + :q$recebido, atualizado_em = :n WHERE id = :id", $params);
+        }
         Database::insert('movimentacoes_estoque', [
             'produto_id' => $produtoId, 'tipo' => $tipo, 'quantidade' => $qtd, 'escola_id' => $escolaId,
             'motivo' => $motivo, 'usuario_id' => Auth::id(), 'criado_em' => now(),
@@ -223,7 +245,7 @@ class Produto
             $turmaId ? [':t' => $turmaId] : []
         );
         $out = [];
-        foreach (self::CATEGORIAS as $k => $c) {
+        foreach (self::categorias() as $k => $c) {
             $out[$k] = ['label' => $c[0], 'color' => $c[2], 'itens' => 0, 'doado' => 0, 'estoque' => 0];
         }
         foreach ($rows as $r) {
@@ -263,9 +285,9 @@ class Produto
         foreach ($rows as $r) {
             $id = $r['id'];
             if (!isset($out[$id])) {
-                $out[$id] = ['id' => $id, 'nome' => $r['nome'], 'total' => 0, 'estoque' => 0, 'cats' => array_fill_keys(array_keys(self::CATEGORIAS), 0)];
+                $out[$id] = ['id' => $id, 'nome' => $r['nome'], 'total' => 0, 'estoque' => 0, 'cats' => array_fill_keys(array_keys(self::categorias()), 0)];
             }
-            if (isset(self::CATEGORIAS[$r['categoria']])) {
+            if (isset($out[$id]['cats'][$r['categoria']])) {
                 $out[$id]['cats'][$r['categoria']] = (int) $r['doado'];
                 $out[$id]['total'] += (int) $r['doado'];
                 $out[$id]['estoque'] += (int) $r['estoque'];
