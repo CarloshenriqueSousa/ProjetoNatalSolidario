@@ -49,6 +49,13 @@ class AuthController extends Controller
     {
         if (is_post()) {
             csrf_verify();
+            // Limite simples de pedidos por sessão
+            $_SESSION['_resets'] = array_filter($_SESSION['_resets'] ?? [], fn($t) => $t > time() - 900);
+            if (count($_SESSION['_resets']) >= 5) {
+                flash('error', 'Muitas solicitações. Aguarde alguns minutos e tente novamente.');
+                redirect('esqueci-senha');
+            }
+            $_SESSION['_resets'][] = time();
             $email = strtolower((string) input('email'));
             $u = Database::one('SELECT * FROM usuarios WHERE LOWER(email) = :e AND ativo = 1', [':e' => $email]);
             $link = null;
@@ -77,8 +84,15 @@ class AuthController extends Controller
             'usuario_id' => $userId, 'token_hash' => hash('sha256', $token),
             'expira_em' => date('Y-m-d H:i:s', time() + 3600), 'ip' => $_SERVER['REMOTE_ADDR'] ?? null, 'criado_em' => now(),
         ]);
+        $query = '?' . http_build_query(['r' => 'redefinir-senha', 'token' => $token]);
+        if (APP_URL !== '') {
+            return rtrim(APP_URL, '/') . '/index.php' . $query;
+        }
+        // O Host enviado pelo navegador pode ser forjado (o link iria para o site do atacante): usa o do servidor.
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . url('redefinir-senha', ['token' => $token]);
+        $port = (int) ($_SERVER['SERVER_PORT'] ?? 80);
+        $host = ($_SERVER['SERVER_NAME'] ?? 'localhost') . (in_array($port, [80, 443], true) ? '' : ':' . $port);
+        return $scheme . '://' . $host . url('redefinir-senha', ['token' => $token]);
     }
 
     public function redefinir(): void
