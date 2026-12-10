@@ -6,5 +6,6 @@ return [
     'DB_NAME'   => 'natal_solidario',
     'DB_USER'   => 'root',
     'DB_PASS'   => '',
+    'APP_URL'   => '',           // ex.: 'http://localhost/natal-solidario/public' (base dos links de senha)
     'APP_DEBUG' => false,        // true mostra detalhes de erros (apenas em desenvolvimento)
 ];

@@ -33,6 +33,7 @@
     return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
   };
 
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const tip = () => document.getElementById('chart-tip');
   const showTip = (e, html) => {
     const t = tip(); if (!t) return;
@@ -85,7 +86,7 @@
         const x = pad.l + cw * i + (cw - gw) / 2 + (stacked ? 0 : bw * s);
         const y = pad.t + ih - h - (stacked ? ih * acc / max : 0);
         const r = el('rect', { x: x + (stacked ? 0 : 1), y, width: Math.max(1, bw - (stacked ? 0 : 2)), height: Math.max(0, h), rx: stacked ? 2 : 4, fill: se.color || pal[s % pal.length], class: 'bar' }, svg);
-        r.addEventListener('mousemove', (e) => showTip(e, `<b>${lb}</b><br>${se.name}: ${fmt(v, f)}`));
+        r.addEventListener('mousemove', (e) => showTip(e, `<b>${esc(lb)}</b><br>${esc(se.name)}: ${fmt(v, f)}`));
         r.addEventListener('mouseleave', hideTip);
         acc += v;
       });
@@ -123,7 +124,7 @@
       pts.forEach((p, i) => {
         const c = el('circle', { cx: p[0], cy: p[1], r: 3.5, fill: css('--surface'), stroke: color, 'stroke-width': 2 }, svg);
         const hit = el('rect', { x: p[0] - iw / n / 2, y: pad.t, width: iw / n, height: ih, fill: 'transparent' }, svg);
-        hit.addEventListener('mousemove', (e) => { c.setAttribute('r', 5.5); showTip(e, `<b>${labels[i]}</b><br>` + series.map((ss) => `${ss.name}: ${fmt(ss.values[i], f)}`).join('<br>')); });
+        hit.addEventListener('mousemove', (e) => { c.setAttribute('r', 5.5); showTip(e, `<b>${esc(labels[i])}</b><br>` + series.map((ss) => `${esc(ss.name)}: ${fmt(ss.values[i], f)}`).join('<br>')); });
         hit.addEventListener('mouseleave', () => { c.setAttribute('r', 3.5); hideTip(); });
       });
     });
@@ -145,7 +146,7 @@
         cx: size / 2, cy: size / 2, r, fill: 'none', stroke: it.color || pal[i % pal.length], 'stroke-width': sw,
         'stroke-dasharray': `${Math.max(0, len - 2)} ${C}`, 'stroke-dashoffset': -off, transform: `rotate(-90 ${size / 2} ${size / 2})`, class: 'bar',
       }, svg);
-      c.addEventListener('mousemove', (e) => showTip(e, `<b>${it.label}</b><br>${fmt(it.value, f)} · ${(it.value / total * 100).toFixed(1)}%`));
+      c.addEventListener('mousemove', (e) => showTip(e, `<b>${esc(it.label)}</b><br>${fmt(it.value, f)} · ${(it.value / total * 100).toFixed(1)}%`));
       c.addEventListener('mouseleave', hideTip);
       off += len;
     });
@@ -156,7 +157,7 @@
     const lg = document.createElement('div'); lg.className = 'donut-legend';
     cfg.items.forEach((it, i) => {
       const p = total ? (+it.value / total * 100).toFixed(1) : 0;
-      lg.insertAdjacentHTML('beforeend', `<div class="dl-row"><i class="dot" style="background:${it.color || pal[i % pal.length]}"></i><span>${it.label}</span><b>${fmt(it.value, f)}</b><span class="muted xs" style="width:44px;text-align:right">${p}%</span></div>`);
+      lg.insertAdjacentHTML('beforeend', `<div class="dl-row"><i class="dot" style="background:${esc(it.color || pal[i % pal.length])}"></i><span>${esc(it.label)}</span><b>${fmt(it.value, f)}</b><span class="muted xs" style="width:44px;text-align:right">${p}%</span></div>`);
     });
     wrap.appendChild(svg); wrap.appendChild(lg);
     node.innerHTML = '';
@@ -169,8 +170,8 @@
     const max = Math.max(1, ...items.map((i) => +i.value || 0));
     node.innerHTML = items.length ? items.map((it, i) => `
       <div style="margin-bottom:12px">
-        <div class="row-between small"><span class="strong">${it.label}</span><span class="text-2">${fmt(it.value, f)}${it.extra ? ' <span class="muted">· ' + it.extra + '</span>' : ''}</span></div>
-        <div class="progress mt-1"><span style="width:${(+it.value / max * 100).toFixed(1)}%;background:${it.color || pal[i % pal.length]}"></span></div>
+        <div class="row-between small"><span class="strong">${esc(it.label)}</span><span class="text-2">${fmt(it.value, f)}${it.extra ? ' <span class="muted">· ' + esc(it.extra) + '</span>' : ''}</span></div>
+        <div class="progress mt-1"><span style="width:${(+it.value / max * 100).toFixed(1)}%;background:${esc(it.color || pal[i % pal.length])}"></span></div>
       </div>`).join('') : '<div class="empty small">Sem dados para exibir ainda.</div>';
   }
 
