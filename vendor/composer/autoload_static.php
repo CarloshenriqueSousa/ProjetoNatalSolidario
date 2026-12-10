@@ -92,34 +92,34 @@ class ComposerStaticInit22c5151fefa8774cd8a4c36170f461a5
     );
 
     public static $prefixLengthsPsr4 = array (
-        'Z' =>
+        'Z' => 
         array (
             'ZipStream\\' => 10,
         ),
-        'S' =>
+        'S' => 
         array (
             'Svg\\' => 4,
             'Sabberworm\\CSS\\' => 15,
         ),
-        'P' =>
+        'P' => 
         array (
             'Psr\\SimpleCache\\' => 16,
             'PhpOffice\\PhpSpreadsheet\\' => 25,
         ),
-        'M' =>
+        'M' => 
         array (
             'Matrix\\' => 7,
             'Masterminds\\' => 12,
         ),
-        'F' =>
+        'F' => 
         array (
             'FontLib\\' => 8,
         ),
-        'D' =>
+        'D' => 
         array (
             'Dompdf\\' => 7,
         ),
-        'C' =>
+        'C' => 
         array (
             'Composer\\Pcre\\' => 14,
             'Complex\\' => 8,
@@ -127,69 +127,71 @@ class ComposerStaticInit22c5151fefa8774cd8a4c36170f461a5
     );
 
     public static $prefixDirsPsr4 = array (
-        'ZipStream\\' =>
+        'ZipStream\\' => 
         array (
             0 => __DIR__ . '/..' . '/maennchen/zipstream-php/src',
         ),
-        'Svg\\' =>
+        'Svg\\' => 
         array (
             0 => __DIR__ . '/..' . '/dompdf/php-svg-lib/src/Svg',
         ),
-        'Sabberworm\\CSS\\' =>
+        'Sabberworm\\CSS\\' => 
         array (
             0 => __DIR__ . '/..' . '/sabberworm/php-css-parser/src',
         ),
-        'Psr\\SimpleCache\\' =>
+        'Psr\\SimpleCache\\' => 
         array (
             0 => __DIR__ . '/..' . '/psr/simple-cache/src',
         ),
-        'PhpOffice\\PhpSpreadsheet\\' =>
+        'PhpOffice\\PhpSpreadsheet\\' => 
         array (
             0 => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet',
         ),
-        'Matrix\\' =>
+        'Matrix\\' => 
         array (
             0 => __DIR__ . '/..' . '/markbaker/matrix/classes/src',
         ),
-        'Masterminds\\' =>
+        'Masterminds\\' => 
         array (
             0 => __DIR__ . '/..' . '/masterminds/html5/src',
         ),
-        'FontLib\\' =>
+        'FontLib\\' => 
         array (
             0 => __DIR__ . '/..' . '/dompdf/php-font-lib/src/FontLib',
         ),
-        'Dompdf\\' =>
+        'Dompdf\\' => 
         array (
             0 => __DIR__ . '/..' . '/dompdf/dompdf/src',
         ),
-        'Composer\\Pcre\\' =>
+        'Composer\\Pcre\\' => 
         array (
             0 => __DIR__ . '/..' . '/composer/pcre/src',
         ),
-        'Complex\\' =>
+        'Complex\\' => 
         array (
             0 => __DIR__ . '/..' . '/markbaker/complex/classes/src',
         ),
     );
 
     public static $classMap = array (
-        'AuditController' => __DIR__ . '/../..' . '/controllers/AuditController.php',
-        'AuditLog' => __DIR__ . '/../..' . '/models/AuditLog.php',
+        'AuditoriaController' => __DIR__ . '/../..' . '/controllers/AuditoriaController.php',
         'AuthController' => __DIR__ . '/../..' . '/controllers/AuthController.php',
-        'BaseController' => __DIR__ . '/../..' . '/controllers/BaseController.php',
-        'BaseModel' => __DIR__ . '/../..' . '/models/BaseModel.php',
-        'Batch' => __DIR__ . '/../..' . '/models/Batch.php',
-        'BatchController' => __DIR__ . '/../..' . '/controllers/BatchController.php',
-        'ClassController' => __DIR__ . '/../..' . '/controllers/ClassController.php',
-        'ClassModel' => __DIR__ . '/../..' . '/models/ClassModel.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
+        'ConfiguracoesController' => __DIR__ . '/../..' . '/controllers/ConfiguracoesController.php',
         'DashboardController' => __DIR__ . '/../..' . '/controllers/DashboardController.php',
-        'Database' => __DIR__ . '/../..' . '/config/Database.php',
         'Dompdf\\Cpdf' => __DIR__ . '/..' . '/dompdf/dompdf/lib/Cpdf.php',
-        'Product' => __DIR__ . '/../..' . '/models/Product.php',
-        'ProductController' => __DIR__ . '/../..' . '/controllers/ProductController.php',
-        'ReportController' => __DIR__ . '/../..' . '/controllers/ReportController.php',
+        'EstoqueController' => __DIR__ . '/../..' . '/controllers/EstoqueController.php',
+        'FamiliasController' => __DIR__ . '/../..' . '/controllers/FamiliasController.php',
+        'Financeiro' => __DIR__ . '/../..' . '/models/Financeiro.php',
+        'FinanceiroController' => __DIR__ . '/../..' . '/controllers/FinanceiroController.php',
+        'PatrocinioController' => __DIR__ . '/../..' . '/controllers/PatrocinioController.php',
+        'Pontuacao' => __DIR__ . '/../..' . '/models/Pontuacao.php',
+        'PontuacaoController' => __DIR__ . '/../..' . '/controllers/PontuacaoController.php',
+        'Produto' => __DIR__ . '/../..' . '/models/Produto.php',
+        'Relatorio' => __DIR__ . '/../..' . '/models/Relatorio.php',
+        'RelatoriosController' => __DIR__ . '/../..' . '/controllers/RelatoriosController.php',
+        'Rifa' => __DIR__ . '/../..' . '/models/Rifa.php',
+        'RifasController' => __DIR__ . '/../..' . '/controllers/RifasController.php',
         'Safe\\DateTime' => __DIR__ . '/..' . '/thecodingmachine/safe/lib/DateTime.php',
         'Safe\\DateTimeImmutable' => __DIR__ . '/..' . '/thecodingmachine/safe/lib/DateTimeImmutable.php',
         'Safe\\Exceptions\\ApacheException' => __DIR__ . '/..' . '/thecodingmachine/safe/generated/Exceptions/ApacheException.php',
@@ -273,7 +275,8 @@ class ComposerStaticInit22c5151fefa8774cd8a4c36170f461a5
         'Safe\\Exceptions\\YazException' => __DIR__ . '/..' . '/thecodingmachine/safe/generated/Exceptions/YazException.php',
         'Safe\\Exceptions\\ZipException' => __DIR__ . '/..' . '/thecodingmachine/safe/generated/Exceptions/ZipException.php',
         'Safe\\Exceptions\\ZlibException' => __DIR__ . '/..' . '/thecodingmachine/safe/generated/Exceptions/ZlibException.php',
-        'User' => __DIR__ . '/../..' . '/models/User.php',
+        'TurmasController' => __DIR__ . '/../..' . '/controllers/TurmasController.php',
+        'UsuariosController' => __DIR__ . '/../..' . '/controllers/UsuariosController.php',
     );
 
     public static function getInitializer(ClassLoader $loader)

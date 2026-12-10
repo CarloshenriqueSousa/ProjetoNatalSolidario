@@ -295,6 +295,19 @@ function schema_statements(string $driver): array
 
     $sql = [];
     foreach ($tables as $name => $cols) {
+        if ($mysql) {
+            // O MySQL ignora REFERENCES escrito na própria coluna: converte em FOREIGN KEY de tabela.
+            $fks = [];
+            $cols = preg_replace_callback(
+                '/^(\s*(\w+)\s.*?)\s+REFERENCES\s+(\w+)\((\w+)\)((?:\s+ON\s+DELETE\s+(?:CASCADE|SET NULL))?)/m',
+                function (array $m) use (&$fks): string {
+                    $fks[] = "FOREIGN KEY ({$m[2]}) REFERENCES {$m[3]}({$m[4]}){$m[5]}";
+                    return $m[1];
+                },
+                $cols
+            );
+            if ($fks) $cols .= ",\n        " . implode(",\n        ", $fks);
+        }
         $sql[] = "CREATE TABLE IF NOT EXISTS $name ($cols\n)$END";
     }
 

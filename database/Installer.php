@@ -6,22 +6,36 @@ require_once __DIR__ . '/schema.php';
 
 class Installer
 {
+    /** Aumente sempre que migrate() ganhar um passo novo. */
+    public const SCHEMA_VERSION = '3';
+
     public static function createSchema(): void
     {
         $pdo = Database::pdo();
-        foreach (schema_statements(Database::driver()) as $sql) {
-            try {
-                $pdo->exec($sql);
-            } catch (PDOException $e) {
-                // índice já existente no MySQL (não suporta IF NOT EXISTS em índices)
-                if (stripos($sql, 'CREATE INDEX') === false) throw $e;
+        $mysql = Database::driver() === 'mysql';
+        // Algumas tabelas referenciam outras criadas depois (ex.: movimentacoes_estoque → escolas).
+        if ($mysql) $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        try {
+            foreach (schema_statements(Database::driver()) as $sql) {
+                try {
+                    $pdo->exec($sql);
+                } catch (PDOException $e) {
+                    // índice já existente no MySQL (não suporta IF NOT EXISTS em índices)
+                    if (stripos($sql, 'CREATE INDEX') === false) throw $e;
+                }
             }
+        } finally {
+            if ($mysql) $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         }
-        self::migrate();
+        self::migrate(true);
     }
 
-    public static function migrate(): void
+    /** Aplica as migrações pendentes. Sem $force, só roda quando a versão gravada no banco é antiga. */
+    public static function migrate(bool $force = false): void
     {
+        if (!$force && Settings::get('schema_version') === self::SCHEMA_VERSION) {
+            return;
+        }
         self::ensureColumns('lotes_rifas', [
             'data_prevista_2' => 'DATE NULL',
             'resolucao_divergencia' => 'VARCHAR(20) NULL',
@@ -53,6 +67,7 @@ class Installer
             if (str_contains($sql, 'TABLE IF NOT EXISTS lotes_estoque ')) Database::pdo()->exec($sql);
         }
         Rifa::migrarStatusAntigos();
+        Settings::set('schema_version', self::SCHEMA_VERSION);
     }
 
     private static function columns(string $table): array

@@ -1,5 +1,5 @@
 {
-    "name": "gemini/natal-solidario",
+    "name": "natal-solidario/sistema",
     "description": "Sistema de Gerenciamento do Natal Solidário",
     "type": "project",
     "require": {
@@ -9,10 +9,8 @@
     },
     "autoload": {
         "classmap": [
-            "config/",
             "controllers/",
-            "models/",
-            "includes/"
+            "models/"
         ]
     }
 }
