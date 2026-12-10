@@ -82,6 +82,7 @@ Database::insert('turmas', ['nome' => 'Turma C inativa sem valores', 'ativo' => 
 $divisao = array_column(Financeiro::divisaoPorTurma(), 'arrecadado', 'nome');
 $assert(($divisao['Turma B'] ?? null) === '100.00', 'divisão por turma mostra turma inativa que ainda tem valores');
 $assert(!isset($divisao['Turma C inativa sem valores']), 'divisão por turma esconde turma inativa sem valores');
+$assert(Financeiro::repassePendenteTurmaCents($turmaB) > 0, 'turma inativa continua com saldo a receber de repasse');
 
 printf("\n%d passed, %d failed\n", $passed, $failed);
 exit($failed === 0 ? 0 : 1);

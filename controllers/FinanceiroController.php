@@ -83,8 +83,9 @@ class FinanceiroController extends Controller
         try {
             [$id, $nomeTurma] = Database::transaction(function () use ($tid, $valorCents): array {
                 $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
-                $t = Database::one('SELECT nome FROM turmas WHERE id = :id AND ativo = 1' . $lock, [':id' => $tid]);
-                if (!$t) throw new DomainException('A turma selecionada não está ativa.');
+                // Turma desativada ainda pode ter valores a receber: o limite é o saldo pendente abaixo.
+                $t = Database::one('SELECT nome FROM turmas WHERE id = :id' . $lock, [':id' => $tid]);
+                if (!$t) throw new DomainException('Turma não encontrada.');
                 $pendenteCents = Financeiro::repassePendenteTurmaCents($tid);
                 if ($valorCents > $pendenteCents) {
                     throw new DomainException('O valor do repasse excede o saldo pendente da turma.');
