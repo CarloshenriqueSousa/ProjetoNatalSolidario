@@ -101,10 +101,10 @@ class Relatorio
                 $map = fn($r) => [$r['descricao'], $r['lote_codigo'], $r['turma_nome'], $r['validade'], days_between(today(), $r['validade']), $r['quantidade']];
                 return [
                     'titulo' => 'Relatório de Validade', 'subtitulo' => $escopo . ' · alerta de ' . Settings::int('validade_alerta_dias') . ' dias',
-                    'resumo' => [['Vencidos em estoque', num(count($venc))], ['Próximos do vencimento', num(count($prox))]],
+                    'resumo' => [['Vencidos em estoque', num(count($venc))], ['Cestas básicas a vencer', num(count($prox))]],
                     'secoes' => [
                         ['titulo' => 'Vencidos', 'colunas' => $cols, 'linhas' => array_map($map, $venc)],
-                        ['titulo' => 'Próximos do vencimento', 'colunas' => $cols, 'linhas' => array_map($map, $prox)],
+                        ['titulo' => 'Cestas básicas a vencer', 'colunas' => $cols, 'linhas' => array_map($map, $prox)],
                     ],
                 ];
 

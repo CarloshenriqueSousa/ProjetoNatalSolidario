@@ -1,4 +1,4 @@
-<?php $edit = Auth::can('usuarios', 'editar'); $tones = ['admin' => 'primary', 'subadmin' => 'violet', 'coleta' => 'info', 'turma' => 'teal']; ?>
+<?php $edit = Auth::can('usuarios', 'editar'); $tones = ['admin' => 'primary', 'subadmin' => 'violet', 'coleta' => 'info', 'turma' => 'teal', 'organizador' => 'warning']; ?>
 <div class="page-head">
   <div><div class="eyebrow"><?= icon('shield', 'icon-sm') ?> Acesso</div><h1>Usuários e permissões</h1><p>Contas de acesso, perfis, vínculo com turmas e permissões dos sub-administradores.</p></div>
   <?php if ($edit): ?><div class="page-actions"><a class="btn btn-primary" href="<?= url('usuarios/form') ?>"><?= icon('plus') ?> Novo usuário</a></div><?php endif; ?>
@@ -11,8 +11,8 @@
 <?php endif; ?>
 
 <div class="kpis">
-  <?php foreach (Auth::ROLES as $k => $label): ?>
-    <?= kpi($label, num($counts[$k] ?? 0), ['admin' => 'shield', 'subadmin' => 'key', 'coleta' => 'box', 'turma' => 'users'][$k], ['admin' => '', 'subadmin' => 'violet', 'coleta' => 'info', 'turma' => 'teal'][$k], 'contas ativas') ?>
+  <?php foreach (Auth::ROLES as $k => $label): if ($k === 'organizador' && !Auth::perfilHabilitado($k) && empty($counts[$k])) continue; ?>
+    <?= kpi($label, num($counts[$k] ?? 0), ['admin' => 'shield', 'subadmin' => 'key', 'coleta' => 'box', 'turma' => 'users', 'organizador' => 'school'][$k], ['admin' => '', 'subadmin' => 'violet', 'coleta' => 'info', 'turma' => 'teal', 'organizador' => 'warning'][$k], 'contas ativas') ?>
   <?php endforeach; ?>
 </div>
 

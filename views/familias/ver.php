@@ -2,7 +2,7 @@
 <div class="page-head">
   <div><a href="<?= url('familias') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Famílias</a>
     <h1 class="mt-1"><?= e($fam['responsavel_nome']) ?> <?= badge($sl, $st) ?></h1>
-    <p><?= e($fam['escola_nome'] ?? 'Sem escola') ?></p></div>
+    <p><?= e(implode(' · ', array_filter([$fam['comunidade_nome'] ?? null, $fam['escola_nome'] ?? 'Sem escola']))) ?></p></div>
   <?php if ($edit): ?><div class="page-actions">
     <a class="btn btn-secondary" href="<?= url('familias/form', ['id' => $fam['id']]) ?>"><?= icon('edit') ?> Editar</a>
     <?php if (!(int) $fam['entregue']): ?><form method="post" action="<?= url('familias/excluir') ?>" data-confirm="Excluir o cadastro desta família?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $fam['id'] ?>"><button class="btn btn-soft-danger"><?= icon('trash') ?> Excluir</button></form><?php endif; ?>
@@ -21,8 +21,8 @@
       <?php if ($fam['observacoes']): ?><div class="card-foot" style="justify-content:flex-start;background:none"><div class="small"><b>Observações:</b> <?= nl2br(e($fam['observacoes'])) ?></div></div><?php endif; ?>
     </div>
     <div class="card"><div class="card-head"><div><h3>Integrantes</h3><p><?= count($integrantes) ?> pessoa(s) · <?= count(array_filter($integrantes, fn($i) => $i['dependente'])) ?> dependente(s)</p></div></div>
-      <?php if ($integrantes): ?><div class="table-wrap"><table class="table table-compact"><thead><tr><th>Nome</th><th>Parentesco</th><th class="num">Idade</th><th>Dependente</th></tr></thead><tbody>
-        <?php foreach ($integrantes as $i): ?><tr><td class="cell-title"><?= e($i['nome']) ?></td><td><?= e($i['parentesco'] ?: '—') ?></td><td class="num"><?= $i['idade'] !== null ? $i['idade'] . ' anos' : '—' ?></td><td><?= $i['dependente'] ? badge('Sim', 'info') : '<span class="muted">Não</span>' ?></td></tr><?php endforeach; ?>
+      <?php if ($integrantes): ?><div class="table-wrap"><table class="table table-compact"><thead><tr><th>Nome</th><th>Parentesco</th><th>Sexo</th><th class="num">Idade</th><th>Dependente</th></tr></thead><tbody>
+        <?php foreach ($integrantes as $i): ?><tr><td class="cell-title"><?= e($i['nome']) ?></td><td><?= e($i['parentesco'] ?: '—') ?></td><td><?= e(FamiliasController::sexoLabel($i['parentesco'], $i['sexo'])) ?></td><td class="num"><?= $i['idade'] !== null ? $i['idade'] . ' anos' : '—' ?></td><td><?= $i['dependente'] ? badge('Sim', 'info') : '<span class="muted">Não</span>' ?></td></tr><?php endforeach; ?>
       </tbody></table></div><?php else: ?><?= empty_state('Nenhum integrante informado', '', 'users') ?><?php endif; ?>
     </div>
   </div>

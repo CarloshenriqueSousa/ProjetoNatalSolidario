@@ -337,3 +337,68 @@ function empty_state(string $title, string $text = '', string $icon = 'box', str
     return '<div class="empty"><div class="empty-icon">' . icon($icon) . '</div><h3>' . e($title) . '</h3>'
         . ($text ? '<p>' . e($text) . '</p>' : '') . ($action ? '<div class="mt-2">' . $action . '</div>' : '') . '</div>';
 }
+
+/* ---------- Upload de imagens (logos) ---------- */
+
+const UPLOAD_IMAGE_TYPES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+
+/** Valida e salva a imagem enviada em public/$dir. Retorna o caminho público, ou null quando nenhuma foi enviada. */
+function upload_image(string $field, string $dir, array &$errors, int $maxBytes = 2 * 1024 * 1024): ?string
+{
+    $f = $_FILES[$field] ?? null;
+    if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) return null;
+    if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) { $errors[] = 'Não foi possível receber a imagem. Tente novamente.'; return null; }
+    if ($f['size'] > $maxBytes) { $errors[] = 'A imagem deve ter no máximo ' . round($maxBytes / 1048576) . ' MB.'; return null; }
+    // O tipo vem do conteúdo do arquivo, nunca do nome enviado; a extensão salva é a do tipo detectado.
+    $ext = UPLOAD_IMAGE_TYPES[(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name'])] ?? null;
+    if (!$ext || !getimagesize($f['tmp_name'])) { $errors[] = 'A imagem deve ser PNG, JPG, WEBP ou GIF.'; return null; }
+    $abs = ROOT_PATH . '/public/' . $dir;
+    if (!is_dir($abs) && !mkdir($abs, 0775, true)) { $errors[] = 'Não foi possível salvar a imagem.'; return null; }
+    $nome = bin2hex(random_bytes(16)) . '.' . $ext;
+    if (!move_uploaded_file($f['tmp_name'], "$abs/$nome")) { $errors[] = 'Não foi possível salvar a imagem.'; return null; }
+    return $dir . '/' . $nome;
+}
+
+/** Apaga uma imagem enviada, somente se estiver dentro da pasta esperada. */
+function delete_upload(string $path, string $dir): void
+{
+    if (preg_match('#^' . preg_quote($dir, '#') . '/[a-f0-9]{32}\.(png|jpg|webp|gif)$#', $path) && is_file(ROOT_PATH . '/public/' . $path)) {
+        unlink(ROOT_PATH . '/public/' . $path);
+    }
+}
+
+/** Cor hexadecimal #rrggbb válida, ou null. */
+function valid_hex_color(string $v): ?string
+{
+    return preg_match('/^#[0-9a-f]{6}$/iD', $v) ? strtolower($v) : null;
+}
+
+/** Mistura a cor com branco (peso > 0) ou preto (peso < 0). */
+function mix_color(string $hex, float $peso): string
+{
+    $alvo = $peso >= 0 ? 255 : 0;
+    $p = abs($peso);
+    $out = '#';
+    foreach (str_split(substr($hex, 1), 2) as $c) {
+        $out .= str_pad(dechex((int) round(hexdec($c) + ($alvo - hexdec($c)) * $p)), 2, '0', STR_PAD_LEFT);
+    }
+    return $out;
+}
+
+/** <style> com a cor principal escolhida nas Configurações, para o tema claro e o escuro. */
+function theme_style(): string
+{
+    $c = valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#0f6cbf';
+    [$r, $g, $b] = array_map('hexdec', str_split(substr($c, 1), 2));
+    return '<style>:root{--primary:' . $c . ';--primary-hover:' . mix_color($c, -0.15) . ';--primary-soft:' . mix_color($c, 0.9)
+        . ';--primary-ink:' . mix_color($c, -0.3) . ";--ring:0 0 0 3px rgba($r,$g,$b,.22);--chart-1:$c}"
+        . ':root[data-theme="dark"]{--primary:' . mix_color($c, 0.2) . ';--primary-hover:' . mix_color($c, 0.35)
+        . ";--primary-soft:rgba($r,$g,$b,.2);--primary-ink:" . mix_color($c, 0.6) . '}</style>';
+}
+
+/** Favicon na cor principal. */
+function favicon_tag(): string
+{
+    $c = rawurlencode(valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#0f6cbf');
+    return '<link rel="icon" href="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 32 32\'><rect width=\'32\' height=\'32\' rx=\'6\' fill=\'' . $c . '\'/><path d=\'M16 7l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z\' fill=\'white\'/></svg>">';
+}

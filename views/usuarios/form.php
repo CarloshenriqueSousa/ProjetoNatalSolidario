@@ -5,7 +5,9 @@ $descr = [
     'subadmin' => 'Acessa somente os módulos liberados abaixo pelo diretor.',
     'coleta'   => 'Aluno do 3º ano. Registra e confere os produtos entregues pela sua turma. Não vê pontuação, ranking, relatórios nem dados de outras turmas.',
     'turma'    => 'Acesso somente leitura aos produtos e às rifas da própria turma.',
+    'organizador' => 'Conta da turma do 3º ano. Visualiza (somente leitura) os dados das salas que estão sob a sua organização.',
 ];
+$organizador = Auth::perfilHabilitado('organizador') || $perfil === 'organizador';
 ?>
 <div class="page-head">
   <div><a href="<?= url('usuarios') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Usuários</a>
@@ -32,18 +34,23 @@ $descr = [
         <div class="form-section-title">Perfil de acesso</div>
         <div class="form-section-desc">Cada usuário acessa somente as funções permitidas para sua função.</div>
         <div class="choice-grid">
-          <?php foreach (['subadmin' => ['Sub-Administrador', 'key'], 'coleta' => ['Responsável de Coleta', 'box'], 'turma' => ['Turma (leitura)', 'users']] as $k => [$l, $ic]):
-              if ($k === 'subadmin' && !Auth::isAdmin()) continue; ?>
+          <?php foreach (['subadmin' => ['Sub-Administrador', 'key'], 'coleta' => ['Responsável de Coleta', 'box'], 'turma' => ['Turma (leitura)', 'users'], 'organizador' => ['Turma do 3º ano', 'school']] as $k => [$l, $ic]):
+              if (($k === 'subadmin' && !Auth::isAdmin()) || ($k === 'organizador' && !$organizador)) continue; ?>
             <label class="choice"><input type="radio" name="perfil" value="<?= $k ?>" <?= $perfil === $k ? 'checked' : '' ?>><span class="choice-body"><span class="ci"><?= icon($ic) ?></span><?= e($l) ?></span></label>
           <?php endforeach; ?>
         </div>
         <?php foreach ($descr as $k => $d): ?><p class="small text-2 mt-2" data-show-when="perfil=<?= $k ?>"><?= icon('info', 'icon-sm') ?> <?= e($d) ?></p><?php endforeach; ?>
-        <div class="form-grid mt-2" data-show-when="perfil=coleta|turma">
+        <div class="form-grid mt-2" data-show-when="perfil=coleta|turma|organizador">
           <div class="field col-6"><label class="req">Turma vinculada</label>
             <select name="turma_id"><option value="">Selecione…</option>
               <?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected(old('turma_id', $u['turma_id'] ?? $turmaPre), $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?>
             </select><span class="hint">Acesso somente aos dados desta turma.</span></div>
         </div>
+        <?php if ($organizador): ?>
+        <div class="field mt-2" data-show-when="perfil=organizador"><label class="req">Salas sob a organização desta conta</label>
+          <div class="row" style="flex-wrap:wrap;gap:8px 18px"><?php foreach ($turmas as $t): ?><label class="check small"><input type="checkbox" name="acompanha[]" value="<?= $t['id'] ?>" <?= checked(in_array((int) $t['id'], array_map('intval', (array) old('acompanha', $acompanha)), true)) ?>> <?= e($t['nome']) ?></label><?php endforeach; ?></div>
+          <span class="hint">A conta vê, somente leitura, o estoque, as rifas e as metas dessas salas.</span></div>
+        <?php endif; ?>
       </div>
       <?php else: ?>
         <input type="hidden" name="perfil" value="admin">

@@ -7,13 +7,14 @@ class EstoqueController extends Controller
 {
     private function turmas(): array
     {
-        return Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome');
+        $todas = Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome');
+        return array_values(array_filter($todas, fn($t) => Auth::podeVerTurma((int) $t['id'])));
     }
 
     /** Garante que perfis restritos só acessem itens da própria turma. */
     private function guardTurma(int $turmaId): void
     {
-        if (Auth::isScoped() && $turmaId !== Auth::turmaId()) {
+        if (!Auth::podeVerTurma($turmaId)) {
             Auth::deny('Você só pode acessar os produtos da sua turma.');
         }
     }

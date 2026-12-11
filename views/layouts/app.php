@@ -1,8 +1,12 @@
 <?php
 $user = Auth::user();
+if ($user) Meta::verificar();
+$notifs = $user ? Meta::notificacoes() : [];
+$naoLidas = count(array_filter($notifs, fn($n) => !(int) $n['lida']));
+$logo = Settings::get('escola_logo');
 $active = explode('/', $_GET['r'] ?? 'dashboard')[0] ?: 'dashboard';
 $groups = [
-    'Visão geral'   => ['dashboard'],
+    'Visão geral'   => ['dashboard', 'metas'],
     'Operação'      => ['estoque', 'rifas', 'familias'],
     'Gestão'        => ['turmas', 'financeiro', 'patrocinio', 'pontuacao', 'relatorios'],
     'Administração' => ['usuarios', 'configuracoes', 'auditoria'],
@@ -27,11 +31,9 @@ $eventoNome = Settings::get('evento_nome', 'Natal Solidário');
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(($title ?? 'Painel') . ' · ' . $eventoNome) ?></title>
 <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23d42a42'/><path d='M16 7l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z' fill='white'/></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<?= favicon_tag() ?>
 <link rel="stylesheet" href="<?= asset('css/app.css') ?>">
+<?= theme_style() ?>
 <script>try{var t=localStorage.getItem('ns-theme');if(t){document.documentElement.dataset.theme=t}else if(matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.dataset.theme='dark'}}catch(e){}</script>
 </head>
 <body>
@@ -39,10 +41,10 @@ $eventoNome = Settings::get('evento_nome', 'Natal Solidário');
 <div class="app">
   <aside class="sidebar" id="sidebar">
     <div class="brand">
-      <div class="brand-mark"><?= icon('gift') ?></div>
+      <?php if ($logo): ?><img class="brand-logo" src="<?= e(base_path() . $logo) ?>" alt="Logo da escola"><?php else: ?><div class="brand-mark"><?= icon('gift') ?></div><?php endif; ?>
       <div>
         <div class="brand-name"><?= e($eventoNome) ?></div>
-        <div class="brand-sub">Sistema de Gerenciamento · <?= e(Settings::get('evento_ano')) ?></div>
+        <div class="brand-sub"><?= e(Settings::get('escola_nome')) ?> · <?= e(Settings::get('evento_ano')) ?></div>
       </div>
     </div>
     <nav class="nav" aria-label="Menu principal">
@@ -79,6 +81,21 @@ $eventoNome = Settings::get('evento_nome', 'Natal Solidário');
         <strong><?= e($title ?? 'Painel') ?></strong>
       </div>
       <div class="topbar-right">
+        <div class="dropdown" data-dropdown>
+          <button class="btn btn-ghost btn-icon notif-btn" data-dropdown-toggle aria-label="Notificações<?= $naoLidas ? " ($naoLidas não lidas)" : '' ?>" title="Notificações">
+            <?= icon('bell') ?><?php if ($naoLidas): ?><span class="notif-dot"><?= $naoLidas > 9 ? '9+' : $naoLidas ?></span><?php endif; ?>
+          </button>
+          <div class="dropdown-menu notif-menu">
+            <div class="dropdown-head row-between"><b>Notificações</b>
+              <?php if ($naoLidas): ?><form method="post" action="<?= url('notificacoes/lidas') ?>"><?= csrf_field() ?><button type="submit" class="btn btn-ghost btn-xs" data-no-loading style="width:auto">Marcar como lidas</button></form><?php endif; ?></div>
+            <div class="notif-list">
+              <?php foreach ($notifs as $n): ?>
+                <a class="notif-item <?= (int) $n['lida'] ? '' : 'unread' ?>" href="<?= url('metas') ?>"><?= icon('target', 'icon-sm') ?><div><b><?= e($n['titulo']) ?></b><small><?= e($n['mensagem']) ?> · <?= br_datetime($n['criado_em']) ?></small></div></a>
+              <?php endforeach; ?>
+              <?php if (!$notifs): ?><p class="small muted" style="padding:10px">Nenhuma notificação por enquanto. Quando uma meta for alcançada, ela aparece aqui.</p><?php endif; ?>
+            </div>
+          </div>
+        </div>
         <button class="btn btn-ghost btn-icon" data-theme-toggle aria-label="Alternar tema" title="Alternar tema claro/escuro">
           <svg class="icon theme-light"><use href="#i-moon"/></svg><svg class="icon theme-dark hide"><use href="#i-sun"/></svg>
         </button>

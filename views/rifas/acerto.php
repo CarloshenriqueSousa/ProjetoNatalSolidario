@@ -9,7 +9,7 @@
 <div class="alert alert-info mb-3"><?= icon('info') ?><div><b>Atualizando o acerto anterior</b>Já recebido: <?= money($l['valor_entregue']) ?>. Se a turma trouxe mais dinheiro, informe o <b>novo total</b> recebido.</div></div>
 <?php endif; ?>
 
-<form method="post" action="<?= url('rifas/acerto', ['id' => $l['id']]) ?>" class="grid grid-side" data-rifa-calc data-quantidade="<?= (int) $l['quantidade'] ?>" data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar-perdidas="<?= $cobrar ? 1 : 0 ?>">
+<form method="post" action="<?= url('rifas/acerto', ['id' => $l['id']]) ?>" class="grid grid-side" data-rifa-calc data-quantidade="<?= (int) $l['quantidade'] ?>" data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar-perdidas="<?= $cobrar ? 1 : 0 ?>" data-segunda="<?= Settings::get('rifa_segunda_prestacao') === '1' ? 1 : 0 ?>">
   <?= csrf_field() ?>
   <div class="card"><div class="card-body">
     <div class="form-section">

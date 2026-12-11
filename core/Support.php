@@ -53,6 +53,8 @@ class Settings
         'rifa_valor_minimo'         => '0',
         'rifa_usar_numeracao'       => '0',
         'rifa_perdida_cobrar'       => '1',
+        // Segunda prestação de contas: desligada, o primeiro acerto encerra o lote (a diferença fica registrada).
+        'rifa_segunda_prestacao'    => '0',
         // Divisão dos recursos
         'perc_turma'                => '30',
         'perc_escola'               => '70',
@@ -70,6 +72,11 @@ class Settings
         'lote_tamanho_roupa'        => '0',
         'lote_tamanho_brinquedo'    => '0',
         'lote_tamanho_kit'          => '0',
+        // Contas de 3º ano que acompanham as turmas sob sua organização (opcional)
+        'organizador_habilitado'    => '0',
+        // Aparência: logo da escola e cor principal (tema claro e escuro)
+        'escola_logo'               => '',
+        'tema_cor'                  => '#0f6cbf',
     ];
 
     /** Lista JSON salva nas configurações (ex.: divisao_categorias). */

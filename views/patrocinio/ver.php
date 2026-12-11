@@ -4,14 +4,14 @@ $itens = array_sum(array_map(fn($c) => $c['tipo'] !== 'dinheiro' ? $c['quantidad
 <div class="page-head">
   <div><a href="<?= url('patrocinio') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Patrocínio</a>
     <div class="row mt-1" style="gap:14px"><?php if ($p['logo']): ?><img src="<?= e(base_path() . $p['logo']) ?>" alt="Logo de <?= e($p['nome']) ?>" style="width:56px;height:56px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid var(--border)"><?php endif; ?>
-      <h1><?= e($p['nome']) ?></h1></div>
+      <h1><?= e($p['nome']) ?></h1> <?= badge('Patrocina: ' . PatrocinioController::destinoLabel($p), 'info') ?></div>
     <p><?= e(implode(' · ', array_filter([$p['cnpj'] ? 'CNPJ ' . $p['cnpj'] : null, $p['cpf'] ? 'CPF ' . $p['cpf'] : null, $p['cnpj'] || $p['cpf'] ? null : $p['documento'], $p['contato_nome'], $p['telefone'], $p['email']]))) ?: 'Sem dados de contato' ?></p>
     <?php if ($p['localizacao'] || $p['video_url']): ?><p class="row small" style="gap:16px">
       <?php if ($p['localizacao']): ?><a href="<?= e(preg_match('#^https?://#i', $p['localizacao']) ? $p['localizacao'] : 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($p['localizacao'])) ?>" target="_blank" rel="noopener noreferrer"><?= icon('home', 'icon-sm') ?> <?= e($p['localizacao']) ?></a><?php endif; ?>
       <?php if ($p['video_url']): ?><a href="<?= e($p['video_url']) ?>" target="_blank" rel="noopener noreferrer"><?= icon('eye', 'icon-sm') ?> Ver vídeo</a><?php endif; ?>
     </p><?php endif; ?></div>
   <?php if ($edit): ?><div class="page-actions">
-    <button class="btn btn-secondary" data-open="#modal-pat" data-fill='<?= e(json_encode(array_intersect_key($p, array_flip(['id', 'nome', 'cpf', 'cnpj', 'contato_nome', 'telefone', 'email', 'localizacao', 'video_url', 'observacoes'])) + ['tem_logo' => $p['logo'] ? '1' : '0', 'remover_logo' => 0])) ?>'><?= icon('edit') ?> Editar</button>
+    <button class="btn btn-secondary" data-open="#modal-pat" data-fill='<?= e(json_encode(array_intersect_key($p, array_flip(['id', 'destino', 'turma_id', 'nome', 'cpf', 'cnpj', 'contato_nome', 'telefone', 'email', 'localizacao', 'video_url', 'observacoes'])) + ['tem_logo' => $p['logo'] ? '1' : '0', 'remover_logo' => 0])) ?>'><?= icon('edit') ?> Editar</button>
     <?php if (!$contrib): ?><form method="post" action="<?= url('patrocinio/excluir') ?>" data-confirm="Excluir este patrocinador?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="btn btn-soft-danger"><?= icon('trash') ?> Excluir</button></form><?php endif; ?>
     <button class="btn btn-primary" data-open="#modal-contrib"><?= icon('plus') ?> Registrar contribuição</button></div><?php endif; ?>
 </div>

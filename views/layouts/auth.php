@@ -4,11 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(($title ?? 'Entrar') . ' · ' . $eventoNome) ?></title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23d42a42'/><path d='M16 7l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z' fill='white'/></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<?= favicon_tag() ?>
 <link rel="stylesheet" href="<?= asset('css/app.css') ?>">
+<?= theme_style() ?>
 <script>try{var t=localStorage.getItem('ns-theme');if(t){document.documentElement.dataset.theme=t}else if(matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.dataset.theme='dark'}}catch(e){}</script>
 </head>
 <body>
@@ -16,7 +14,7 @@
 <div class="auth">
   <section class="auth-hero">
     <div class="row">
-      <div class="brand-mark"><?= icon('gift') ?></div>
+      <?php if ($logo = Settings::get('escola_logo')): ?><img class="brand-logo" src="<?= e(base_path() . $logo) ?>" alt="Logo da escola" style="background:#fff;border-radius:6px;padding:4px"><?php else: ?><div class="brand-mark"><?= icon('gift') ?></div><?php endif; ?>
       <div><div class="brand-name"><?= e($eventoNome) ?></div><div class="brand-sub" style="color:rgba(255,255,255,.65)">Sistema de Gerenciamento · <?= e(Settings::get('evento_ano')) ?></div></div>
     </div>
     <div>

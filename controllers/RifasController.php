@@ -12,7 +12,7 @@ class RifasController extends Controller
             flash('error', 'Lote de rifas não encontrado.');
             redirect('rifas');
         }
-        if (Auth::isScoped() && (int) $l['turma_id'] !== Auth::turmaId()) {
+        if (!Auth::podeVerTurma((int) $l['turma_id'])) {
             Auth::deny('Você só pode visualizar as rifas da sua turma.');
         }
         return $l;
@@ -36,7 +36,7 @@ class RifasController extends Controller
         $this->view('rifas/index', [
             'title' => Auth::isScoped() ? 'Rifas da turma' : 'Rifas',
             'f' => $f, 'lotes' => Rifa::list($f), 'totais' => Rifa::totais($f['turma_id']), 'atencao' => Rifa::atencao($f['turma_id']),
-            'turmas' => Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome'),
+            'turmas' => array_values(array_filter(Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome'), fn($t) => Auth::podeVerTurma((int) $t['id']))),
             'resumo' => Auth::isScoped() ? [] : Rifa::resumoPorTurma(),
         ]);
     }
@@ -191,46 +191,63 @@ class RifasController extends Controller
             return;
         }
         csrf_verify();
-        $v = input_int('qtd_vendida');
-        $d = input_int('qtd_devolvida');
-        $p = input_int('qtd_perdida');
-        $entCents = input_money_cents('valor_entregue');
-        $errors = [];
-        if ($entCents === null) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
-        elseif ($v < 0 || $d < 0 || $p < 0 || $entCents < 0) $errors[] = 'Os valores não podem ser negativos.';
-        if ($v + $d + $p > (int) $l['quantidade']) $errors[] = 'Vendidas + devolvidas + perdidas ultrapassam as ' . $l['quantidade'] . ' rifas do lote.';
-        if (!input('prestacao_responsavel')) $errors[] = 'Informe quem da turma está acertando as contas.';
-        $minimoCents = Financeiro::toCents(Settings::get('rifa_valor_minimo', '0'));
-        if ($entCents !== null && $entCents > 0 && $entCents < $minimoCents) $errors[] = 'Valor abaixo do mínimo configurado (' . money(Settings::get('rifa_valor_minimo', '0')) . ').';
+        $dados = [
+            'qtd_vendida' => input('qtd_vendida'), 'qtd_devolvida' => input('qtd_devolvida'), 'qtd_perdida' => input('qtd_perdida'),
+            'valor_entregue' => input('valor_entregue'), 'prestacao_responsavel' => input('prestacao_responsavel'), 'observacoes' => input('observacoes'),
+        ];
+        $errors = Rifa::validarAcerto($l, $dados);
         if ($errors) $this->fail($errors, 'rifas/acerto', ['id' => $l['id']]);
-
-        $ent = money_from_cents($entCents);
-        $calc = Rifa::calcular($l, $v, $d, $p, $ent);
-        $novo = Rifa::statusAcerto($calc);
-        $resumo = Rifa::resumoAcerto($calc);
-        Database::transaction(function () use ($l, $v, $d, $p, $ent, $calc, $novo, $resumo) {
-            Database::update('lotes_rifas', (int) $l['id'], [
-                'qtd_vendida' => $v, 'qtd_devolvida' => $d, 'qtd_perdida' => $p,
-                'valor_esperado' => $calc['esperado'], 'valor_entregue' => $ent, 'diferenca' => $calc['diferenca'],
-                'data_prestacao' => $l['data_prestacao'] ?: today(), // a primeira data conta para a pontuação de prazo
-                'prestacao_responsavel' => input('prestacao_responsavel'), 'usuario_recebimento_id' => Auth::id(),
-                'status' => $novo, 'resolucao_divergencia' => null,
-                'conferido_por' => $novo === 'encerrado' ? Auth::id() : null, 'conferido_em' => $novo === 'encerrado' ? now() : null,
-                'observacoes' => trim(($l['observacoes'] ? $l['observacoes'] . "\n" : '') . (string) input('observacoes')) ?: null,
-                'atualizado_em' => now(),
-            ]);
-            Rifa::historico((int) $l['id'], 'Acerto de contas', $l['status'], $novo, sprintf(
-                '%s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, recebido %s · por %s%s',
-                $resumo, $v, $d, $p, money($calc['esperado']), money($ent), input('prestacao_responsavel'),
-                input('observacoes') ? ' · ' . input('observacoes') : ''
-            ));
-            Rifa::sincronizarFinanceiro(Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $l['id']]));
+        [$novo, $resumo, $fechado] = Database::transaction(fn() => Rifa::registrarAcerto($l, $dados));
+        flash($novo === 'encerrado' && !$fechado ? 'success' : 'warning', match (true) {
+            $novo !== 'encerrado' => "Acerto registrado com pendência: $resumo. Quando a turma trouxer o restante, faça o acerto de novo.",
+            $fechado => "Lote encerrado sem segunda prestação de contas: $resumo. A diferença ficou registrada no histórico.",
+            default => 'Tudo certo! O lote foi encerrado.',
         });
-        Audit::log('rifas', 'acerto_contas', (int) $l['id'], $l['codigo'] . ' · ' . money($ent) . ' · ' . $resumo);
-        flash($novo === 'encerrado' ? 'success' : 'warning', $novo === 'encerrado'
-            ? 'Tudo certo! O lote foi encerrado.'
-            : "Acerto registrado com pendência: $resumo. Quando a turma trouxer o restante, faça o acerto de novo.");
         redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    /** Prestação de contas de todas as turmas de uma vez: uma linha por lote em aberto. */
+    public function acertoGeral(): void
+    {
+        $this->exige('receber');
+        Rifa::sincronizarStatus();
+        $lotes = Database::all(
+            "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
+             WHERE r.status IN ('com_turma','atrasado','pendente') ORDER BY t.nome, r.codigo"
+        );
+        if (!is_post()) {
+            $this->view('rifas/acerto_geral', ['title' => 'Prestação de contas geral', 'lotes' => $lotes]);
+            return;
+        }
+        csrf_verify();
+        $linhas = is_array($_POST['lotes'] ?? null) ? $_POST['lotes'] : [];
+        $porId = array_column($lotes, null, 'id');
+        $selecionados = [];
+        $errors = [];
+        foreach ($linhas as $id => $dados) {
+            if (!is_array($dados) || empty($dados['incluir'])) continue;
+            $l = $porId[(int) $id] ?? null;
+            if (!$l) { $errors[] = 'Um dos lotes não aceita mais acerto. Recarregue a página.'; continue; }
+            $dados = array_map(fn($v) => is_string($v) ? trim($v) : $v, $dados);
+            foreach (Rifa::validarAcerto($l, $dados) as $err) $errors[] = "{$l['turma_nome']} ({$l['codigo']}): $err";
+            $selecionados[] = [$l, $dados];
+        }
+        if (!$selecionados && !$errors) $errors[] = 'Marque ao menos uma turma para prestar contas.';
+        if ($errors) $this->fail($errors, 'rifas/acerto-geral');
+
+        // Tudo ou nada: se um lote falhar, nenhum acerto é gravado.
+        $resultado = Database::transaction(function () use ($selecionados) {
+            $r = ['encerrado' => 0, 'pendente' => 0, 'diferenca' => 0];
+            foreach ($selecionados as [$l, $dados]) {
+                [$novo, , $fechado] = Rifa::registrarAcerto($l, $dados);
+                $r[$novo === 'encerrado' ? 'encerrado' : 'pendente']++;
+                if ($fechado) $r['diferenca']++;
+            }
+            return $r;
+        });
+        Audit::log('rifas', 'acerto_geral', null, count($selecionados) . ' lote(s) · ' . $resultado['encerrado'] . ' encerrado(s) · ' . $resultado['pendente'] . ' com pendência');
+        flash('success', 'Prestação de contas registrada para ' . count($selecionados) . ' lote(s): ' . $resultado['encerrado'] . ' encerrado(s)' . ($resultado['diferenca'] ? ' (' . $resultado['diferenca'] . ' com diferença registrada)' : '') . ($resultado['pendente'] ? ', ' . $resultado['pendente'] . ' com pendência' : '') . '.');
+        redirect('rifas');
     }
 
     /** Recalcula valores após alterações; retorna o status resultante. */

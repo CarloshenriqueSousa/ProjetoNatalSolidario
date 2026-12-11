@@ -89,6 +89,68 @@ class Rifa
         ];
     }
 
+    /** Valida os dados de um acerto de contas (tela individual ou geral). Retorna as mensagens de erro. */
+    public static function validarAcerto(array $l, array $d): array
+    {
+        $errors = [];
+        foreach (['qtd_vendida' => 'Vendidas', 'qtd_devolvida' => 'Devolvidas', 'qtd_perdida' => 'Perdidas'] as $k => $rotulo) {
+            $v = (string) ($d[$k] ?? '');
+            if ($v !== '' && !ctype_digit($v)) $errors[] = "\"$rotulo\" deve ser um número inteiro e não negativo.";
+        }
+        $v = (int) ($d['qtd_vendida'] ?? 0);
+        $dv = (int) ($d['qtd_devolvida'] ?? 0);
+        $p = (int) ($d['qtd_perdida'] ?? 0);
+        $entCents = parse_money_cents((string) ($d['valor_entregue'] ?? ''));
+        if ($entCents === null || abs($entCents) > 999999999999) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
+        elseif ($entCents < 0) $errors[] = 'Os valores não podem ser negativos.';
+        if ($v + $dv + $p > (int) $l['quantidade']) $errors[] = 'Vendidas + devolvidas + perdidas ultrapassam as ' . $l['quantidade'] . ' rifas do lote.';
+        if (trim((string) ($d['prestacao_responsavel'] ?? '')) === '') $errors[] = 'Informe quem da turma está acertando as contas.';
+        $minimoCents = Financeiro::toCents(Settings::get('rifa_valor_minimo', '0'));
+        if ($entCents !== null && $entCents > 0 && $entCents < $minimoCents) $errors[] = 'Valor abaixo do mínimo configurado (' . money(Settings::get('rifa_valor_minimo', '0')) . ').';
+        return $errors;
+    }
+
+    /**
+     * Grava um acerto já validado. Deve ser chamado dentro de Database::transaction().
+     * Sem a segunda prestação de contas (Configurações), o lote divergente encerra na hora com a diferença registrada.
+     * Retorna [status novo, resumo, encerrado sem segunda prestação?].
+     */
+    public static function registrarAcerto(array $l, array $d): array
+    {
+        $v = (int) ($d['qtd_vendida'] ?? 0);
+        $dv = (int) ($d['qtd_devolvida'] ?? 0);
+        $p = (int) ($d['qtd_perdida'] ?? 0);
+        $ent = money_from_cents((int) parse_money_cents((string) $d['valor_entregue']));
+        $resp = trim((string) $d['prestacao_responsavel']);
+        $obs = trim((string) ($d['observacoes'] ?? ''));
+        $calc = self::calcular($l, $v, $dv, $p, $ent);
+        $novo = self::statusAcerto($calc);
+        $resumo = self::resumoAcerto($calc);
+        $fechado = $novo === 'pendente' && Settings::get('rifa_segunda_prestacao', '0') !== '1';
+        $resolucao = null;
+        if ($fechado) {
+            $novo = 'encerrado';
+            $resolucao = Financeiro::toCents($calc['diferenca']) < 0 ? 'perdoada' : 'ressalvada';
+        }
+        Database::update('lotes_rifas', (int) $l['id'], [
+            'qtd_vendida' => $v, 'qtd_devolvida' => $dv, 'qtd_perdida' => $p,
+            'valor_esperado' => $calc['esperado'], 'valor_entregue' => $ent, 'diferenca' => $calc['diferenca'],
+            'data_prestacao' => $l['data_prestacao'] ?: today(), // a primeira data conta para a pontuação de prazo
+            'prestacao_responsavel' => $resp, 'usuario_recebimento_id' => Auth::id(),
+            'status' => $novo, 'resolucao_divergencia' => $resolucao,
+            'conferido_por' => $novo === 'encerrado' ? Auth::id() : null, 'conferido_em' => $novo === 'encerrado' ? now() : null,
+            'observacoes' => trim(($l['observacoes'] ? $l['observacoes'] . "\n" : '') . $obs) ?: null,
+            'atualizado_em' => now(),
+        ]);
+        self::historico((int) $l['id'], $fechado ? 'Acerto de contas (sem segunda prestação)' : 'Acerto de contas', $l['status'], $novo, sprintf(
+            '%s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, recebido %s · por %s%s',
+            $resumo, $v, $dv, $p, money($calc['esperado']), money($ent), $resp, $obs !== '' ? ' · ' . $obs : ''
+        ));
+        self::sincronizarFinanceiro(Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $l['id']]));
+        Audit::log('rifas', 'acerto_contas', (int) $l['id'], $l['codigo'] . ' · ' . money($ent) . ' · ' . $resumo);
+        return [$novo, $resumo, $fechado];
+    }
+
     /** Depois do acerto: tudo bate → encerrado; senão fica com pendência. */
     public static function statusAcerto(array $calculo): string
     {
@@ -119,7 +181,7 @@ class Rifa
         return match ($l['status']) {
             'disponivel' => Auth::canHandleRifas('entregar') ? ['Entregar à turma', 'rifas/ver', 'truck'] : null,
             'com_turma', 'atrasado' => Auth::canHandleRifas('receber') ? ['Acertar contas', 'rifas/acerto', 'receipt'] : null,
-            'pendente' => Auth::canHandleRifas('receber') ? ['Lançar o que falta', 'rifas/acerto', 'dollar'] : null,
+            'pendente' => Auth::canHandleRifas('receber') ? ['Lançar o que falta', 'rifas/acerto', 'dollar'] : null, // só existe com a segunda prestação ligada
             default => null,
         };
     }

@@ -13,7 +13,7 @@ $situacao = match ($st) {
     'com_turma'  => ['info', 'clock', 'Com a turma', 'Acerto de contas até ' . br_date($l['data_prevista']) . ' (faltam ' . max(0, days_between(today(), $l['data_prevista'])) . ' dia(s)).'],
     'atrasado'   => ['danger', 'alert', 'Prazo vencido', 'O prazo terminou em ' . br_date($l['data_prevista']) . ' (' . days_between($l['data_prevista'], today()) . ' dia(s) de atraso). Faça o acerto de contas ou prorrogue o prazo editando o lote.'],
     'pendente'   => ['warning', 'alert', 'Com pendência: ' . Rifa::resumoAcerto($calc), 'Quando a turma trouxer o restante, faça o acerto de novo.' . (Auth::isAdmin() ? ' Se não houver como receber, o diretor pode encerrar mesmo assim.' : '')],
-    'encerrado'  => ['success', 'check-circle', $l['resolucao_divergencia'] ? 'Encerrado pelo diretor' : 'Tudo certo', $l['resolucao_divergencia'] === 'perdoada' ? 'A diferença foi perdoada; não há valor a cobrar.' : ($l['resolucao_divergencia'] ? 'A diferença foi aceita com justificativa (veja o histórico).' : 'As contas bateram e o lote foi encerrado.')],
+    'encerrado'  => ['success', 'check-circle', $l['resolucao_divergencia'] ? 'Encerrado com diferença' : 'Tudo certo', $l['resolucao_divergencia'] === 'perdoada' ? 'O lote foi encerrado com falta de valor; não há valor a cobrar (veja o histórico).' : ($l['resolucao_divergencia'] ? 'O lote foi encerrado com diferença registrada (veja o histórico).' : 'As contas bateram e o lote foi encerrado.')],
     default      => null,
 };
 ?>

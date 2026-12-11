@@ -8,7 +8,7 @@
 class UsuariosController extends Controller
 {
     /** Módulos que podem ser liberados para sub-administradores. */
-    public const MODULOS_SUBADMIN = ['turmas', 'usuarios', 'estoque', 'rifas', 'financeiro', 'patrocinio', 'familias', 'pontuacao', 'relatorios', 'configuracoes', 'auditoria'];
+    public const MODULOS_SUBADMIN = ['turmas', 'usuarios', 'estoque', 'rifas', 'financeiro', 'patrocinio', 'familias', 'metas', 'pontuacao', 'relatorios', 'configuracoes', 'auditoria'];
 
     public function index(): void
     {
@@ -47,6 +47,7 @@ class UsuariosController extends Controller
         if ($u && $u['perfil'] === 'admin' && !Auth::isAdmin()) Auth::deny();
         if ($u && $u['perfil'] === 'subadmin' && !Auth::isAdmin()) Auth::deny('Somente o diretor pode editar sub-administradores.');
         $perms = [];
+        $acompanha = $u ? array_map('intval', array_column(Database::all('SELECT turma_id FROM usuario_turmas WHERE usuario_id = :u', [':u' => $id]), 'turma_id')) : [];
         if ($u) foreach (Database::all('SELECT modulo, nivel FROM permissoes WHERE usuario_id = :u', [':u' => $id]) as $r) $perms[$r['modulo']] = $r['nivel'];
         $this->view('usuarios/form', [
             'title'  => $u ? 'Editar usuário' : 'Novo usuário',
@@ -54,6 +55,7 @@ class UsuariosController extends Controller
             'perms'  => $perms,
             'turmas' => Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome'),
             'turmaPre' => input_int('turma_id'),
+            'acompanha' => $acompanha,
         ]);
     }
 
@@ -71,7 +73,12 @@ class UsuariosController extends Controller
 
         $errors = $this->required(['nome' => 'Nome', 'email' => 'E-mail']);
         if (!filter_var(input('email'), FILTER_VALIDATE_EMAIL)) $errors[] = 'Informe um e-mail válido.';
-        if (!in_array($perfil, ['admin', 'subadmin', 'coleta', 'turma'], true)) $errors[] = 'Perfil inválido.';
+        if (!in_array($perfil, ['admin', 'subadmin', 'coleta', 'turma', 'organizador'], true)) $errors[] = 'Perfil inválido.';
+        if ($perfil === 'organizador' && !Auth::perfilHabilitado('organizador') && ($atual['perfil'] ?? '') !== 'organizador') $errors[] = 'As contas de 3º ano estão desligadas nas Configurações.';
+        $turmasValidas = array_map('intval', array_column(Database::all('SELECT id FROM turmas'), 'id'));
+        $acompanha = array_values(array_unique(array_intersect(array_map('intval', (array) ($_POST['acompanha'] ?? [])), $turmasValidas)));
+        if ($perfil === 'organizador' && !input_int('turma_id')) $errors[] = 'Informe a turma de 3º ano desta conta.';
+        if ($perfil === 'organizador' && !$acompanha) $errors[] = 'Escolha as turmas que estão sob a organização desta conta.';
         if ($perfil === 'admin' && (!$atual || $atual['perfil'] !== 'admin')) $errors[] = 'O sistema possui apenas uma conta de Administrador (diretor).';
         if ($perfil === 'subadmin' && !Auth::isAdmin()) $errors[] = 'Somente o diretor pode criar sub-administradores.';
         if (in_array($perfil, ['coleta', 'turma'], true) && !input_int('turma_id')) $errors[] = 'Vincule o usuário a uma turma.';
@@ -89,7 +96,7 @@ class UsuariosController extends Controller
             'email'    => strtolower((string) input('email')),
             'telefone' => $telefone,
             'perfil'   => $perfil,
-            'turma_id' => in_array($perfil, ['coleta', 'turma'], true) ? input_int('turma_id') : null,
+            'turma_id' => in_array($perfil, ['coleta', 'turma', 'organizador'], true) ? input_int('turma_id') : null,
             'atualizado_em' => now(),
         ];
         if (Auth::isAdmin() && $perfil !== 'admin') {
@@ -98,13 +105,20 @@ class UsuariosController extends Controller
         }
         if ($senha !== '') $data['senha_hash'] = password_hash($senha, PASSWORD_DEFAULT);
 
-        Database::transaction(function () use (&$id, $data, $perfil) {
+        Database::transaction(function () use (&$id, $data, $perfil, $acompanha) {
             if ($id) {
                 Database::update('usuarios', $id, $data);
             } else {
                 $data['ativo'] = 1;
                 $data['criado_em'] = now();
                 $id = Database::insert('usuarios', $data);
+            }
+            Database::run('DELETE FROM usuario_turmas WHERE usuario_id = :u', [':u' => $id]);
+            if ($perfil === 'organizador') {
+                // A própria turma do 3º ano também fica visível.
+                foreach (array_unique(array_merge([(int) $data['turma_id']], $acompanha)) as $t) {
+                    Database::insert('usuario_turmas', ['usuario_id' => $id, 'turma_id' => $t]);
+                }
             }
             if (Auth::isAdmin()) {
                 Database::run('DELETE FROM permissoes WHERE usuario_id = :u', [':u' => $id]);
