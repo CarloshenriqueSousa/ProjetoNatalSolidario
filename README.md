@@ -1,6 +1,6 @@
 # 🎄 Natal Solidário — Sistema de Gerenciamento
 
-Sistema web para gerenciar o **Natal Solidário**: arrecadação de doações por turma, kits e cestas (cestas, roupas e brinquedos) com validade das cestas, rifas com acerto de contas, financeiro com divisão turma/escola, patrocínios, cestas por escola e entrega às famílias, pontuação e ranking, relatórios (PDF/Excel/CSV) e auditoria completa.
+Sistema web para gerenciar o **Natal Solidário**: arrecadação de doações por turma, kits e cestas (cestas, roupas e brinquedos) com validade das cestas, rifas com acerto de contas, financeiro com prêmios às turmas (uma turma ou compartilhado entre salas), patrocínios, cestas por escola e entrega às famílias, pontuação e ranking, relatórios (PDF/Excel/CSV) e auditoria completa.
 
 Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CSS3 + JavaScript vanilla**: sem frameworks e sem bibliotecas de interface. Funciona com **MySQL/MariaDB (XAMPP)** ou **SQLite** (para testar sem servidor de banco).
 

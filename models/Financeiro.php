@@ -1,6 +1,6 @@
 <?php
 /**
- * Financeiro: entradas, saídas, divisão percentual turma/escola e saldo.
+ * Financeiro: entradas, saídas e saldo. Todo o dinheiro fica com a escola; as turmas recebem por prêmios.
  */
 class Financeiro
 {
@@ -85,22 +85,6 @@ class Financeiro
         return $cats['entrada'][$c] ?? $cats['saida'][$c] ?? self::CATEGORIAS['entrada'][$c] ?? self::CATEGORIAS['saida'][$c] ?? $c;
     }
 
-    /** Categorias de entrada sobre as quais se aplica a divisão turma/escola (escolhidas pelo diretor). */
-    public static function categoriasDivisao(): array
-    {
-        return array_values(array_intersect(Settings::json('divisao_categorias'), array_keys(self::categorias()['entrada'])));
-    }
-
-    /** Condição SQL "categoria IN (...)" com as categorias da divisão (nunca vazia). */
-    private static function divisaoSql(array &$params): string
-    {
-        $cats = self::categoriasDivisao();
-        if (!$cats) return '1=0';
-        $ph = [];
-        foreach ($cats as $i => $c) { $ph[] = ":dc$i"; $params[":dc$i"] = $c; }
-        return 'categoria IN (' . implode(', ', $ph) . ')';
-    }
-
     public static function list(array $f = []): array
     {
         $w = ['1=1'];
@@ -132,93 +116,32 @@ class Financeiro
             $params[':ate'] = $f['ate'];
         }
         $movs = Database::all(
-            'SELECT tipo, categoria, valor, turma_id FROM financeiro' . ($where ? ' WHERE ' . implode(' AND ', $where) : ''),
+            'SELECT tipo, categoria, valor FROM financeiro' . ($where ? ' WHERE ' . implode(' AND ', $where) : ''),
             $params
         );
-        $entradasCents = $saidasCents = $rifasCents = $divididoCents = $repassesCents = 0;
-        $divisao = self::categoriasDivisao();
-        $divididoPorTurma = [];
+        $entradasCents = $saidasCents = $rifasCents = $repassesCents = $premiosCents = 0;
         foreach ($movs as $mov) {
             $cents = self::toCents($mov['valor']);
             if ($mov['tipo'] === 'entrada') {
                 $entradasCents += $cents;
                 if ($mov['categoria'] === 'rifas') $rifasCents += $cents;
-                if (in_array($mov['categoria'], $divisao, true)) {
-                    $divididoCents += $cents;
-                    $chaveTurma = $mov['turma_id'] === null ? 'sem_turma' : (string) $mov['turma_id'];
-                    $divididoPorTurma[$chaveTurma] = ($divididoPorTurma[$chaveTurma] ?? 0) + $cents;
-                }
             } elseif ($mov['tipo'] === 'saida') {
                 $saidasCents += $cents;
-                if ($mov['categoria'] === 'repasse') $repassesCents += $cents;
+                if ($mov['categoria'] === 'repasse') $repassesCents += $cents; // repasses antigos, anteriores ao fim da divisão
+                if ($mov['categoria'] === 'premio') $premiosCents += $cents;
             }
         }
-        $partesCents = ['turma' => 0, 'escola' => 0];
-        foreach ($divididoPorTurma as $valorTurmaCents) {
-            $partesTurma = self::dividirCents($valorTurmaCents);
-            $partesCents['turma'] += $partesTurma['turma'];
-            $partesCents['escola'] += $partesTurma['escola'];
-        }
-        $outrasCents = $entradasCents - $divididoCents;
-        $gastosEscolaCents = $saidasCents - $repassesCents;
         $saldoCents = $entradasCents - $saidasCents;
-        $saldoEscolaCents = $partesCents['escola'] + $outrasCents - $gastosEscolaCents;
-
         return [
             'entradas'     => self::fromCents($entradasCents),
             'saidas'       => self::fromCents($saidasCents),
             'saldo'        => self::fromCents($saldoCents),
             'rifas'        => self::fromCents($rifasCents),
-            'dividido'     => self::fromCents($divididoCents),
-            'outras'       => self::fromCents($outrasCents),
-            'perc_turma'   => Settings::float('perc_turma'),
-            'perc_escola'  => Settings::float('perc_escola'),
-            'parte_turmas' => self::fromCents($partesCents['turma']),
-            'parte_escola' => self::fromCents($partesCents['escola'] + $outrasCents),
             'repasses'     => self::fromCents($repassesCents),
-            'repasse_pendente' => self::fromCents(max(0, $partesCents['turma'] - $repassesCents)),
-            'gastos_escola'=> self::fromCents($gastosEscolaCents),
-            'saldo_escola' => self::fromCents($saldoEscolaCents),
+            'premios'      => self::fromCents($premiosCents),
+            // Sem divisão por turma, o saldo inteiro é da escola.
+            'saldo_escola' => self::fromCents($saldoCents),
         ];
-    }
-
-    /** Divisão por turma: arrecadado nas categorias da divisão × percentual da turma. */
-    public static function divisaoPorTurma(array $f = []): array
-    {
-        $totais = [];
-        $params = [];
-        $where = ["turma_id IS NOT NULL AND ((tipo = 'entrada' AND " . self::divisaoSql($params) . ") OR (tipo = 'saida' AND categoria = 'repasse'))"];
-        if (!empty($f['de'])) {
-            $where[] = 'data >= :de';
-            $params[':de'] = $f['de'];
-        }
-        if (!empty($f['ate'])) {
-            $where[] = 'data <= :ate';
-            $params[':ate'] = $f['ate'];
-        }
-        foreach (Database::all('SELECT turma_id, tipo, categoria, valor FROM financeiro WHERE ' . implode(' AND ', $where), $params) as $mov) {
-            $id = (int) $mov['turma_id'];
-            $totais[$id] ??= ['arrecadado' => 0, 'repassado' => 0];
-            $key = $mov['tipo'] === 'entrada' ? 'arrecadado' : 'repassado';
-            $totais[$id][$key] += self::toCents($mov['valor']);
-        }
-        // Turmas ativas + inativas que ainda têm valores, para a divisão bater com o resumo geral.
-        $rows = array_values(array_filter(
-            Database::all('SELECT id, nome, ativo FROM turmas ORDER BY nome'),
-            fn($t) => (int) $t['ativo'] === 1 || isset($totais[(int) $t['id']])
-        ));
-        foreach ($rows as &$r) {
-            $totaisDaTurma = $totais[(int) $r['id']] ?? ['arrecadado' => 0, 'repassado' => 0];
-            $divisao = self::dividirCents($totaisDaTurma['arrecadado']);
-            $r['arrecadado'] = self::fromCents($totaisDaTurma['arrecadado']);
-            $r['repassado'] = self::fromCents($totaisDaTurma['repassado']);
-            $r['parte_turma'] = self::fromCents($divisao['turma']);
-            $r['parte_escola'] = self::fromCents($divisao['escola']);
-            $r['a_repassar'] = self::fromCents(max(0, $divisao['turma'] - $totaisDaTurma['repassado']));
-        }
-        unset($r);
-        usort($rows, fn($a, $b) => self::toCents($b['arrecadado']) <=> self::toCents($a['arrecadado']));
-        return $rows;
     }
 
     public static function porCategoria(string $tipo): array
@@ -256,31 +179,6 @@ class Financeiro
             ];
         }
         return $out;
-    }
-
-    public static function repassePendenteTurmaCents(int $turmaId): int
-    {
-        $params = [':id' => $turmaId];
-        $totais = Database::all(
-            "SELECT tipo, categoria, valor FROM financeiro
-             WHERE turma_id = :id AND ((tipo = 'entrada' AND " . self::divisaoSql($params) . ") OR (tipo = 'saida' AND categoria = 'repasse'))",
-            $params
-        );
-        $arrecadado = $repassado = 0;
-        foreach ($totais as $mov) {
-            if ($mov['tipo'] === 'entrada') $arrecadado += self::toCents($mov['valor']);
-            else $repassado += self::toCents($mov['valor']);
-        }
-        $parteTurma = self::dividirCents($arrecadado)['turma'];
-        return max(0, $parteTurma - $repassado);
-    }
-
-    /** Split the share in integer cents and assign any rounding cent to the school. */
-    public static function dividirCents(int $totalCents): array
-    {
-        $percentualCent = (int) round(Settings::float('perc_turma') * 100, 0, PHP_ROUND_HALF_UP);
-        $turmaCents = intdiv($totalCents * $percentualCent + 5000, 10000);
-        return ['turma' => $turmaCents, 'escola' => $totalCents - $turmaCents];
     }
 
     public static function toCents($amount): int

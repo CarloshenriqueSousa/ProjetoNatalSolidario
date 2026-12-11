@@ -75,14 +75,5 @@ $assert(count($r['secoes'][1]['linhas']) === 1, 'lista de lotes mostra só a tur
 $geral = Relatorio::build('rifas', []);
 $assert($geral['resumo'][0][1] === '150' && count($geral['secoes'][0]['linhas']) === 2, 'relatório sem filtro continua com todas as turmas');
 
-/* ---- Financeiro: divisão inclui turma inativa que tem valores ---- */
-Database::insert('financeiro', ['tipo' => 'entrada', 'categoria' => 'rifas', 'descricao' => 'Rifas B', 'valor' => '100.00', 'data' => today(), 'turma_id' => $turmaB, 'criado_em' => now()]);
-Database::update('turmas', $turmaB, ['ativo' => 0]);
-Database::insert('turmas', ['nome' => 'Turma C inativa sem valores', 'ativo' => 0, 'criado_em' => now()]);
-$divisao = array_column(Financeiro::divisaoPorTurma(), 'arrecadado', 'nome');
-$assert(($divisao['Turma B'] ?? null) === '100.00', 'divisão por turma mostra turma inativa que ainda tem valores');
-$assert(!isset($divisao['Turma C inativa sem valores']), 'divisão por turma esconde turma inativa sem valores');
-$assert(Financeiro::repassePendenteTurmaCents($turmaB) > 0, 'turma inativa continua com saldo a receber de repasse');
-
 printf("\n%d passed, %d failed\n", $passed, $failed);
 exit($failed === 0 ? 0 : 1);

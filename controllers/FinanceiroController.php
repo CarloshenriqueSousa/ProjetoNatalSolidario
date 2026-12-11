@@ -1,6 +1,6 @@
 <?php
 /**
- * Financeiro — entradas, saídas, divisão percentual turma/escola, gastos adicionais e saldo final.
+ * Financeiro — entradas, saídas, prêmios às turmas, gastos adicionais e saldo final.
  */
 class FinanceiroController extends Controller
 {
@@ -13,7 +13,6 @@ class FinanceiroController extends Controller
             'f'        => $f,
             'movs'     => Financeiro::list($f),
             'resumo'   => Financeiro::resumo(),
-            'divisao'  => Financeiro::divisaoPorTurma(),
             'entCat'   => Financeiro::porCategoria('entrada'),
             'saiCat'   => Financeiro::porCategoria('saida'),
             'fluxo'    => Financeiro::fluxo(30),
@@ -34,7 +33,7 @@ class FinanceiroController extends Controller
         if (!isset(Financeiro::categorias()[$tipo][$cat])) $errors[] = 'Selecione uma categoria válida.';
         if ($cat === 'rifas') $errors[] = 'Entradas de rifas são lançadas automaticamente pela prestação de contas.';
         if ($cat === 'patrocinio') $errors[] = 'Registre contribuições em dinheiro pelo módulo Patrocínio.';
-        if ($cat === 'repasse') $errors[] = 'Use a ação “Repassar” na divisão por turma para registrar repasses.';
+        if ($cat === 'repasse') $errors[] = 'Repasses às turmas não são mais usados. Use “Distribuir prêmio”.';
         if ($cat === 'premio') $errors[] = 'Use a ação “Distribuir prêmio” para registrar prêmios.';
         $valorCents = input_money_cents('valor');
         if ($valorCents === null) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
@@ -69,42 +68,6 @@ class FinanceiroController extends Controller
             Audit::log('financeiro', 'novo_lancamento', $id, "$tipo · {$data['descricao']} · " . money($data['valor']));
         }
         flash('success', ($tipo === 'entrada' ? 'Entrada' : 'Saída') . ' de ' . money($data['valor']) . ' registrada.');
-        redirect('financeiro');
-    }
-
-    public function repasse(): void
-    {
-        Auth::require('financeiro', 'editar');
-        $this->post();
-        $tid = input_int('turma_id');
-        $valorCents = input_money_cents('valor');
-        if ($tid <= 0 || $valorCents === null || $valorCents <= 0) {
-            flash('error', 'Informe a turma e um valor válido.');
-            redirect('financeiro');
-        }
-        try {
-            [$id, $nomeTurma] = Database::transaction(function () use ($tid, $valorCents): array {
-                $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
-                // Turma desativada ainda pode ter valores a receber: o limite é o saldo pendente abaixo.
-                $t = Database::one('SELECT nome FROM turmas WHERE id = :id' . $lock, [':id' => $tid]);
-                if (!$t) throw new DomainException('Turma não encontrada.');
-                $pendenteCents = Financeiro::repassePendenteTurmaCents($tid);
-                if ($valorCents > $pendenteCents) {
-                    throw new DomainException('O valor do repasse excede o saldo pendente da turma.');
-                }
-                $id = Database::insert('financeiro', [
-                    'tipo' => 'saida', 'categoria' => 'repasse', 'descricao' => 'Repasse à turma ' . $t['nome'],
-                    'valor' => money_from_cents($valorCents), 'data' => today(), 'turma_id' => $tid,
-                    'observacoes' => input('observacoes'), 'usuario_id' => Auth::id(), 'criado_em' => now(),
-                ]);
-                return [$id, $t['nome']];
-            });
-        } catch (DomainException $e) {
-            flash('error', $e->getMessage());
-            redirect('financeiro');
-        }
-        Audit::log('financeiro', 'repasse_turma', $id, $nomeTurma . ' ' . money(money_from_cents($valorCents)));
-        flash('success', 'Repasse de ' . money(money_from_cents($valorCents)) . ' para ' . $nomeTurma . ' registrado.');
         redirect('financeiro');
     }
 

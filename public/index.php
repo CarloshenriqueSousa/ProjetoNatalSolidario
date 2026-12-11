@@ -58,7 +58,6 @@ $routes = [
     'financeiro'            => ['FinanceiroController', 'index'],
     'financeiro/salvar'     => ['FinanceiroController', 'salvar'],
     'financeiro/excluir'    => ['FinanceiroController', 'excluir'],
-    'financeiro/repasse'    => ['FinanceiroController', 'repasse'],
     'financeiro/premio'     => ['FinanceiroController', 'premio'],
     'financeiro/excluir-premio' => ['FinanceiroController', 'excluirPremio'],
 

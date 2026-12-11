@@ -1,5 +1,5 @@
 <?php $edit = Auth::can('configuracoes', 'editar'); $dis = $edit ? '' : 'disabled'; $v = fn($k) => e($cfg[$k] ?? '');
-$finCats = Financeiro::categorias(); $divCats = Financeiro::categoriasDivisao(); ?>
+$finCats = Financeiro::categorias(); ?>
 <div class="page-head">
   <div><div class="eyebrow"><?= icon('settings', 'icon-sm') ?> Regras do evento</div><h1>Configurações</h1><p>Altere valores, prazos, percentuais e critérios sem precisar modificar o sistema.</p></div>
   <div class="page-actions"><a class="btn btn-secondary" href="<?= url('pontuacao/regras') ?>"><?= icon('trophy') ?> Pontuação e metas</a></div>
@@ -47,15 +47,6 @@ $finCats = Financeiro::categorias(); $divCats = Financeiro::categoriasDivisao();
         <label class="switch col-6"><input type="checkbox" name="cfg[rifa_usar_numeracao]" value="1" <?= checked($cfg['rifa_usar_numeracao'] === '1') ?> <?= $dis ?>><span class="track"></span> Usar numeração inicial/final (verificação)</label>
       </div></div>
 
-    <div class="card"><div class="card-head"><div><h3>Divisão dos recursos</h3><p>Percentuais e categorias de entrada divididas entre turma e escola</p></div><?= icon('pie', 'muted') ?></div>
-      <div class="card-body form-grid">
-        <div class="field col-6"><label class="req">Percentual destinado à turma</label><div class="input-group"><input type="number" step="0.5" min="0" max="100" id="pt" name="cfg[perc_turma]" value="<?= $v('perc_turma') ?>" data-perc-pair="#pe" <?= $dis ?>><span class="addon end">%</span></div></div>
-        <div class="field col-6"><label class="req">Percentual destinado à escola / organização</label><div class="input-group"><input type="number" step="0.5" min="0" max="100" id="pe" name="cfg[perc_escola]" value="<?= $v('perc_escola') ?>" <?= $dis ?>><span class="addon end">%</span></div></div>
-        <div class="field col-12"><label>Categorias de entrada divididas</label><input type="hidden" name="_divisao" value="1">
-          <div class="row" style="flex-wrap:wrap;gap:8px 18px"><?php foreach ($finCats['entrada'] as $k => $l): ?><label class="check small"><input type="checkbox" name="div_cat[]" value="<?= e($k) ?>" <?= checked(in_array($k, $divCats, true)) ?> <?= $dis ?>> <?= e($l) ?></label><?php endforeach; ?></div>
-          <span class="hint">As entradas das categorias marcadas são divididas pelos percentuais acima; as demais ficam inteiras com a escola.</span></div>
-      </div></div>
-
     <div class="card"><div class="card-head"><div><h3>Categorias do financeiro</h3><p>Renomeie, adicione ou remova as categorias usadas nos lançamentos</p></div><?= icon('wallet', 'muted') ?></div>
       <div class="card-body"><input type="hidden" name="_fin_cat" value="1"><div class="grid grid-2">
         <?php foreach (['entrada' => 'Entradas', 'saida' => 'Saídas'] as $tipo => $titulo): ?>
@@ -71,7 +62,7 @@ $finCats = Financeiro::categorias(); $divCats = Financeiro::categoriasDivisao();
         </div>
         <?php endforeach; ?>
       </div>
-      <p class="xs muted mt-2">Categorias com lançamentos não podem ser removidas. Rifas, Patrocínio, Repasse e Prêmio são lançadas automaticamente pelo sistema.</p></div></div>
+      <p class="xs muted mt-2">Categorias com lançamentos não podem ser removidas. Rifas, Patrocínio e Prêmio são lançadas automaticamente pelo sistema (Repasse fica só para lançamentos antigos).</p></div></div>
 
     <div class="card"><div class="card-head"><div><h3>Estoque e lotes</h3><p>Validade das cestas básicas, categorias e contabilização dos lotes</p></div><?= icon('box', 'muted') ?></div>
       <div class="card-body form-grid">

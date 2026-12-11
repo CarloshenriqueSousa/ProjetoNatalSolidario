@@ -136,14 +136,14 @@ $assert(Financeiro::dividirPremio(5000, [$t2]) === [$t2 => 5000], 'prêmio de um
 Settings::set('fin_categorias', json_encode(['entrada' => ['doacao' => 'Doação'], 'saida' => ['compras' => 'Compras']]));
 $assert(isset(Financeiro::categorias()['saida']['premio']), 'a categoria Prêmio é do sistema e não some com categorias personalizadas');
 $saldoAntes = Financeiro::toCents(Financeiro::resumo()['saldo_escola']);
-$pendenteAntes = Financeiro::repassePendenteTurmaCents($t1);
 foreach ($partes as $tid => $c) {
     Database::insert('financeiro', ['tipo' => 'saida', 'categoria' => 'premio', 'premio_grupo' => str_repeat('a', 32), 'turma_id' => $tid, 'descricao' => 'Prêmio: Destaque', 'valor' => money_from_cents($c), 'data' => today(), 'criado_em' => now()]);
 }
 $premios = Financeiro::premios();
 $assert(count($premios) === 1 && $premios[0]['modo'] === 'compartilhado' && $premios[0]['total'] === '100.00' && count($premios[0]['turmas']) === 3, 'prêmio aparece agrupado com as salas e o total');
 $assert($saldoAntes - Financeiro::toCents(Financeiro::resumo()['saldo_escola']) === 10000, 'o prêmio sai do saldo da escola');
-$assert(Financeiro::repassePendenteTurmaCents($t1) === $pendenteAntes && Financeiro::toCents(Financeiro::resumo()['repasses']) === 0, 'prêmio não conta como repasse da parte da turma');
+$assert(Financeiro::resumo()['premios'] === '100.00' && Financeiro::resumo()['repasses'] === '0.00', 'resumo separa os prêmios (não são repasses)');
+$assert(!method_exists(Financeiro::class, 'divisaoPorTurma') && !isset(Settings::DEFAULTS['perc_turma']), 'a divisão por turma foi retirada');
 
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);
