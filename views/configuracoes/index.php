@@ -71,7 +71,7 @@ $finCats = Financeiro::categorias(); $divCats = Financeiro::categoriasDivisao();
         </div>
         <?php endforeach; ?>
       </div>
-      <p class="xs muted mt-2">Categorias com lançamentos não podem ser removidas. Rifas, Patrocínio e Repasse são lançadas automaticamente pelo sistema.</p></div></div>
+      <p class="xs muted mt-2">Categorias com lançamentos não podem ser removidas. Rifas, Patrocínio, Repasse e Prêmio são lançadas automaticamente pelo sistema.</p></div></div>
 
     <div class="card"><div class="card-head"><div><h3>Estoque e lotes</h3><p>Validade das cestas básicas, categorias e contabilização dos lotes</p></div><?= icon('box', 'muted') ?></div>
       <div class="card-body form-grid">

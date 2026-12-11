@@ -18,12 +18,53 @@ class Financeiro
             'material'   => 'Material e impressão',
             'evento_out' => 'Estrutura do evento',
             'repasse'    => 'Repasse às turmas',
+            'premio'     => 'Prêmio às turmas',
             'outros_out' => 'Gastos adicionais',
         ],
     ];
 
     /** Categorias lançadas automaticamente pelo sistema: não podem ser removidas pelo diretor. */
-    public const SISTEMA = ['entrada' => ['rifas', 'patrocinio'], 'saida' => ['repasse']];
+    public const SISTEMA = ['entrada' => ['rifas', 'patrocinio'], 'saida' => ['repasse', 'premio']];
+
+    /** Prêmio: uma única turma recebe tudo, ou o valor é dividido igualmente entre as salas escolhidas. */
+    public const PREMIO_MODOS = ['unica' => 'Uma única turma', 'compartilhado' => 'Compartilhado entre salas'];
+
+    /**
+     * Divide o prêmio em centavos inteiros, em partes iguais; os centavos que sobram
+     * vão um a um para as primeiras turmas. Retorna [turma_id => centavos].
+     */
+    public static function dividirPremio(int $totalCents, array $turmaIds): array
+    {
+        $n = count($turmaIds);
+        if ($n === 0) throw new InvalidArgumentException('Escolha ao menos uma turma.');
+        $base = intdiv($totalCents, $n);
+        $sobra = $totalCents - $base * $n;
+        $out = [];
+        foreach (array_values($turmaIds) as $i => $id) $out[(int) $id] = $base + ($i < $sobra ? 1 : 0);
+        return $out;
+    }
+
+    /** Prêmios distribuídos, um por distribuição, com as turmas e o valor de cada uma. */
+    public static function premios(): array
+    {
+        $grupos = [];
+        foreach (Database::all(
+            "SELECT f.*, t.nome AS turma_nome FROM financeiro f LEFT JOIN turmas t ON t.id = f.turma_id
+             WHERE f.categoria = 'premio' AND f.premio_grupo IS NOT NULL ORDER BY f.data DESC, f.id"
+        ) as $m) {
+            $g = &$grupos[$m['premio_grupo']];
+            $g ??= ['grupo' => $m['premio_grupo'], 'descricao' => $m['descricao'], 'observacoes' => $m['observacoes'], 'data' => $m['data'], 'total' => 0, 'turmas' => []];
+            $g['total'] += self::toCents($m['valor']);
+            $g['turmas'][] = ['nome' => $m['turma_nome'] ?? '—', 'valor' => $m['valor']];
+            unset($g);
+        }
+        foreach ($grupos as &$g) {
+            $g['modo'] = count($g['turmas']) > 1 ? 'compartilhado' : 'unica';
+            $g['total'] = self::fromCents($g['total']);
+        }
+        unset($g);
+        return array_values($grupos);
+    }
 
     /** Categorias em uso: as definidas pelo diretor nas Configurações ou, sem personalização, as padrão. */
     public static function categorias(): array

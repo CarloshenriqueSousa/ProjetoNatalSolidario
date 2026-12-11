@@ -21,6 +21,7 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
       </div>
     <?php endif; ?>
     <?php if ($edit): ?>
+      <button class="btn btn-secondary" data-open="#modal-premio" data-fill='<?= e(json_encode(['modo' => 'unica', 'nome' => '', 'valor' => '', 'turma_id' => '', 'turmas[]' => [], 'data' => today(), 'observacoes' => ''])) ?>'><?= icon('trophy') ?> Distribuir prêmio</button>
       <button class="btn btn-secondary" data-open="#modal-lanc" data-fill='<?= e(json_encode(['id' => '', 'tipo' => 'saida', 'categoria' => array_key_first($manuais['saida']) ?? '', 'descricao' => '', 'valor' => '', 'data' => today(), 'turma_id' => '', 'evento_tipo' => '', 'observacoes' => ''])) ?>'><?= icon('arrow-up') ?> Nova saída</button>
       <button class="btn btn-primary" data-open="#modal-lanc" data-fill='<?= e(json_encode(['id' => '', 'tipo' => 'entrada', 'categoria' => array_key_first($manuais['entrada']) ?? '', 'descricao' => '', 'valor' => '', 'data' => today(), 'turma_id' => '', 'evento_tipo' => '', 'observacoes' => ''])) ?>'><?= icon('arrow-down') ?> Nova entrada</button>
     <?php endif; ?>
@@ -62,6 +63,7 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
 <div class="tabs" data-tabs>
   <button data-tab="tab-lanc" class="active"><?= icon('receipt', 'icon-sm') ?> Lançamentos</button>
   <button data-tab="tab-div"><?= icon('pie', 'icon-sm') ?> Divisão por turma</button>
+  <button data-tab="tab-premios"><?= icon('trophy', 'icon-sm') ?> Prêmios</button>
   <button data-tab="tab-cat"><?= icon('chart', 'icon-sm') ?> Por categoria</button>
 </div>
 
@@ -79,7 +81,7 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
     <table class="table" id="tbl-fin" data-sortable>
       <thead><tr><th data-sort>Data</th><th data-sort>Descrição</th><th data-sort>Categoria</th><th data-sort>Turma</th><th data-sort="num" class="num">Valor</th><th>Origem</th><th></th></tr></thead>
       <tbody>
-      <?php $totCents = 0; foreach ($movs as $m): $totCents += ($m['tipo'] === 'entrada' ? 1 : -1) * Financeiro::toCents($m['valor']); $auto = $m['lote_rifa_id'] || $m['patrocinio_id']; $locked = $auto || ($m['tipo'] === 'saida' && $m['categoria'] === 'repasse'); ?>
+      <?php $totCents = 0; foreach ($movs as $m): $totCents += ($m['tipo'] === 'entrada' ? 1 : -1) * Financeiro::toCents($m['valor']); $auto = $m['lote_rifa_id'] || $m['patrocinio_id']; $locked = $auto || ($m['tipo'] === 'saida' && in_array($m['categoria'], ['repasse', 'premio'], true)); ?>
         <tr>
           <td class="small nowrap" data-value="<?= e($m['data']) ?>"><?= br_date($m['data']) ?></td>
           <td><div class="cell-title"><?= e($m['descricao']) ?></div><?php if ($m['evento_tipo']): ?><div class="cell-sub">Evento: <?= e($m['evento_tipo']) ?></div><?php endif; ?><?php if ($m['observacoes']): ?><div class="cell-sub"><?= e($m['observacoes']) ?></div><?php endif; ?></td>
@@ -90,7 +92,7 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
           <td class="actions"><?php if ($edit && !$locked): ?>
             <button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-lanc" data-fill='<?= e(json_encode(['id' => $m['id'], 'tipo' => $m['tipo'], 'categoria' => $m['categoria'], 'descricao' => $m['descricao'], 'valor' => str_replace('.', ',', Financeiro::fromCents(Financeiro::toCents($m['valor']))), 'data' => $m['data'], 'turma_id' => $m['turma_id'], 'evento_tipo' => $m['evento_tipo'], 'observacoes' => $m['observacoes']])) ?>'><?= icon('edit') ?></button>
             <form method="post" action="<?= url('financeiro/excluir') ?>" style="display:inline" data-confirm="Excluir este lançamento?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $m['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm"><?= icon('trash') ?></button></form>
-          <?php elseif ($locked): ?><span class="muted" title="<?= $auto ? 'Lançamento automático' : 'Repasse gerenciado pela divisão por turma' ?>"><?= icon('lock', 'icon-sm') ?></span><?php endif; ?></td>
+          <?php elseif ($locked): ?><span class="muted" title="<?= $auto ? 'Lançamento automático' : ($m['categoria'] === 'premio' ? 'Prêmio: gerencie na aba Prêmios' : 'Repasse gerenciado pela divisão por turma') ?>"><?= icon('lock', 'icon-sm') ?></span><?php endif; ?></td>
         </tr>
       <?php endforeach; ?>
       <?php if (!$movs): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhum lançamento', '', 'receipt') ?></td></tr><?php endif; ?>
@@ -113,6 +115,25 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
       <?php endforeach; ?></tbody>
       <tfoot><tr><td>Total</td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'arrecadado'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'parte_turma'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'parte_escola'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'repassado'))))) ?></td><td class="num"><?= money(Financeiro::fromCents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($divisao, 'a_repassar'))))) ?></td><td></td></tr></tfoot>
     </table></div>
+  </div>
+</div>
+
+<div class="tab-panel" id="tab-premios">
+  <div class="card">
+    <div class="card-head"><div><h3>Prêmios distribuídos</h3><p>Prêmio de uma única turma ou compartilhado entre salas (dividido em partes iguais). Sai do saldo da escola.</p></div>
+      <?php if ($edit): ?><button class="btn btn-primary btn-sm" data-open="#modal-premio" data-fill='<?= e(json_encode(['modo' => 'unica', 'nome' => '', 'valor' => '', 'turma_id' => '', 'turmas[]' => [], 'data' => today(), 'observacoes' => ''])) ?>'><?= icon('plus') ?> Distribuir prêmio</button><?php endif; ?></div>
+    <?php if ($premios): ?><div class="table-wrap"><table class="table">
+      <thead><tr><th>Data</th><th>Prêmio</th><th>Distribuição</th><th>Turmas</th><th class="num">Total</th><th></th></tr></thead>
+      <tbody><?php foreach ($premios as $pr): ?>
+        <tr><td class="small nowrap"><?= br_date($pr['data']) ?></td>
+          <td><div class="cell-title"><?= e($pr['descricao']) ?></div><?php if ($pr['observacoes']): ?><div class="cell-sub"><?= e($pr['observacoes']) ?></div><?php endif; ?></td>
+          <td><?= badge(Financeiro::PREMIO_MODOS[$pr['modo']], $pr['modo'] === 'unica' ? 'info' : 'violet') ?></td>
+          <td class="small"><?php foreach ($pr['turmas'] as $t): ?><div><?= e($t['nome']) ?> · <b><?= money($t['valor']) ?></b></div><?php endforeach; ?></td>
+          <td class="num strong"><?= money($pr['total']) ?></td>
+          <td class="actions"><?php if ($edit): ?><form method="post" action="<?= url('financeiro/excluir-premio') ?>" style="display:inline" data-confirm="Desfazer este prêmio? O lançamento de todas as salas dele será removido."><?= csrf_field() ?><input type="hidden" name="grupo" value="<?= e($pr['grupo']) ?>"><button class="btn btn-ghost btn-icon btn-sm" title="Desfazer prêmio"><?= icon('trash') ?></button></form><?php endif; ?></td></tr>
+      <?php endforeach; ?></tbody>
+    </table></div>
+    <?php else: ?><?= empty_state('Nenhum prêmio distribuído', 'Distribua um prêmio para uma turma ou compartilhe entre várias salas.', 'trophy') ?><?php endif; ?>
   </div>
 </div>
 
@@ -141,6 +162,22 @@ $divTexto = $divLabels ? 'Sobre: ' . implode(', ', $divLabels) : 'Nenhuma catego
     <div class="field col-12"><label>Observações</label><textarea name="observacoes" style="min-height:64px"></textarea></div>
   </div>
   <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Salvar</button></div></form></dialog>
+
+<dialog class="modal" id="modal-premio"><form method="post" action="<?= url('financeiro/premio') ?>" data-scope><?= csrf_field() ?>
+  <div class="modal-head"><div><h3>Distribuir prêmio</h3><p>Sai do saldo da escola (<?= money($resumo['saldo_escola']) ?> disponível).</p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-body form-grid">
+    <div class="field col-12"><label class="req">Nome do prêmio</label><input type="text" name="nome" maxlength="200" required placeholder="Ex.: 1º lugar do ranking, turma destaque…"></div>
+    <div class="field col-12"><label class="req">Distribuição</label><div class="choice-grid">
+      <?php foreach (Financeiro::PREMIO_MODOS as $k => $l): ?><label class="choice"><input type="radio" name="modo" value="<?= $k ?>"><span class="choice-body"><span class="ci"><?= icon($k === 'unica' ? 'trophy' : 'users') ?></span><?= e($l) ?></span></label><?php endforeach; ?></div></div>
+    <div class="field col-6"><label class="req">Valor total</label><div class="input-group"><span class="addon">R$</span><input type="text" name="valor" inputmode="decimal" required placeholder="0,00" data-premio-valor></div></div>
+    <div class="field col-6"><label>Data</label><input type="date" name="data"></div>
+    <div class="field col-12" data-show-when="modo=unica"><label class="req">Turma premiada</label><select name="turma_id"><option value="">Selecione…</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>"><?= e($t['nome']) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-12" data-show-when="modo=compartilhado"><label class="req">Salas que dividem o prêmio</label>
+      <div class="row check-list" style="flex-wrap:wrap;gap:8px 18px"><?php foreach ($turmas as $t): ?><label class="check small"><input type="checkbox" name="turmas[]" value="<?= $t['id'] ?>"> <?= e($t['nome']) ?></label><?php endforeach; ?></div>
+      <span class="hint" data-premio-parte>O valor é dividido em partes iguais entre as salas marcadas.</span></div>
+    <div class="field col-12"><label>Observações</label><input type="text" name="observacoes" placeholder="Opcional"></div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Distribuir</button></div></form></dialog>
 
 <dialog class="modal" id="modal-repasse"><form method="post" action="<?= url('financeiro/repasse') ?>"><?= csrf_field() ?><input type="hidden" name="turma_id">
   <div class="modal-head"><div><h3>Repasse à turma</h3><p data-text="turma_nome"></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
