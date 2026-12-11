@@ -212,6 +212,7 @@ function schema_statements(string $driver): array
         turma_id INT NULL REFERENCES turmas(id) ON DELETE SET NULL,
         lote_rifa_id INT NULL REFERENCES lotes_rifas(id) ON DELETE SET NULL,
         patrocinio_id INT NULL REFERENCES patrocinios(id) ON DELETE SET NULL,
+        premio_grupo VARCHAR(32) NULL,
         observacoes TEXT NULL,
         usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
         criado_em DATETIME NOT NULL";

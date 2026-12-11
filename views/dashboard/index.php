@@ -123,8 +123,8 @@ $w = fn(string $k): bool => !empty($widgets[$k]['visivel']);
     <div class="card-body">
       <div class="chart" data-chart="bar" data-format="money" data-height="200" data-config="<?= chart_config(['labels' => array_column($fluxo, 'label'), 'series' => [['name' => 'Entradas', 'color' => '#0f9d6b', 'values' => array_column($fluxo, 'entrada')], ['name' => 'Saídas', 'color' => '#dc2f45', 'values' => array_column($fluxo, 'saida')]]]) ?>"></div>
       <dl class="dl mt-2">
-        <dt>Destinado às turmas (<?= pct($fin['perc_turma'], 0) ?>)</dt><dd><?= money($fin['parte_turmas']) ?></dd>
-        <dt>Destinado à escola (<?= pct($fin['perc_escola'], 0) ?>)</dt><dd><?= money($fin['parte_escola']) ?></dd>
+        <dt>Prêmios às turmas</dt><dd><?= money($fin['premios']) ?></dd>
+        <dt>Saldo da escola</dt><dd class="<?= $fin['saldo'] < 0 ? 'neg' : 'pos' ?>"><?= money($fin['saldo']) ?></dd>
       </dl>
     </div>
   </div>

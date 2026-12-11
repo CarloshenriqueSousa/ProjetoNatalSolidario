@@ -228,6 +228,17 @@
     if (!$$('[data-row]', list).length && box.dataset.min) for (let i = 0; i < +box.dataset.min; i++) add();
   });
 
+  /* ---------- Prêmio compartilhado: quanto cada sala recebe ---------- */
+  const updatePremio = (m) => {
+    if (!m) return;
+    const n = $$('[name="turmas[]"]:checked', m).length;
+    const cents = parseMoneyCents($('[data-premio-valor]', m).value);
+    $('[data-premio-parte]', m).textContent = n && cents > 0
+      ? n + ' sala(s) · cerca de ' + brlCents(Math.floor(cents / n)) + ' para cada uma.'
+      : 'O valor é dividido em partes iguais entre as salas marcadas.';
+  };
+  ['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => updatePremio(e.target.closest('#modal-premio'))));
+
   /* ---------- Configurações: amostras da cor principal ---------- */
   document.addEventListener('click', (e) => {
     const sw = e.target.closest('[data-cor]');
