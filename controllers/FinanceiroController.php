@@ -1,6 +1,6 @@
 <?php
 /**
- * Financeiro — entradas, saídas, divisão percentual turma/escola, gastos adicionais e saldo final.
+ * Financeiro — entradas, saídas, prêmios às turmas, gastos adicionais e saldo final.
  */
 class FinanceiroController extends Controller
 {
@@ -13,12 +13,12 @@ class FinanceiroController extends Controller
             'f'        => $f,
             'movs'     => Financeiro::list($f),
             'resumo'   => Financeiro::resumo(),
-            'divisao'  => Financeiro::divisaoPorTurma(),
             'entCat'   => Financeiro::porCategoria('entrada'),
             'saiCat'   => Financeiro::porCategoria('saida'),
             'fluxo'    => Financeiro::fluxo(30),
             'turmas'   => Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome'),
             'rifas'    => Rifa::totais(),
+            'premios'  => Financeiro::premios(),
         ]);
     }
 
@@ -33,7 +33,8 @@ class FinanceiroController extends Controller
         if (!isset(Financeiro::categorias()[$tipo][$cat])) $errors[] = 'Selecione uma categoria válida.';
         if ($cat === 'rifas') $errors[] = 'Entradas de rifas são lançadas automaticamente pela prestação de contas.';
         if ($cat === 'patrocinio') $errors[] = 'Registre contribuições em dinheiro pelo módulo Patrocínio.';
-        if ($cat === 'repasse') $errors[] = 'Use a ação “Repassar” na divisão por turma para registrar repasses.';
+        if ($cat === 'repasse') $errors[] = 'Repasses às turmas não são mais usados. Use “Distribuir prêmio”.';
+        if ($cat === 'premio') $errors[] = 'Use a ação “Distribuir prêmio” para registrar prêmios.';
         $valorCents = input_money_cents('valor');
         if ($valorCents === null) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
         elseif ($valorCents <= 0) $errors[] = 'Informe um valor maior que zero.';
@@ -55,7 +56,7 @@ class FinanceiroController extends Controller
         ];
         if ($id) {
             $atual = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => $id]);
-            if (!$atual || $atual['lote_rifa_id'] || $atual['patrocinio_id'] || $atual['categoria'] === 'repasse') {
+            if (!$atual || $atual['lote_rifa_id'] || $atual['patrocinio_id'] || in_array($atual['categoria'], ['repasse', 'premio'], true)) {
                 flash('error', 'Lançamentos automáticos (rifas/patrocínio) e repasses não podem ser alterados por aqui.');
                 redirect('financeiro');
             }
@@ -70,39 +71,77 @@ class FinanceiroController extends Controller
         redirect('financeiro');
     }
 
-    public function repasse(): void
+    /** Distribui um prêmio: tudo para uma turma ou dividido igualmente entre as salas escolhidas. Sai do saldo da escola. */
+    public function premio(): void
     {
         Auth::require('financeiro', 'editar');
         $this->post();
-        $tid = input_int('turma_id');
+        $modo = (string) input('modo');
+        $nome = trim((string) input('nome', ''));
         $valorCents = input_money_cents('valor');
-        if ($tid <= 0 || $valorCents === null || $valorCents <= 0) {
-            flash('error', 'Informe a turma e um valor válido.');
-            redirect('financeiro');
-        }
+        $data = (string) input('data', '') === '' ? today() : input_date('data');
+        $errors = [];
+        if (!isset(Financeiro::PREMIO_MODOS[$modo])) $errors[] = 'Escolha se o prêmio é de uma única turma ou compartilhado.';
+        if ($nome === '') $errors[] = 'Informe o nome do prêmio.';
+        elseif (mb_strlen($nome) > 200) $errors[] = 'O nome do prêmio deve ter no máximo 200 caracteres.';
+        if ($valorCents === null || $valorCents <= 0) $errors[] = 'Informe um valor válido e maior que zero.';
+        if ($data === null) $errors[] = 'Informe uma data válida.';
+        $validas = array_map('intval', array_column(Database::all('SELECT id FROM turmas'), 'id'));
+        $turmas = $modo === 'unica'
+            ? array_filter([input_int('turma_id')])
+            : array_map('intval', (array) ($_POST['turmas'] ?? []));
+        $turmas = array_values(array_unique(array_intersect($turmas, $validas)));
+        if ($modo === 'unica' && count($turmas) !== 1) $errors[] = 'Selecione a turma que recebe o prêmio.';
+        if ($modo === 'compartilhado' && count($turmas) < 2) $errors[] = 'Para compartilhar, marque ao menos duas salas.';
+        if ($modo === 'compartilhado' && $valorCents !== null && $valorCents > 0 && $valorCents < count($turmas)) $errors[] = 'O valor é pequeno demais para dividir entre as salas marcadas.';
+        if ($errors) $this->fail($errors, 'financeiro');
+
         try {
-            [$id, $nomeTurma] = Database::transaction(function () use ($tid, $valorCents): array {
-                $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
-                // Turma desativada ainda pode ter valores a receber: o limite é o saldo pendente abaixo.
-                $t = Database::one('SELECT nome FROM turmas WHERE id = :id' . $lock, [':id' => $tid]);
-                if (!$t) throw new DomainException('Turma não encontrada.');
-                $pendenteCents = Financeiro::repassePendenteTurmaCents($tid);
-                if ($valorCents > $pendenteCents) {
-                    throw new DomainException('O valor do repasse excede o saldo pendente da turma.');
+            $partes = Database::transaction(function () use ($modo, $nome, $valorCents, $data, $turmas): array {
+                $saldoEscola = Financeiro::toCents(Financeiro::resumo()['saldo_escola']);
+                if ($valorCents > $saldoEscola) {
+                    throw new DomainException('O prêmio (' . money(money_from_cents($valorCents)) . ') é maior que o saldo da escola (' . money(money_from_cents(max(0, $saldoEscola))) . ').');
                 }
-                $id = Database::insert('financeiro', [
-                    'tipo' => 'saida', 'categoria' => 'repasse', 'descricao' => 'Repasse à turma ' . $t['nome'],
-                    'valor' => money_from_cents($valorCents), 'data' => today(), 'turma_id' => $tid,
-                    'observacoes' => input('observacoes'), 'usuario_id' => Auth::id(), 'criado_em' => now(),
-                ]);
-                return [$id, $t['nome']];
+                $grupo = bin2hex(random_bytes(16));
+                $partes = Financeiro::dividirPremio($valorCents, $turmas);
+                $nomes = array_column(Database::all('SELECT id, nome FROM turmas'), 'nome', 'id');
+                foreach ($partes as $tid => $cents) {
+                    Database::insert('financeiro', [
+                        'tipo' => 'saida', 'categoria' => 'premio', 'premio_grupo' => $grupo, 'turma_id' => $tid,
+                        'descricao' => mb_substr('Prêmio: ' . $nome . ($modo === 'compartilhado' ? ' (compartilhado entre ' . count($partes) . ' salas)' : ''), 0, 255),
+                        'valor' => money_from_cents($cents), 'data' => $data, 'observacoes' => input('observacoes'),
+                        'usuario_id' => Auth::id(), 'criado_em' => now(),
+                    ]);
+                }
+                Audit::log('financeiro', 'distribuiu_premio', null, $nome . ' · ' . money(money_from_cents($valorCents)) . ' · '
+                    . implode(', ', array_map(fn($tid, $c) => ($nomes[$tid] ?? $tid) . ' ' . money(money_from_cents($c)), array_keys($partes), $partes)));
+                return $partes;
             });
         } catch (DomainException $e) {
-            flash('error', $e->getMessage());
+            $this->fail([$e->getMessage()], 'financeiro');
+        }
+        flash('success', count($partes) > 1
+            ? 'Prêmio de ' . money(money_from_cents($valorCents)) . ' dividido entre ' . count($partes) . ' salas.'
+            : 'Prêmio de ' . money(money_from_cents($valorCents)) . ' registrado para a turma.');
+        redirect('financeiro');
+    }
+
+    /** Desfaz uma distribuição de prêmio inteira (todas as salas dela). */
+    public function excluirPremio(): void
+    {
+        Auth::require('financeiro', 'editar');
+        $this->post();
+        $grupo = (string) input('grupo', '');
+        $linhas = preg_match('/^[a-f0-9]{32}$/D', $grupo)
+            ? Database::all("SELECT * FROM financeiro WHERE categoria = 'premio' AND premio_grupo = :g", [':g' => $grupo]) : [];
+        if (!$linhas) {
+            flash('error', 'Prêmio não encontrado.');
             redirect('financeiro');
         }
-        Audit::log('financeiro', 'repasse_turma', $id, $nomeTurma . ' ' . money(money_from_cents($valorCents)));
-        flash('success', 'Repasse de ' . money(money_from_cents($valorCents)) . ' para ' . $nomeTurma . ' registrado.');
+        Database::run("DELETE FROM financeiro WHERE categoria = 'premio' AND premio_grupo = :g", [':g' => $grupo]);
+        $total = money_from_cents(array_sum(array_map([Financeiro::class, 'toCents'], array_column($linhas, 'valor'))));
+        Audit::log('financeiro', 'excluiu_premio', null, $linhas[0]['descricao'] . ' · ' . money($total));
+        flash('success', 'Prêmio removido: ' . money($total) . ' voltaram ao saldo da escola.');
         redirect('financeiro');
     }
 
@@ -111,7 +150,7 @@ class FinanceiroController extends Controller
         Auth::require('financeiro', 'editar');
         $this->post();
         $m = Database::one('SELECT * FROM financeiro WHERE id = :id', [':id' => input_int('id')]);
-        if (!$m || $m['lote_rifa_id'] || $m['patrocinio_id'] || $m['categoria'] === 'repasse') {
+        if (!$m || $m['lote_rifa_id'] || $m['patrocinio_id'] || in_array($m['categoria'], ['repasse', 'premio'], true)) {
             flash('error', 'Lançamentos automáticos (rifas/patrocínio) e repasses não podem ser removidos por aqui.');
         } else {
             Database::run('DELETE FROM financeiro WHERE id = :id', [':id' => $m['id']]);

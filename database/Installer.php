@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '3';
+    public const SCHEMA_VERSION = '5';
 
     public static function createSchema(): void
     {
@@ -36,6 +36,11 @@ class Installer
         if (!$force && Settings::get('schema_version') === self::SCHEMA_VERSION) {
             return;
         }
+        $statements = schema_statements(Database::driver());
+        // Tabelas novas (CREATE TABLE IF NOT EXISTS é seguro para as já existentes).
+        foreach ($statements as $sql) {
+            if (str_starts_with($sql, 'CREATE TABLE')) Database::pdo()->exec($sql);
+        }
         self::ensureColumns('lotes_rifas', [
             'data_prevista_2' => 'DATE NULL',
             'resolucao_divergencia' => 'VARCHAR(20) NULL',
@@ -63,8 +68,18 @@ class Installer
                 }
             }
         }
-        foreach (schema_statements(Database::driver()) as $sql) {
-            if (str_contains($sql, 'TABLE IF NOT EXISTS lotes_estoque ')) Database::pdo()->exec($sql);
+        self::ensureColumns('usuarios', ['dashboard_widgets' => 'TEXT NULL']);
+        self::ensureColumns('financeiro', ['premio_grupo' => 'VARCHAR(32) NULL']);
+        self::ensureColumns('patrocinadores', ["destino" => "VARCHAR(10) NOT NULL DEFAULT 'evento'", 'turma_id' => 'INT NULL']);
+        self::ensureColumns('escolas', ['comunidade_id' => 'INT NULL']);
+        self::ensureColumns('familia_integrantes', ['sexo' => 'VARCHAR(1) NULL']);
+        foreach ($statements as $sql) {
+            if (!str_starts_with($sql, 'CREATE INDEX')) continue;
+            try {
+                Database::pdo()->exec($sql);
+            } catch (PDOException $e) {
+                // índice já existente no MySQL (não suporta IF NOT EXISTS em índices)
+            }
         }
         Rifa::migrarStatusAntigos();
         Settings::set('schema_version', self::SCHEMA_VERSION);

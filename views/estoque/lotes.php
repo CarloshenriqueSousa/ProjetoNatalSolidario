@@ -36,7 +36,7 @@ $cat = fn($k) => Produto::categorias(true)[$k] ?? [$k, 'box', '#64748b'];
 <div class="card">
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="estoque/lotes">
-    <?php if (!Auth::isScoped()): ?><select name="turma_id"><option value="">Escola toda</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+    <?php if (!Auth::isScoped() || Auth::role() === 'organizador'): ?><select name="turma_id"><?php if (!Auth::isScoped()): ?><option value="">Escola toda</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
     <select name="categoria"><option value="">Todas as categorias</option><?php foreach (Produto::categorias() as $k => $c): ?><option value="<?= $k ?>" <?= selected($f['categoria'], $k) ?>><?= e($c[0]) ?></option><?php endforeach; ?></select>
   </form>
   <!-- As abas ficam direto no card: o script procura os painéis no elemento pai das abas. -->

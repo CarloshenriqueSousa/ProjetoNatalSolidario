@@ -1,6 +1,6 @@
 <?php $edit = Auth::can('familias', 'editar'); $comEscola = max(0, $tot['destinadas'] - $tot['entregues']); ?>
 <div class="page-head">
-  <div><div class="eyebrow"><?= icon('home', 'icon-sm') ?> Entrega das cestas</div><h1>Famílias</h1><p>Famílias cadastradas por escola. No dia da entrega, marque se a família veio e se a cesta foi entregue; as não entregues ficam com a escola.</p></div>
+  <div><div class="eyebrow"><?= icon('home', 'icon-sm') ?> Entrega das cestas</div><h1>Famílias</h1><p>Famílias separadas por comunidade e pela escola que as atende. No dia da entrega, marque se a família veio e se a cesta foi entregue; as não entregues ficam com a escola.</p></div>
   <div class="page-actions">
     <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'familias', 'formato' => 'pdf']) ?>"><?= icon('download') ?> Lista (PDF)</a><?php endif; ?>
     <?php if ($edit): ?><a class="btn btn-primary" href="<?= url('familias/form') ?>"><?= icon('plus') ?> Cadastrar família</a><?php endif; ?>
@@ -19,6 +19,7 @@
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="familias">
     <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar nome ou documento…" data-table-search="#tbl-fam" autofocus></div>
+    <select name="comunidade_id"><option value="">Todas as comunidades</option><?php foreach ($comunidades as $c): ?><option value="<?= $c['id'] ?>" <?= selected($f['comunidade_id'], $c['id']) ?>><?= e($c['nome']) ?></option><?php endforeach; ?></select>
     <select name="escola_id"><option value="">Todas as escolas</option><?php foreach ($escolas as $es): ?><option value="<?= $es['id'] ?>" <?= selected($f['escola_id'], $es['id']) ?>><?= e($es['nome']) ?></option><?php endforeach; ?></select>
     <select name="situacao"><option value="">Todas</option><option value="pendente" <?= selected($f['situacao'], 'pendente') ?>>Não entregues</option><option value="entregue" <?= selected($f['situacao'], 'entregue') ?>>Entregues</option></select>
   </form>
@@ -28,7 +29,10 @@
       <table class="table" id="tbl-fam" data-sortable>
         <thead><tr><th data-sort>Responsável</th><th data-sort>Escola</th><th data-sort="num" class="num">Integrantes</th><th>Família veio</th><th>Cesta entregue</th><th data-sort>Situação</th><th></th></tr></thead>
         <tbody>
-        <?php foreach ($familias as $fm): [$sl, $st] = FamiliasController::situacao($fm); ?>
+        <?php $grupo = false; foreach ($familias as $fm): [$sl, $st] = FamiliasController::situacao($fm); ?>
+          <?php if ($comunidades && $grupo !== ($fm['comunidade_nome'] ?? '')): $grupo = $fm['comunidade_nome'] ?? ''; ?>
+            <tr class="group-row" data-empty><td colspan="7"><?= icon('home', 'icon-sm') ?> <?= e($grupo !== '' ? $grupo : 'Sem comunidade') ?></td></tr>
+          <?php endif; ?>
           <tr>
             <td><a class="cell-title" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?= e($fm['responsavel_nome']) ?></a><div class="cell-sub"><?= e($fm['responsavel_documento'] ?: '') ?> <?= $fm['telefone'] ? '· ' . e($fm['telefone']) : '' ?></div></td>
             <td class="small"><?= e($fm['escola_nome'] ?? '—') ?></td>

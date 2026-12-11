@@ -43,6 +43,7 @@ function schema_statements(string $driver): array
         pode_entregar_rifas INT NOT NULL DEFAULT 0,
         pode_receber_rifas INT NOT NULL DEFAULT 0,
         ativo INT NOT NULL DEFAULT 1,
+        dashboard_widgets TEXT NULL,
         ultimo_login DATETIME NULL,
         criado_em DATETIME NOT NULL,
         atualizado_em DATETIME NULL";
@@ -52,6 +53,12 @@ function schema_statements(string $driver): array
         usuario_id INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
         modulo VARCHAR(40) NOT NULL,
         nivel VARCHAR(10) NOT NULL DEFAULT 'ver'";
+
+    /* Turmas acompanhadas por uma conta de 3º ano (perfil organizador). */
+    $tables['usuario_turmas'] = "
+        id $PK,
+        usuario_id INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+        turma_id INT NOT NULL REFERENCES turmas(id) ON DELETE CASCADE";
 
     $tables['senha_resets'] = "
         id $PK,
@@ -177,6 +184,8 @@ function schema_statements(string $driver): array
         localizacao VARCHAR(255) NULL,
         video_url VARCHAR(255) NULL,
         logo VARCHAR(255) NULL,
+        destino VARCHAR(10) NOT NULL DEFAULT 'evento',
+        turma_id INT NULL REFERENCES turmas(id) ON DELETE SET NULL,
         observacoes TEXT NULL,
         ativo INT NOT NULL DEFAULT 1,
         criado_em DATETIME NOT NULL";
@@ -203,13 +212,22 @@ function schema_statements(string $driver): array
         turma_id INT NULL REFERENCES turmas(id) ON DELETE SET NULL,
         lote_rifa_id INT NULL REFERENCES lotes_rifas(id) ON DELETE SET NULL,
         patrocinio_id INT NULL REFERENCES patrocinios(id) ON DELETE SET NULL,
+        premio_grupo VARCHAR(32) NULL,
         observacoes TEXT NULL,
         usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
         criado_em DATETIME NOT NULL";
 
     /* ============ FAMÍLIAS ============ */
+    /* Comunidade atendida: reúne as escolas que destinam cestas às famílias dela. */
+    $tables['comunidades'] = "
+        id $PK,
+        nome VARCHAR(160) NOT NULL,
+        observacoes TEXT NULL,
+        criado_em DATETIME NOT NULL";
+
     $tables['escolas'] = "
         id $PK,
+        comunidade_id INT NULL REFERENCES comunidades(id) ON DELETE SET NULL,
         nome VARCHAR(160) NOT NULL,
         endereco VARCHAR(255) NULL,
         contato_nome VARCHAR(120) NULL,
@@ -238,6 +256,7 @@ function schema_statements(string $driver): array
         familia_id INT NOT NULL REFERENCES familias(id) ON DELETE CASCADE,
         nome VARCHAR(160) NOT NULL,
         parentesco VARCHAR(40) NULL,
+        sexo VARCHAR(1) NULL,
         idade INT NULL,
         dependente INT NOT NULL DEFAULT 0,
         observacoes VARCHAR(255) NULL";
@@ -278,6 +297,35 @@ function schema_statements(string $driver): array
         pontos DECIMAL(10,2) NOT NULL DEFAULT 0,
         ativo INT NOT NULL DEFAULT 1,
         criado_em DATETIME NOT NULL";
+
+    /* Metas do evento (dinheiro, doações, patrocinadores…), com público definido pela direção. */
+    $tables['metas_evento'] = "
+        id $PK,
+        nome VARCHAR(160) NOT NULL,
+        tipo VARCHAR(30) NOT NULL,
+        categoria VARCHAR(20) NULL,
+        turma_id INT NULL REFERENCES turmas(id) ON DELETE SET NULL,
+        alvo DECIMAL(14,2) NOT NULL DEFAULT 0,
+        valor_manual DECIMAL(14,2) NOT NULL DEFAULT 0,
+        publico VARCHAR(10) NOT NULL DEFAULT 'todos',
+        publico_perfis TEXT NULL,
+        publico_turmas TEXT NULL,
+        ativo INT NOT NULL DEFAULT 1,
+        atingida_em DATETIME NULL,
+        usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
+        criado_em DATETIME NOT NULL";
+
+    $tables['notificacoes'] = "
+        id $PK,
+        meta_id INT NULL REFERENCES metas_evento(id) ON DELETE CASCADE,
+        titulo VARCHAR(160) NOT NULL,
+        mensagem VARCHAR(255) NULL,
+        criado_em DATETIME NOT NULL";
+
+    $tables['notificacoes_lidas'] = "
+        id $PK,
+        notificacao_id INT NOT NULL REFERENCES notificacoes(id) ON DELETE CASCADE,
+        usuario_id INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE";
 
     $tables['pontuacao_ajustes'] = "
         id $PK,
@@ -325,6 +373,9 @@ function schema_statements(string $driver): array
         'idx_rhist_lote'       => 'rifas_historico(lote_id)',
         'idx_fin_data'         => 'financeiro(data)',
         'idx_fam_escola'       => 'familias(escola_id)',
+        'idx_escola_comun'     => 'escolas(comunidade_id)',
+        'idx_usu_turmas'       => 'usuario_turmas(usuario_id)',
+        'idx_notif_lidas'      => 'notificacoes_lidas(usuario_id, notificacao_id)',
         'idx_lotes_est_turma'  => 'lotes_estoque(turma_id, categoria)',
         'idx_audit_data'       => 'auditoria(criado_em)',
         'idx_ponthist'         => 'pontuacao_historico(data, turma_id)',

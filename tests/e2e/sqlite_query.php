@@ -1,0 +1,1 @@
+<?php $p=new PDO('sqlite:'.$argv[1]);$s=stream_get_contents(STDIN);foreach(array_filter(array_map('trim',explode(";\n",$s))) as $q){$st=$p->query($q);if($st&&$st->columnCount())foreach($st->fetchAll(PDO::FETCH_NUM) as $r)echo implode("\t",$r),"\n";}

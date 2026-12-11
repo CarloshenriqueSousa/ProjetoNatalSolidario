@@ -87,17 +87,11 @@ $_GET['data'] = '2026-2-01';
 $assert(input_date('data') === null, 'rejeita data fora do formato ISO');
 unset($_GET['data']);
 
-$divisao = Financeiro::dividirCents(5);
-$assert($divisao === ['turma' => 2, 'escola' => 3], 'distribui centavo de arredondamento sem criar dinheiro');
-$divisao = Financeiro::dividirCents(10001);
-$assert($divisao['turma'] + $divisao['escola'] === 10001, 'mantém a soma da divisão igual ao total em centavos');
-
 $assert(e('<script>alert(1)</script>') === '&lt;script&gt;alert(1)&lt;/script&gt;', 'escapa conteúdo HTML para evitar XSS');
 
 $resumo = Financeiro::resumo();
 $assert($resumo['entradas'] === '10.19' && $resumo['saidas'] === '3.07' && $resumo['saldo'] === '7.12', 'resume entradas, saídas e saldo em centavos');
-$assert($resumo['parte_turmas'] === '0.03' && $resumo['parte_escola'] === '10.16', 'divide a arrecadação por turma preservando todos os centavos');
-$assert($resumo['repasse_pendente'] === '0.01' && $resumo['saldo_escola'] === '7.11', 'calcula repasses e saldo da escola sem criar diferenças');
+$assert($resumo['saldo_escola'] === $resumo['saldo'], 'sem divisão por turma, o saldo inteiro é da escola');
 
 $periodo = ['de' => '2026-01-01', 'ate' => '2026-01-31'];
 $resumoJaneiro = Financeiro::resumo($periodo);
@@ -105,13 +99,6 @@ $assert($resumoJaneiro['entradas'] === '10.06' && $resumoJaneiro['saidas'] === '
 $assert(count(Financeiro::list($periodo + ['categoria' => 'rifas'])) === 1, 'filtra lançamentos por período e categoria');
 $categorias = Financeiro::porCategoria('entrada');
 $assert(array_column($categorias, 'total', 'categoria') === ['doacao' => '10.01', 'evento' => '0.10', 'rifas' => '0.08'], 'agrupa categorias com soma exata em centavos');
-
-$divisao = Financeiro::divisaoPorTurma();
-$porTurma = array_column($divisao, null, 'id');
-$assert($porTurma[$turmaA]['parte_turma'] === '0.02' && $porTurma[$turmaA]['a_repassar'] === '0.00', 'calcula a parcela e o repasse pendente da primeira turma');
-$assert($porTurma[$turmaB]['parte_turma'] === '0.01' && $porTurma[$turmaB]['a_repassar'] === '0.01', 'calcula a parcela e o repasse pendente da segunda turma');
-$assert(count(Financeiro::divisaoPorTurma($periodo)) === 2, 'aplica o período ao relatório de divisão por turma');
-$assert(Financeiro::repassePendenteTurmaCents($turmaB) === 1, 'calcula saldo de repasse em centavos');
 
 $fluxo = Financeiro::fluxo(3);
 $assert(end($fluxo)['entrada'] === '0.10' && end($fluxo)['saida'] === '0.05', 'soma o fluxo diário em centavos');

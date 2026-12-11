@@ -34,6 +34,17 @@
   </div>
 
   <div class="stack">
+    <?php if ($metas): ?>
+    <div class="card">
+      <div class="card-head"><div><h3>Metas</h3><p>Objetivos do evento</p></div><a class="btn btn-ghost btn-sm" href="<?= url('metas') ?>"><?= icon('arrow-right') ?></a></div>
+      <div class="card-body stack" style="gap:12px">
+        <?php foreach (array_slice($metas, 0, 4) as $m): ?>
+          <div><div class="row-between small"><b><?= e($m['nome']) ?></b><?= $m['atingida'] ? badge('Alcançada', 'success') : '<span class="text-2">' . pct($m['percentual'], 0) . '</span>' ?></div>
+            <div class="progress sm mt-1 <?= $m['atingida'] ? 'success' : '' ?>"><span style="width:<?= $m['percentual'] ?>%"></span></div></div>
+        <?php endforeach; ?>
+      </div>
+    </div>
+    <?php endif; ?>
     <div class="card">
       <div class="card-head"><h3>Distribuição</h3></div>
       <div class="card-body"><div class="chart" data-chart="donut" data-config="<?= chart_config(['centerLabel' => 'itens', 'items' => array_values(array_map(fn($c) => ['label' => $c['label'], 'value' => $c['doado'], 'color' => $c['color']], $categorias))]) ?>"></div></div>

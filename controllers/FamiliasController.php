@@ -7,6 +7,27 @@
  */
 class FamiliasController extends Controller
 {
+    /** Filhos são marcados como menino/menina; os demais integrantes como masculino/feminino. */
+    public static function ehFilho(?string $parentesco): bool
+    {
+        return (bool) preg_match('/^(filh|entead)/iu', trim((string) $parentesco));
+    }
+
+    public static function sexoLabel(?string $parentesco, ?string $sexo): string
+    {
+        if (!in_array($sexo, ['M', 'F'], true)) return '—';
+        return self::ehFilho($parentesco) ? ($sexo === 'M' ? 'Menino' : 'Menina') : ($sexo === 'M' ? 'Masculino' : 'Feminino');
+    }
+
+    public static function comunidades(): array
+    {
+        return Database::all(
+            'SELECT c.*, COUNT(DISTINCT e.id) AS escolas, COUNT(f.id) AS familias
+             FROM comunidades c LEFT JOIN escolas e ON e.comunidade_id = c.id LEFT JOIN familias f ON f.escola_id = e.id
+             GROUP BY c.id, c.nome, c.observacoes, c.criado_em ORDER BY c.nome'
+        );
+    }
+
     /** Situação exibida para a família: [rótulo, tom]. */
     public static function situacao(array $f): array
     {
@@ -16,22 +37,24 @@ class FamiliasController extends Controller
     public function index(): void
     {
         Auth::require('familias');
-        $f = ['escola_id' => input_int('escola_id'), 'situacao' => input('situacao', ''), 'q' => input('q', '')];
+        $f = ['comunidade_id' => input_int('comunidade_id'), 'escola_id' => input_int('escola_id'), 'situacao' => input('situacao', ''), 'q' => input('q', '')];
         $w = ['1=1'];
         $p = [];
+        if ($f['comunidade_id'])             { $w[] = 'e.comunidade_id = :c'; $p[':c'] = $f['comunidade_id']; }
         if ($f['escola_id'])                 { $w[] = 'f.escola_id = :e'; $p[':e'] = $f['escola_id']; }
         if ($f['situacao'] === 'entregue')   { $w[] = 'f.entregue = 1'; }
         if ($f['situacao'] === 'pendente')   { $w[] = 'f.entregue = 0'; }
         if ($f['q'])                         { $w[] = '(f.responsavel_nome LIKE :q OR f.responsavel_documento LIKE :q)'; $p[':q'] = '%' . $f['q'] . '%'; }
         $familias = Database::all(
-            'SELECT f.*, e.nome AS escola_nome,
+            'SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome,
                     (SELECT COUNT(*) FROM familia_integrantes i WHERE i.familia_id = f.id) AS integrantes,
                     (SELECT COUNT(*) FROM familia_integrantes i WHERE i.familia_id = f.id AND i.dependente = 1) AS dependentes
-             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id WHERE ' . implode(' AND ', $w) . ' ORDER BY e.nome, f.responsavel_nome',
+             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id
+             WHERE ' . implode(' AND ', $w) . ' ORDER BY c.nome IS NULL, c.nome, e.nome, f.responsavel_nome',
             $p
         );
         $this->view('familias/index', [
-            'title' => 'Famílias', 'f' => $f, 'familias' => $familias, 'escolas' => self::escolasResumo(),
+            'title' => 'Famílias', 'f' => $f, 'familias' => $familias, 'escolas' => self::escolasResumo(), 'comunidades' => self::comunidades(),
             'tot' => self::totais(),
             'pessoas' => (int) Database::value('SELECT COUNT(*) FROM familia_integrantes'),
         ]);
@@ -46,10 +69,10 @@ class FamiliasController extends Controller
     private static function escolasResumo(): array
     {
         return Database::all(
-            'SELECT e.*, COUNT(f.id) AS cadastradas, COALESCE(SUM(f.entregue),0) AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram
-             FROM escolas e LEFT JOIN familias f ON f.escola_id = e.id
-             GROUP BY e.id, e.nome, e.endereco, e.contato_nome, e.telefone, e.cestas_destinadas, e.observacoes, e.criado_em
-             ORDER BY e.nome'
+            'SELECT e.*, c.nome AS comunidade_nome, COUNT(f.id) AS cadastradas, COALESCE(SUM(f.entregue),0) AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram
+             FROM escolas e LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN familias f ON f.escola_id = e.id
+             GROUP BY e.id, e.comunidade_id, e.nome, e.endereco, e.contato_nome, e.telefone, e.cestas_destinadas, e.observacoes, e.criado_em, c.nome
+             ORDER BY c.nome IS NULL, c.nome, e.nome'
         );
     }
 
@@ -80,6 +103,7 @@ class FamiliasController extends Controller
             if (!is_array($it) || trim((string) ($it['nome'] ?? '')) === '') continue;
             $integrantes[] = [
                 'nome' => mb_substr(trim($it['nome']), 0, 160), 'parentesco' => mb_substr(trim((string) ($it['parentesco'] ?? '')), 0, 40),
+                'sexo' => in_array($it['sexo'] ?? '', ['M', 'F'], true) ? $it['sexo'] : null,
                 'idade' => is_numeric($it['idade'] ?? null) ? max(0, min(120, (int) $it['idade'])) : null,
                 'dependente' => !empty($it['dependente']) ? 1 : 0, 'observacoes' => mb_substr(trim((string) ($it['observacoes'] ?? '')), 0, 255),
             ];
@@ -119,7 +143,7 @@ class FamiliasController extends Controller
     public function ver(): void
     {
         Auth::require('familias');
-        $fam = Database::one('SELECT f.*, e.nome AS escola_nome, u.nome AS usuario_nome FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN usuarios u ON u.id = f.usuario_id WHERE f.id = :id', [':id' => input_int('id')]);
+        $fam = Database::one('SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome, u.nome AS usuario_nome FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN usuarios u ON u.id = f.usuario_id WHERE f.id = :id', [':id' => input_int('id')]);
         if (!$fam) redirect('familias');
         $this->view('familias/ver', [
             'title' => $fam['responsavel_nome'], 'fam' => $fam,
@@ -191,7 +215,7 @@ class FamiliasController extends Controller
     public function escolas(): void
     {
         Auth::require('familias');
-        $this->view('familias/escolas', ['title' => 'Escolas e cestas', 'escolas' => self::escolasResumo(), 'disponiveis' => Produto::cestasDisponiveis()]);
+        $this->view('familias/escolas', ['title' => 'Comunidades e escolas', 'escolas' => self::escolasResumo(), 'comunidades' => self::comunidades(), 'disponiveis' => Produto::cestasDisponiveis()]);
     }
 
     public function excluirEscola(): void
@@ -226,10 +250,12 @@ class FamiliasController extends Controller
         $entregues = $id ? (int) Database::value('SELECT COALESCE(SUM(entregue),0) FROM familias WHERE escola_id = :e', [':e' => $id]) : 0;
         if ($cestas < $entregues) $errors[] = "Esta escola já entregou $entregues cesta(s); o total não pode ser menor que isso.";
         $telefone = input_phone($errors);
+        $comunidadeId = input_int('comunidade_id') ?: null;
+        if ($comunidadeId && !Database::value('SELECT COUNT(*) FROM comunidades WHERE id = :id', [':id' => $comunidadeId])) $errors[] = 'Comunidade não encontrada.';
         if ($errors) $this->fail($errors, 'familias/escolas');
 
         $data = [
-            'nome' => input('nome'), 'endereco' => input('endereco'), 'contato_nome' => input('contato_nome'),
+            'comunidade_id' => $comunidadeId, 'nome' => input('nome'), 'endereco' => input('endereco'), 'contato_nome' => input('contato_nome'),
             'telefone' => $telefone, 'cestas_destinadas' => $cestas, 'observacoes' => input('observacoes'),
         ];
         $delta = $cestas - (int) ($atual['cestas_destinadas'] ?? 0);
@@ -248,6 +274,42 @@ class FamiliasController extends Controller
         }
         Audit::log('familias', 'salvou_escola', $id, $data['nome'] . ' · ' . $cestas . ' cestas' . ($delta ? sprintf(' (%+d no estoque)', -$delta) : ''));
         flash('success', $delta > 0 ? "Escola salva: $delta cesta(s) baixada(s) do estoque." : ($delta < 0 ? 'Escola salva: ' . -$delta . ' cesta(s) devolvida(s) ao estoque.' : 'Escola salva.'));
+        redirect('familias/escolas');
+    }
+
+    public function salvarComunidade(): void
+    {
+        Auth::require('familias', 'editar');
+        $this->post();
+        $id = input_int('id');
+        $errors = $this->required(['nome' => 'Nome da comunidade']);
+        if ($id && !Database::value('SELECT COUNT(*) FROM comunidades WHERE id = :id', [':id' => $id])) $errors[] = 'Comunidade não encontrada.';
+        if ($errors) $this->fail($errors, 'familias/escolas');
+        $data = ['nome' => mb_substr((string) input('nome'), 0, 160), 'observacoes' => input('observacoes')];
+        if ($id) {
+            Database::update('comunidades', $id, $data);
+        } else {
+            $id = Database::insert('comunidades', $data + ['criado_em' => now()]);
+        }
+        Audit::log('familias', 'salvou_comunidade', $id, $data['nome']);
+        flash('success', 'Comunidade salva. Vincule a ela as escolas que atendem suas famílias.');
+        redirect('familias/escolas');
+    }
+
+    public function excluirComunidade(): void
+    {
+        Auth::require('familias', 'editar');
+        $this->post();
+        $c = Database::one('SELECT * FROM comunidades WHERE id = :id', [':id' => input_int('id')]);
+        if ($c) {
+            if (Database::value('SELECT COUNT(*) FROM escolas WHERE comunidade_id = :c', [':c' => $c['id']])) {
+                flash('error', 'Esta comunidade possui escolas vinculadas. Mova as escolas para outra comunidade antes.');
+                redirect('familias/escolas');
+            }
+            Database::run('DELETE FROM comunidades WHERE id = :id', [':id' => $c['id']]);
+            Audit::log('familias', 'excluiu_comunidade', (int) $c['id'], $c['nome']);
+            flash('success', 'Comunidade excluída.');
+        }
         redirect('familias/escolas');
     }
 }

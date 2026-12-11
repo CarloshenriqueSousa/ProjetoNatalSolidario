@@ -1,7 +1,7 @@
 <?php $edit = Auth::can('patrocinio', 'editar'); $T = PatrocinioController::TIPOS; ?>
 <div class="page-head">
   <div><div class="eyebrow"><?= icon('handshake', 'icon-sm') ?> Parcerias</div><h1>Patrocínio</h1><p>Patrocinadores e contribuições em dinheiro, cestas, produtos e outros.</p></div>
-  <?php if ($edit): ?><div class="page-actions"><button class="btn btn-primary" data-open="#modal-pat" data-fill='{"id":"","nome":"","cpf":"","cnpj":"","contato_nome":"","telefone":"","email":"","localizacao":"","video_url":"","observacoes":"","tem_logo":"0","remover_logo":0}'><?= icon('plus') ?> Novo patrocinador</button></div><?php endif; ?>
+  <?php if ($edit): ?><div class="page-actions"><button class="btn btn-primary" data-open="#modal-pat" data-fill='{"id":"","destino":"evento","turma_id":"","nome":"","cpf":"","cnpj":"","contato_nome":"","telefone":"","email":"","localizacao":"","video_url":"","observacoes":"","tem_logo":"0","remover_logo":0}'><?= icon('plus') ?> Novo patrocinador</button></div><?php endif; ?>
 </div>
 
 <div class="kpis">
@@ -13,17 +13,20 @@
 
 <div class="grid grid-main">
   <div class="card">
-    <div class="table-toolbar"><div class="input-icon search"><?= icon('search') ?><input type="search" placeholder="Buscar patrocinador…" data-table-search="#tbl-pat"></div></div>
+    <form class="table-toolbar" method="get" data-autosubmit><input type="hidden" name="r" value="patrocinio">
+      <div class="input-icon search"><?= icon('search') ?><input type="search" placeholder="Buscar patrocinador…" data-table-search="#tbl-pat"></div>
+      <select name="destino"><option value="">Todos os destinos</option><?php foreach (PatrocinioController::DESTINOS as $k => $l): ?><option value="<?= $k ?>" <?= selected($destino, $k) ?>><?= e($l) ?> (<?= (int) ($porDestino[$k] ?? 0) ?>)</option><?php endforeach; ?></select></form>
     <div class="table-wrap"><table class="table" id="tbl-pat" data-sortable>
-      <thead><tr><th data-sort>Patrocinador</th><th data-sort>Contato</th><th data-sort="num" class="num">Contribuições</th><th data-sort="num" class="num">Dinheiro</th><th data-sort="num" class="num">Itens</th><th></th></tr></thead>
+      <thead><tr><th data-sort>Patrocinador</th><th data-sort>Patrocina</th><th data-sort>Contato</th><th data-sort="num" class="num">Contribuições</th><th data-sort="num" class="num">Dinheiro</th><th data-sort="num" class="num">Itens</th><th></th></tr></thead>
       <tbody>
       <?php foreach ($pats as $p): ?>
         <tr><td><div class="cell-user"><?php if ($p['logo']): ?><img class="avatar" src="<?= e(base_path() . $p['logo']) ?>" alt="" style="object-fit:contain;background:#fff"><?php else: ?><span class="avatar" style="background:linear-gradient(135deg,#0f9d6b,#0e9aa7)"><?= e(initials($p['nome'])) ?></span><?php endif; ?><div><a class="cell-title" href="<?= url('patrocinio/ver', ['id' => $p['id']]) ?>"><?= e($p['nome']) ?></a><div class="cell-sub"><?= e($p['cnpj'] ?: $p['cpf'] ?: $p['documento'] ?: '') ?></div></div></div></td>
+          <td><?= badge(PatrocinioController::destinoLabel($p), ['turma' => 'info', 'escola' => 'violet', 'evento' => 'neutral'][$p['destino']] ?? 'neutral') ?></td>
           <td class="small"><?= e($p['contato_nome'] ?: '—') ?><div class="cell-sub"><?= e($p['telefone']) ?></div></td>
           <td class="num"><?= $p['contribuicoes'] ?></td><td class="num strong"><?= money($p['total_dinheiro']) ?></td><td class="num"><?= num($p['total_itens']) ?></td>
           <td class="actions"><a class="btn btn-ghost btn-icon btn-sm" href="<?= url('patrocinio/ver', ['id' => $p['id']]) ?>"><?= icon('chevron-right') ?></a></td></tr>
       <?php endforeach; ?>
-      <?php if (!$pats): ?><tr data-empty><td colspan="6"><?= empty_state('Nenhum patrocinador', 'Cadastre empresas e pessoas que apoiam o evento.', 'handshake') ?></td></tr><?php endif; ?>
+      <?php if (!$pats): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhum patrocinador', 'Cadastre empresas e pessoas que apoiam o evento.', 'handshake') ?></td></tr><?php endif; ?>
       </tbody></table></div>
   </div>
   <div class="card">

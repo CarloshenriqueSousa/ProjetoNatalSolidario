@@ -6,7 +6,7 @@
 <div class="card">
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="estoque/registros">
-    <?php if (!Auth::isScoped()): ?><select name="turma_id"><option value="">Escola toda</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($turmaId, $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+    <?php if (!Auth::isScoped() || Auth::role() === 'organizador'): ?><select name="turma_id"><?php if (!Auth::isScoped()): ?><option value="">Escola toda</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($turmaId, $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
     <span class="muted small" style="margin-left:auto"><?= count($registros) ?> registro(s)</span>
   </form>
   <div class="table-wrap">
