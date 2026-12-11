@@ -8,7 +8,7 @@ $oQueFazer = function (array $l): string {
         'com_turma' => 'Prazo ' . br_date($l['data_prevista']),
         'atrasado'  => days_between($l['data_prevista'], today()) . ' dia(s) de atraso',
         'pendente'  => Rifa::resumoAcerto($calc),
-        'encerrado' => $l['resolucao_divergencia'] ? 'Encerrado pelo diretor' : 'Tudo certo',
+        'encerrado' => $l['resolucao_divergencia'] ? 'Encerrado com diferença' : 'Tudo certo',
         default     => '',
     };
     $passo = Rifa::proximoPasso($l);
@@ -21,6 +21,7 @@ $oQueFazer = function (array $l): string {
     <p>Entregar → Acertar contas → Encerrado. O sistema calcula tudo e avisa o que falta.</p></div>
   <div class="page-actions">
     <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'rifas', 'formato' => 'pdf']) ?>"><?= icon('download') ?> PDF</a><?php endif; ?>
+    <?php if (!$scoped && Auth::canHandleRifas('receber')): ?><a class="btn btn-secondary" href="<?= url('rifas/acerto-geral') ?>"><?= icon('receipt') ?> Prestação de contas geral</a><?php endif; ?>
     <?php if ($podeEntregar): ?><a class="btn btn-primary" href="<?= url('rifas/novo') ?>"><?= icon('plus') ?> Entregar rifas</a><?php endif; ?>
   </div>
 </div>
@@ -55,7 +56,7 @@ $oQueFazer = function (array $l): string {
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="rifas">
     <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar lote, turma ou líder…" data-table-search="#tbl-rifas"></div>
-    <?php if (!$scoped): ?><select name="turma_id"><option value="">Todas as turmas</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+    <?php if (!$scoped || Auth::role() === 'organizador'): ?><select name="turma_id"><?php if (!$scoped): ?><option value="">Todas as turmas</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
     <select name="status"><option value="">Todas as situações</option><?php foreach (Rifa::STATUS as $k => $s): ?><option value="<?= $k ?>" <?= selected($f['status'], $k) ?>><?= e($s[0]) ?></option><?php endforeach; ?></select>
   </form>
   <div class="table-wrap">

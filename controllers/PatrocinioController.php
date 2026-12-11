@@ -12,11 +12,26 @@ class PatrocinioController extends Controller
         'outros'   => ['Outros', 'star', 'violet'],
     ];
 
+    /** Para quem o patrocinador apoia: uma sala (turma), a escola ou o evento. */
+    public const DESTINOS = ['turma' => 'Sala (turma)', 'escola' => 'Escola', 'evento' => 'Evento'];
+
+    public static function destinoLabel(array $p): string
+    {
+        if (($p['destino'] ?? 'evento') === 'turma') return 'Sala ' . ($p['turma_nome'] ?? '—');
+        return self::DESTINOS[$p['destino'] ?? 'evento'] ?? 'Evento';
+    }
+
+    private static function turmasAtivas(): array
+    {
+        return Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome');
+    }
+
     public function index(): void
     {
         Auth::require('patrocinio');
+        $destino = isset(self::DESTINOS[input('destino')]) ? input('destino') : '';
         $pats = Database::all(
-            "SELECT p.*, COALESCE(c.n,0) AS contribuicoes, COALESCE(c.dinheiro,0) AS total_dinheiro, COALESCE(c.itens,0) AS total_itens, c.ultima
+            "SELECT p.*, t.nome AS turma_nome, COALESCE(c.n,0) AS contribuicoes, COALESCE(c.dinheiro,0) AS total_dinheiro, COALESCE(c.itens,0) AS total_itens, c.ultima
              FROM patrocinadores p LEFT JOIN (
                 SELECT patrocinador_id, COUNT(*) AS n,
                        SUM(CASE WHEN tipo = 'dinheiro' THEN valor ELSE 0 END) AS dinheiro,
@@ -24,21 +39,25 @@ class PatrocinioController extends Controller
                        MAX(data) AS ultima
                 FROM patrocinios GROUP BY patrocinador_id
              ) c ON c.patrocinador_id = p.id
-             ORDER BY total_dinheiro DESC, p.nome"
+             LEFT JOIN turmas t ON t.id = p.turma_id
+             WHERE (:d = '' OR p.destino = :d2)
+             ORDER BY total_dinheiro DESC, p.nome",
+            [':d' => $destino, ':d2' => $destino]
         );
         $porTipo = [];
         foreach (Database::all('SELECT tipo, COUNT(*) n, COALESCE(SUM(valor),0) v, COALESCE(SUM(quantidade),0) q FROM patrocinios GROUP BY tipo') as $r) $porTipo[$r['tipo']] = $r;
         $recentes = Database::all('SELECT c.*, p.nome FROM patrocinios c JOIN patrocinadores p ON p.id = c.patrocinador_id ORDER BY c.data DESC, c.id DESC LIMIT 8');
-        $this->view('patrocinio/index', ['title' => 'Patrocínio', 'pats' => $pats, 'porTipo' => $porTipo, 'recentes' => $recentes]);
+        $porDestino = array_column(Database::all('SELECT destino, COUNT(*) n FROM patrocinadores GROUP BY destino'), 'n', 'destino');
+        $this->view('patrocinio/index', ['title' => 'Patrocínio', 'pats' => $pats, 'porTipo' => $porTipo, 'recentes' => $recentes, 'destino' => $destino, 'porDestino' => $porDestino, 'turmas' => self::turmasAtivas()]);
     }
 
     public function ver(): void
     {
         Auth::require('patrocinio');
-        $p = Database::one('SELECT * FROM patrocinadores WHERE id = :id', [':id' => input_int('id')]);
+        $p = Database::one('SELECT p.*, t.nome AS turma_nome FROM patrocinadores p LEFT JOIN turmas t ON t.id = p.turma_id WHERE p.id = :id', [':id' => input_int('id')]);
         if (!$p) redirect('patrocinio');
         $contrib = Database::all('SELECT c.*, u.nome AS usuario_nome FROM patrocinios c LEFT JOIN usuarios u ON u.id = c.usuario_id WHERE c.patrocinador_id = :p ORDER BY c.data DESC, c.id DESC', [':p' => $p['id']]);
-        $this->view('patrocinio/ver', ['title' => $p['nome'], 'p' => $p, 'contrib' => $contrib]);
+        $this->view('patrocinio/ver', ['title' => $p['nome'], 'p' => $p, 'contrib' => $contrib, 'turmas' => self::turmasAtivas()]);
     }
 
     public function salvar(): void
@@ -58,12 +77,17 @@ class PatrocinioController extends Controller
         if ($cnpj === null) $errors[] = 'CNPJ inválido: informe os 14 dígitos (00.000.000/0000-00).';
         $video = (string) input('video_url', '');
         if ($video !== '' && (!filter_var($video, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $video))) $errors[] = 'Informe um link de vídeo válido (começando com http:// ou https://).';
+        $destino = (string) input('destino', 'evento');
+        if (!isset(self::DESTINOS[$destino])) $errors[] = 'Escolha para quem é o patrocínio: sala, escola ou evento.';
+        $turmaId = $destino === 'turma' ? input_int('turma_id') : 0;
+        if ($destino === 'turma' && !Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => $turmaId])) $errors[] = 'Selecione a sala (turma) patrocinada.';
         $logo = $errors ? null : $this->logoEnviada($errors);
         if ($errors) $this->fail($errors, ...$volta);
         $data = [
             'nome' => input('nome'), 'cpf' => $cpf ?: null, 'cnpj' => $cnpj ?: null, 'contato_nome' => input('contato_nome'),
             'telefone' => $telefone, 'email' => input('email'), 'observacoes' => input('observacoes'),
             'localizacao' => mb_substr((string) input('localizacao', ''), 0, 255) ?: null, 'video_url' => mb_substr($video, 0, 255) ?: null,
+            'destino' => $destino, 'turma_id' => $turmaId ?: null,
         ];
         if ($logo !== null || input('remover_logo')) {
             if (!empty($atual['logo'])) self::apagarLogo($atual['logo']);
@@ -82,33 +106,16 @@ class PatrocinioController extends Controller
         redirect('patrocinio/ver', ['id' => $id]);
     }
 
-    private const LOGO_TIPOS = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/gif' => 'gif'];
-    private const LOGO_MAX_BYTES = 2 * 1024 * 1024;
     private const LOGO_DIR = 'uploads/patrocinadores';
 
-    /** Valida e salva a logo enviada. Retorna o caminho público, ou null quando nenhuma foi enviada. */
     private function logoEnviada(array &$errors): ?string
     {
-        $f = $_FILES['logo'] ?? null;
-        if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) return null;
-        if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) { $errors[] = 'Não foi possível receber a logo. Tente novamente.'; return null; }
-        if ($f['size'] > self::LOGO_MAX_BYTES) { $errors[] = 'A logo deve ter no máximo 2 MB.'; return null; }
-        // O tipo vem do conteúdo do arquivo, nunca do nome enviado; a extensão salva é a do tipo detectado.
-        $ext = self::LOGO_TIPOS[(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name'])] ?? null;
-        if (!$ext || !getimagesize($f['tmp_name'])) { $errors[] = 'A logo deve ser uma imagem PNG, JPG, WEBP ou GIF.'; return null; }
-        $dir = ROOT_PATH . '/public/' . self::LOGO_DIR;
-        if (!is_dir($dir) && !mkdir($dir, 0775, true)) { $errors[] = 'Não foi possível salvar a logo.'; return null; }
-        $nome = bin2hex(random_bytes(16)) . '.' . $ext;
-        if (!move_uploaded_file($f['tmp_name'], "$dir/$nome")) { $errors[] = 'Não foi possível salvar a logo.'; return null; }
-        return self::LOGO_DIR . '/' . $nome;
+        return upload_image('logo', self::LOGO_DIR, $errors);
     }
 
     private static function apagarLogo(string $logo): void
     {
-        // Só apaga arquivos dentro da pasta de logos.
-        if (preg_match('#^' . self::LOGO_DIR . '/[a-f0-9]{32}\.(png|jpg|webp|gif)$#', $logo) && is_file(ROOT_PATH . '/public/' . $logo)) {
-            unlink(ROOT_PATH . '/public/' . $logo);
-        }
+        delete_upload($logo, self::LOGO_DIR);
     }
 
     public function excluir(): void

@@ -6,12 +6,12 @@ class Produto
 {
     /** Estoque do evento: cestas montadas, roupas e brinquedos. [rótulo, ícone, cor] */
     public const CATEGORIAS = [
-        'cesta'     => ['Cestas', 'package', '#16a34a'],
+        'cesta'     => ['Cestas básicas', 'package', '#16a34a'],
         'roupa'     => ['Roupas', 'shirt', '#2563eb'],
         'brinquedo' => ['Brinquedos', 'gift', '#d97706'],
     ];
-    /** Kits (ex.: cesta básica + higiene) ficam desligados até o diretor habilitá-los nas Configurações. */
-    public const KIT = ['kit' => ['Kits', 'layers', '#7457e0']];
+    /** Kits de higiene são opcionais: ficam desligados até o diretor habilitá-los nas Configurações. Validade só vale para cestas básicas. */
+    public const KIT = ['kit' => ['Kits de higiene', 'layers', '#7457e0']];
 
     /** Categorias em uso; $todas inclui kits desligados (para exibir registros antigos). */
     public static function categorias(bool $todas = false): array
@@ -112,8 +112,8 @@ class Produto
         }
         if (!empty($f['validade'])) {
             $limite = date('Y-m-d', strtotime('+' . Settings::int('validade_alerta_dias') . ' days'));
-            if ($f['validade'] === 'vencido') { $w[] = 'p.validade < :h'; $p[':h'] = today(); }
-            if ($f['validade'] === 'proximo') { $w[] = 'p.validade >= :h AND p.validade <= :lim'; $p[':h'] = today(); $p[':lim'] = $limite; }
+            if ($f['validade'] === 'vencido') { $w[] = "p.categoria = 'cesta' AND p.validade < :h"; $p[':h'] = today(); }
+            if ($f['validade'] === 'proximo') { $w[] = "p.categoria = 'cesta' AND p.validade >= :h AND p.validade <= :lim"; $p[':h'] = today(); $p[':lim'] = $limite; }
         }
         if (!empty($f['em_estoque'])) $w[] = 'p.quantidade > 0';
         return Database::all(
@@ -268,8 +268,8 @@ class Produto
             'estoque'  => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE 1=1$w", $p),
             'lotes'    => (int) Database::value('SELECT COUNT(*) FROM lotes_produtos WHERE 1=1' . $w, $p),
             'itens'    => (int) Database::value("SELECT COUNT(*) FROM produtos WHERE 1=1$w", $p),
-            'proximos' => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE quantidade > 0 AND validade >= :h AND validade <= :l$w", $p + [':h' => today(), ':l' => $limite]),
-            'vencidos' => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE quantidade > 0 AND validade < :h$w", $p + [':h' => today()]),
+            'proximos' => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE categoria = 'cesta' AND quantidade > 0 AND validade >= :h AND validade <= :l$w", $p + [':h' => today(), ':l' => $limite]),
+            'vencidos' => (int) Database::value("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE categoria = 'cesta' AND quantidade > 0 AND validade < :h$w", $p + [':h' => today()]),
         ];
     }
 

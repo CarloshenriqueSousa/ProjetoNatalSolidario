@@ -1,7 +1,9 @@
-<dialog class="modal" id="modal-pat"><form method="post" action="<?= url('patrocinio/salvar') ?>" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="id">
-  <div class="modal-head"><div><h3>Patrocinador</h3><p>Empresa, comércio ou pessoa que apoia o evento.</p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+<dialog class="modal" id="modal-pat"><form method="post" action="<?= url('patrocinio/salvar') ?>" enctype="multipart/form-data" data-scope><?= csrf_field() ?><input type="hidden" name="id">
+  <div class="modal-head"><div><h3>Patrocinador</h3><p>Empresa, comércio ou pessoa que apoia uma sala, a escola ou o evento.</p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
   <div class="modal-body form-grid">
     <div class="field col-12"><label class="req">Nome</label><input type="text" name="nome" required></div>
+    <div class="field col-6"><label class="req">Patrocinador de</label><select name="destino"><?php foreach (PatrocinioController::DESTINOS as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select><span class="hint">Uma sala específica, a escola ou o evento todo</span></div>
+    <div class="field col-6" data-show-when="destino=turma"><label class="req">Sala (turma)</label><select name="turma_id"><option value="">Selecione…</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>"><?= e($t['nome']) ?></option><?php endforeach; ?></select></div>
     <div class="field col-6"><label>CNPJ</label><input type="text" name="cnpj" data-mask="cnpj" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00"></div>
     <div class="field col-6"><label>CPF</label><input type="text" name="cpf" data-mask="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></div>
     <div class="field col-6"><label>Pessoa de contato</label><input type="text" name="contato_nome"></div>

@@ -10,16 +10,19 @@ class ConfiguracoesController extends Controller
         'rifa_valor' => ['money', 'Valor da rifa'], 'rifa_qtd_padrao' => ['int', 'Quantidade padrão por turma'],
         'rifa_prazo_dias' => ['int', 'Prazo para o acerto de contas'],
         'rifa_valor_minimo' => ['money', 'Valor mínimo do acerto'], 'rifa_usar_numeracao' => ['bool', 'Numeração inicial/final'],
-        'rifa_perdida_cobrar' => ['bool', 'Cobrar rifas perdidas'],
+        'rifa_perdida_cobrar' => ['bool', 'Cobrar rifas perdidas'], 'rifa_segunda_prestacao' => ['bool', 'Segunda prestação de contas'],
+        'organizador_habilitado' => ['bool', 'Contas das turmas de 3º ano'], 'tema_cor' => ['color', 'Cor principal'],
         'perc_turma' => ['pct', 'Percentual da turma'], 'perc_escola' => ['pct', 'Percentual da escola'],
         'validade_alerta_dias' => ['int', 'Alerta de vencimento'], 'validade_minima_dias' => ['int', 'Validade mínima (edital)'],
-        'kits_habilitado' => ['bool', 'Kits no estoque'], 'cestas_maximo' => ['int', 'Quantidade máxima de cestas'],
+        'kits_habilitado' => ['bool', 'Kits de higiene (opcional)'], 'cestas_maximo' => ['int', 'Quantidade máxima de cestas'],
         'lote_tamanho_cesta' => ['int', 'Cestas por lote'], 'lote_tamanho_roupa' => ['int', 'Roupas por lote'],
         'lote_tamanho_brinquedo' => ['int', 'Brinquedos por lote'], 'lote_tamanho_kit' => ['int', 'Kits por lote'],
         // Listas salvas em JSON: chegam por campos próprios (div_cat[], fin_cat[]), nunca por cfg[].
         'divisao_categorias' => ['json', 'Categorias divididas entre turma e escola'],
         'fin_categorias' => ['json', 'Categorias do financeiro'],
     ];
+
+    private const LOGO_DIR = 'uploads/escola';
 
     private const ACENTOS = ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ü' => 'u', 'ç' => 'c'];
 
@@ -98,6 +101,10 @@ class ConfiguracoesController extends Controller
                 case 'text':
                     if ($v === '') $errors[] = "\"$label\" é obrigatório.";
                     break;
+                case 'color':
+                    $v = valid_hex_color($v) ?? '';
+                    if ($v === '') $errors[] = "\"$label\" deve ser uma cor válida.";
+                    break;
             }
             $vals[$k] = $v;
         }
@@ -125,8 +132,15 @@ class ConfiguracoesController extends Controller
         if (isset($vals['rifa_valor'])) {
             if (parse_money_cents($vals['rifa_valor']) <= 0) $errors[] = 'O valor da rifa deve ser maior que zero.';
         }
+        // Logo da escola (opcional): substitui ou remove a atual.
+        $logo = $errors ? null : upload_image('escola_logo', self::LOGO_DIR, $errors);
         if ($errors) $this->fail($errors, $voltar);
         $alteradas = [];
+        if ($logo !== null || input('remover_logo')) {
+            if (Settings::get('escola_logo')) delete_upload(Settings::get('escola_logo'), self::LOGO_DIR);
+            Settings::set('escola_logo', $logo ?? '');
+            $alteradas[] = $logo ? 'Logo da escola atualizada' : 'Logo da escola removida';
+        }
         foreach ($vals as $k => $v) {
             if ((string) Settings::get($k) !== (string) $v) {
                 $alteradas[] = self::CAMPOS[$k][1] . ': ' . Settings::get($k) . ' → ' . $v;

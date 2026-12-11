@@ -7,6 +7,7 @@
  *  - subadmin  : acesso apenas aos módulos liberados pelo diretor (nível "ver" ou "editar").
  *  - coleta    : Responsável de Coleta (aluno do 3º ano) — registra produtos somente da sua turma.
  *  - turma     : líder/turma — somente leitura dos produtos e rifas da própria turma.
+ *  - organizador: conta de 3º ano (opcional nas Configurações) — leitura das turmas sob sua organização.
  */
 class Auth
 {
@@ -20,6 +21,7 @@ class Auth
         'financeiro'    => ['Financeiro', 'wallet'],
         'patrocinio'    => ['Patrocínio', 'handshake'],
         'familias'      => ['Famílias', 'home'],
+        'metas'         => ['Metas', 'target'],
         'pontuacao'     => ['Pontuação & Ranking', 'trophy'],
         'relatorios'    => ['Relatórios', 'file'],
         'configuracoes' => ['Configurações', 'settings'],
@@ -31,21 +33,24 @@ class Auth
         'subadmin' => 'Sub-Administrador',
         'coleta'   => 'Responsável de Coleta',
         'turma'    => 'Turma (somente leitura)',
+        'organizador' => 'Turma do 3º ano (organização)',
     ];
 
     /** Módulos que cada perfil restrito pode acessar e o nível. */
     private const RESTRICTED = [
-        'coleta' => ['dashboard' => 'ver', 'estoque' => 'editar'],
-        'turma'  => ['dashboard' => 'ver', 'estoque' => 'ver', 'rifas' => 'ver'],
+        'coleta' => ['dashboard' => 'ver', 'estoque' => 'editar', 'metas' => 'ver'],
+        'turma'  => ['dashboard' => 'ver', 'estoque' => 'ver', 'rifas' => 'ver', 'metas' => 'ver'],
+        'organizador' => ['dashboard' => 'ver', 'estoque' => 'ver', 'rifas' => 'ver', 'metas' => 'ver'],
     ];
 
     private static ?array $user = null;
     private static ?array $perms = null;
+    private static ?array $turmas = null;
 
     public static function attempt(string $email, string $senha): bool
     {
         $u = Database::one('SELECT * FROM usuarios WHERE LOWER(email) = LOWER(:e) LIMIT 1', [':e' => $email]);
-        if (!$u || !(int) $u['ativo'] || !password_verify($senha, $u['senha_hash'])) {
+        if (!$u || !(int) $u['ativo'] || !password_verify($senha, $u['senha_hash']) || !self::perfilHabilitado($u['perfil'])) {
             return false;
         }
         if (password_needs_rehash($u['senha_hash'], PASSWORD_DEFAULT)) {
@@ -89,7 +94,7 @@ class Auth
             'SELECT u.*, t.nome AS turma_nome FROM usuarios u LEFT JOIN turmas t ON t.id = u.turma_id WHERE u.id = :id',
             [':id' => $_SESSION['uid']]
         );
-        if (!$u || !(int) $u['ativo']) {
+        if (!$u || !(int) $u['ativo'] || !self::perfilHabilitado($u['perfil'])) {
             self::logout();
             return null;
         }
@@ -112,16 +117,39 @@ class Auth
         return self::role() === 'admin';
     }
 
-    /** Perfis presos a uma turma (coleta/turma). */
+    /** O perfil organizador (contas de 3º ano) só existe quando o diretor o habilita. */
+    public static function perfilHabilitado(string $perfil): bool
+    {
+        return $perfil !== 'organizador' || Settings::get('organizador_habilitado') === '1';
+    }
+
+    /** Perfis presos a uma ou mais turmas (coleta/turma/organizador). */
     public static function isScoped(): bool
     {
-        return in_array(self::role(), ['coleta', 'turma'], true);
+        return in_array(self::role(), ['coleta', 'turma', 'organizador'], true);
+    }
+
+    /** Turmas que um perfil restrito pode ver; null = todas. */
+    public static function turmas(): ?array
+    {
+        if (!self::isScoped()) return null;
+        if (self::$turmas === null) {
+            self::$turmas = self::role() === 'organizador'
+                ? array_map('intval', array_column(Database::all('SELECT turma_id FROM usuario_turmas WHERE usuario_id = :u ORDER BY turma_id', [':u' => self::id()]), 'turma_id'))
+                : array_filter([(int) (self::user()['turma_id'] ?? 0)]);
+        }
+        return self::$turmas;
+    }
+
+    public static function podeVerTurma(int $turmaId): bool
+    {
+        $t = self::turmas();
+        return $t === null || in_array($turmaId, $t, true);
     }
 
     public static function turmaId(): ?int
     {
-        $t = self::user()['turma_id'] ?? null;
-        return $t ? (int) $t : null;
+        return self::turmas()[0] ?? null;
     }
 
     /** Nível de acesso do usuário ao módulo: null | 'ver' | 'editar' */
@@ -140,6 +168,7 @@ class Auth
                 self::$perms[$p['modulo']] = $p['nivel'];
             }
             self::$perms['dashboard'] = self::$perms['dashboard'] ?? 'ver';
+            self::$perms['metas'] = self::$perms['metas'] ?? 'ver'; // metas são para todos; o público de cada uma é definido nela
         }
         // Configurações e usuários nunca são editáveis por sub-admin além do que o diretor liberou
         return self::$perms[$module] ?? null;
@@ -204,7 +233,8 @@ class Auth
         if (self::isScoped()) {
             $t = self::turmaId();
             if (!$t) self::deny('Sua conta ainda não está vinculada a uma turma. Procure a direção.');
-            return $t;
+            // Organizador escolhe entre as turmas que acompanha.
+            return $requested && self::podeVerTurma($requested) ? $requested : $t;
         }
         return $requested ?: null;
     }

@@ -7,12 +7,14 @@
   <?= csrf_field() ?><input type="hidden" name="id" value="<?= e($fam['id'] ?? '') ?>">
   <div class="card"><div class="card-body">
     <div class="form-section">
-      <div class="form-section-title">Escola de origem</div>
+      <div class="form-section-title">Comunidade e escola</div>
       <div class="form-grid mt-2">
         <div class="field col-12"><label class="req">Escola que indicou a família</label>
           <select name="escola_id" required><option value="">Selecione…</option>
-            <?php foreach ($escolas as $es): ?><option value="<?= $es['id'] ?>" <?= selected(old('escola_id', $fam['escola_id'] ?? ''), $es['id']) ?>><?= e($es['nome']) ?> — <?= $es['cadastradas'] ?>/<?= $es['cestas_destinadas'] ?> cestas</option><?php endforeach; ?>
-          </select><?php if (!$escolas): ?><span class="hint">Cadastre antes as escolas em “Escolas e cestas”.</span><?php endif; ?></div>
+            <?php foreach (array_reduce($escolas, function ($g, $es) { $g[$es['comunidade_nome'] ?? 'Sem comunidade'][] = $es; return $g; }, []) as $com => $lista): ?><optgroup label="<?= e($com) ?>">
+              <?php foreach ($lista as $es): ?><option value="<?= $es['id'] ?>" <?= selected(old('escola_id', $fam['escola_id'] ?? ''), $es['id']) ?>><?= e($es['nome']) ?> — <?= $es['cadastradas'] ?>/<?= $es['cestas_destinadas'] ?> cestas</option><?php endforeach; ?>
+            </optgroup><?php endforeach; ?>
+          </select><span class="hint">As escolas estão agrupadas pela comunidade que atendem.</span><?php if (!$escolas): ?><span class="hint">Cadastre antes as escolas em “Escolas e cestas”.</span><?php endif; ?></div>
       </div>
     </div>
     <div class="form-section">
@@ -25,13 +27,15 @@
       </div>
     </div>
     <div class="form-section" data-rows="#tpl-int">
-      <div class="row-between mb-2"><div><div class="form-section-title">Integrantes, filhos e dependentes</div><div class="form-section-desc" style="margin:0">Inclua todas as pessoas da família.</div></div></div>
+      <div class="row-between mb-2"><div><div class="form-section-title">Integrantes, filhos e dependentes</div><div class="form-section-desc" style="margin:0">Inclua todas as pessoas da família. Para filhos, escolha menino ou menina; para os demais, masculino ou feminino.</div></div></div>
       <div data-rows-list>
         <?php foreach ($ints as $i => $it): ?>
           <div class="lote-row" data-row>
             <button class="remove-row" data-remove-row><?= icon('x', 'icon-sm') ?></button>
-            <div class="field col-5"><label>Nome</label><input type="text" name="integrantes[<?= $i ?>][nome]" value="<?= e($it['nome'] ?? '') ?>"></div>
-            <div class="field col-3"><label>Parentesco</label><input type="text" name="integrantes[<?= $i ?>][parentesco]" value="<?= e($it['parentesco'] ?? '') ?>" list="parentescos"></div>
+            <div class="field col-4"><label>Nome</label><input type="text" name="integrantes[<?= $i ?>][nome]" value="<?= e($it['nome'] ?? '') ?>"></div>
+            <div class="field col-2"><label>Parentesco</label><input type="text" name="integrantes[<?= $i ?>][parentesco]" value="<?= e($it['parentesco'] ?? '') ?>" list="parentescos" data-parentesco></div>
+            <div class="field col-2"><label>Sexo</label><select name="integrantes[<?= $i ?>][sexo]" data-sexo><option value="">—</option>
+              <?php foreach (['M', 'F'] as $sx): ?><option value="<?= $sx ?>" <?= selected($it['sexo'] ?? '', $sx) ?>><?= FamiliasController::sexoLabel($it['parentesco'] ?? '', $sx) ?></option><?php endforeach; ?></select></div>
             <div class="field col-2"><label>Idade</label><input type="number" min="0" max="120" name="integrantes[<?= $i ?>][idade]" value="<?= e($it['idade'] ?? '') ?>"></div>
             <div class="field col-2"><label>Dependente</label><label class="switch" style="height:40px"><input type="checkbox" name="integrantes[<?= $i ?>][dependente]" value="1" <?= checked($it['dependente'] ?? 0) ?>><span class="track"></span></label></div>
           </div>
@@ -56,8 +60,9 @@
 <template id="tpl-int">
   <div class="lote-row" data-row>
     <button class="remove-row" data-remove-row><?= icon('x', 'icon-sm') ?></button>
-    <div class="field col-5"><label>Nome</label><input type="text" name="integrantes[__i__][nome]"></div>
-    <div class="field col-3"><label>Parentesco</label><input type="text" name="integrantes[__i__][parentesco]" list="parentescos"></div>
+    <div class="field col-4"><label>Nome</label><input type="text" name="integrantes[__i__][nome]"></div>
+    <div class="field col-2"><label>Parentesco</label><input type="text" name="integrantes[__i__][parentesco]" list="parentescos" data-parentesco></div>
+    <div class="field col-2"><label>Sexo</label><select name="integrantes[__i__][sexo]" data-sexo><option value="">—</option><option value="M">Masculino</option><option value="F">Feminino</option></select></div>
     <div class="field col-2"><label>Idade</label><input type="number" min="0" max="120" name="integrantes[__i__][idade]"></div>
     <div class="field col-2"><label>Dependente</label><label class="switch" style="height:40px"><input type="checkbox" name="integrantes[__i__][dependente]" value="1"><span class="track"></span></label></div>
   </div>

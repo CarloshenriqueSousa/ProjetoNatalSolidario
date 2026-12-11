@@ -16,6 +16,7 @@ $routes = [
     'instalar'              => ['AuthController', 'instalar'],
 
     'dashboard'             => ['DashboardController', 'index'],
+    'dashboard/personalizar'=> ['DashboardController', 'personalizar'],
 
     'turmas'                => ['TurmasController', 'index'],
     'turmas/ver'            => ['TurmasController', 'ver'],
@@ -50,6 +51,7 @@ $routes = [
     'rifas/editar'          => ['RifasController', 'editar'],
     'rifas/entregar'        => ['RifasController', 'entregar'],
     'rifas/acerto'          => ['RifasController', 'acerto'],
+    'rifas/acerto-geral'    => ['RifasController', 'acertoGeral'],
     'rifas/encerrar'        => ['RifasController', 'encerrar'],
     'rifas/cancelar'        => ['RifasController', 'cancelar'],
 
@@ -74,6 +76,13 @@ $routes = [
     'familias/escolas'      => ['FamiliasController', 'escolas'],
     'familias/salvar-escola'=> ['FamiliasController', 'salvarEscola'],
     'familias/excluir-escola'=> ['FamiliasController', 'excluirEscola'],
+    'familias/salvar-comunidade'  => ['FamiliasController', 'salvarComunidade'],
+    'familias/excluir-comunidade' => ['FamiliasController', 'excluirComunidade'],
+
+    'metas'                 => ['MetasController', 'index'],
+    'metas/salvar'          => ['MetasController', 'salvar'],
+    'metas/excluir'         => ['MetasController', 'excluir'],
+    'notificacoes/lidas'    => ['MetasController', 'marcarLidas'],
 
     'pontuacao'             => ['PontuacaoController', 'index'],
     'pontuacao/regras'      => ['PontuacaoController', 'regras'],

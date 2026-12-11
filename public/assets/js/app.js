@@ -75,7 +75,7 @@
           const data = JSON.parse(o.dataset.fill);
           Object.entries(data).forEach(([k, v]) => {
             $$(`[name="${k}"]`, d).forEach((f) => {
-              if (f.type === 'checkbox') f.checked = !!+v;
+              if (f.type === 'checkbox') f.checked = Array.isArray(v) ? v.map(String).includes(f.value) : !!+v;
               else if (f.type === 'radio') f.checked = f.value == v;
               else f.value = v ?? '';
               f.dispatchEvent(new Event('change', { bubbles: true }));
@@ -140,6 +140,7 @@
           return n !== null ? n : raw.toLowerCase();
         };
         rows.sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * (asc ? 1 : -1); });
+        $$('tr.group-row', tbody).forEach((g) => g.remove()); // agrupamento não vale para outra ordem
         rows.forEach((r) => tbody.appendChild(r));
       });
     });
@@ -227,6 +228,28 @@
     if (!$$('[data-row]', list).length && box.dataset.min) for (let i = 0; i < +box.dataset.min; i++) add();
   });
 
+  /* ---------- Configurações: amostras da cor principal ---------- */
+  document.addEventListener('click', (e) => {
+    const sw = e.target.closest('[data-cor]');
+    const inp = sw && $('[data-cor-preview]');
+    if (!inp) return;
+    inp.value = sw.dataset.cor;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.matches('[data-cor-preview]')) document.documentElement.style.setProperty('--primary', e.target.value);
+  });
+
+  /* ---------- Integrantes: filhos são menino/menina; os demais, masculino/feminino ---------- */
+  document.addEventListener('input', (e) => {
+    const p = e.target.closest('[data-parentesco]');
+    const sel = p && p.closest('[data-row]') && $('[data-sexo]', p.closest('[data-row]'));
+    if (!sel) return;
+    const filho = /^(filh|entead)/i.test(p.value.trim());
+    sel.querySelector('[value="M"]').textContent = filho ? 'Menino' : 'Masculino';
+    sel.querySelector('[value="F"]').textContent = filho ? 'Menina' : 'Feminino';
+  });
+
   /* ---------- Tamanhos de roupa conforme faixa etária ---------- */
   document.addEventListener('change', (e) => {
     const s = e.target.closest('[data-sizes-for]');
@@ -242,6 +265,21 @@
   $$('[data-sizes-for]').forEach((s) => s.dispatchEvent(new Event('change', { bubbles: true })));
 
   /* ---------- Cálculo automático da prestação de contas de rifas ---------- */
+  /* ---------- Prestação de contas geral: valor esperado por linha ---------- */
+  $$('[data-acerto-row]').forEach((tr) => {
+    const unitCents = parseMoneyCents(tr.dataset.unit), cobrar = tr.dataset.cobrar === '1';
+    const box = tr.querySelector('[name$="[incluir]"]');
+    const run = () => {
+      const v = +tr.querySelector('[data-q="v"]').value || 0, p = +tr.querySelector('[data-q="p"]').value || 0;
+      tr.querySelector('[data-esperado]').textContent = brlCents((v + (cobrar ? p : 0)) * unitCents);
+    };
+    tr.addEventListener('input', (e) => { if (e.target !== box) box.checked = true; run(); });
+    run();
+  });
+  $$('[data-check-rows]').forEach((all) => all.addEventListener('change', () => {
+    $$('[data-acerto-row] [name$="[incluir]"]', all.closest('form')).forEach((c) => (c.checked = all.checked));
+  }));
+
   const calc = $('[data-rifa-calc]');
   if (calc) {
     const qtd = +calc.dataset.quantidade, unitCents = parseMoneyCents(calc.dataset.unit), cobrar = calc.dataset.cobrarPerdidas === '1';
@@ -267,7 +305,8 @@
       const ok = !partes.length;
       out('resumo').textContent = ok ? '✅ Tudo certo' : '⚠ ' + partes.join(' · ');
       out('resumo').className = 'calc-big mt-2 ' + (ok ? 'pos' : 'neg');
-      out('status').textContent = pend < 0 ? 'Corrija as quantidades.' : ok ? 'O lote será encerrado.' : 'O lote ficará com pendência até a turma acertar o restante.';
+      out('status').textContent = pend < 0 ? 'Corrija as quantidades.' : ok ? 'O lote será encerrado.'
+        : calc.dataset.segunda === '1' ? 'O lote ficará com pendência até a turma acertar o restante.' : 'O lote será encerrado e a diferença ficará registrada.';
     };
     calc.addEventListener('input', run);
     $$('[data-fill-esperado]', calc).forEach((b) => b.addEventListener('click', (e) => {

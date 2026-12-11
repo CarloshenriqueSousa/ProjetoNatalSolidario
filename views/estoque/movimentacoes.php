@@ -6,7 +6,7 @@
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="estoque/movimentacoes">
     <div class="input-icon search"><?= icon('search') ?><input type="search" placeholder="Filtrar…" data-table-search="#tbl-mov"></div>
-    <?php if (!Auth::isScoped()): ?><select name="turma_id"><option value="">Escola toda</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+    <?php if (!Auth::isScoped() || Auth::role() === 'organizador'): ?><select name="turma_id"><?php if (!Auth::isScoped()): ?><option value="">Escola toda</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
     <select name="tipo"><option value="">Todos os tipos</option><option value="entrada" <?= selected($f['tipo'], 'entrada') ?>>Entradas</option><option value="saida" <?= selected($f['tipo'], 'saida') ?>>Saídas</option><option value="ajuste" <?= selected($f['tipo'], 'ajuste') ?>>Ajustes</option></select>
   </form>
   <div class="table-wrap">
