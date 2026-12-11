@@ -169,18 +169,14 @@ async function rastrear(page, nome, inicio, max = 120) {
     await admin.$eval('#modal-lanc [name=tipo][value=saida]', (el) => { const r = el.form.querySelector('[name=tipo][value=saida]') || el; if (r.type === 'radio') r.checked = true; else r.value = 'saida'; r.dispatchEvent(new Event('change', { bubbles: true })); });
     const t = await enviar(admin, 'financeiro/salvar', { tipo: 'saida', categoria: await admin.$eval('[data-show-when="tipo=saida"] select[name=categoria] option', o=>o.value), _x: '', descricao: 'Compra E2E', valor: '100,00', data: day(0) });
     ok(Number(sql("SELECT valor FROM financeiro WHERE descricao = 'Compra E2E'")) === 100, 'lança saída de R$ 100,00', t);
-    const pendente = 450 * Number(sql("SELECT valor FROM configuracoes WHERE chave = 'perc_turma'")) / 100;
     await admin.goto(U('financeiro'));
-    const t2 = await enviar(admin, 'financeiro/repasse', { turma_id: turmaId, valor: (pendente + 1).toFixed(2).replace('.', ',') });
-    ok(/excede/i.test(t2), 'recusa repasse acima do saldo da turma', t2);
-    await admin.goto(U('financeiro'));
-    const t3 = await enviar(admin, 'financeiro/repasse', { turma_id: turmaId, valor: pendente.toFixed(2).replace('.', ',') });
-    ok(Number(sql(`SELECT COALESCE(SUM(valor),0) FROM financeiro WHERE categoria = 'repasse' AND turma_id = ${turmaId}`)) === pendente, `repassa R$ ${pendente.toFixed(2)} (parte da turma) à turma`, t3);
-    const repId = sql(`SELECT id FROM financeiro WHERE categoria = 'repasse' AND turma_id = ${turmaId}`);
+    const t2 = await enviar(admin, 'financeiro/premio', { modo: 'unica', nome: 'Prêmio E2E', valor: '10,00', turma_id: turmaId, data: day(0) });
+    ok(Number(sql(`SELECT COALESCE(SUM(valor),0) FROM financeiro WHERE categoria = 'premio' AND turma_id = ${turmaId}`)) === 10, 'distribui prêmio de R$ 10,00 para a turma', t2);
+    const premioId = sql(`SELECT id FROM financeiro WHERE categoria = 'premio' AND turma_id = ${turmaId}`);
     await admin.goto(U('financeiro'));
     const tok = await admin.inputValue('input[name=_csrf] >> nth=0');
-    await admin.request.post(U('financeiro/excluir'), { form: { _csrf: tok, id: repId } });
-    ok(sql(`SELECT COUNT(*) FROM financeiro WHERE id = ${repId}`) === '1', 'repasse não pode ser excluído pelo formulário genérico');
+    await admin.request.post(U('financeiro/excluir'), { form: { _csrf: tok, id: premioId } });
+    ok(sql(`SELECT COUNT(*) FROM financeiro WHERE id = ${premioId}`) === '1', 'prêmio não pode ser excluído pelo formulário genérico');
   });
 
   // ---------- Patrocínio ----------

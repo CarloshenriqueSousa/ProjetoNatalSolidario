@@ -55,11 +55,6 @@ class Settings
         'rifa_perdida_cobrar'       => '1',
         // Segunda prestação de contas: desligada, o primeiro acerto encerra o lote (a diferença fica registrada).
         'rifa_segunda_prestacao'    => '0',
-        // Divisão dos recursos
-        'perc_turma'                => '30',
-        'perc_escola'               => '70',
-        // Categorias de entrada sobre as quais a divisão turma/escola é aplicada (JSON)
-        'divisao_categorias'        => '["rifas"]',
         // Categorias do financeiro editadas pelo diretor (JSON; vazio = padrão do sistema)
         'fin_categorias'            => '',
         // Estoque
@@ -79,7 +74,7 @@ class Settings
         'tema_cor'                  => '#0f6cbf',
     ];
 
-    /** Lista JSON salva nas configurações (ex.: divisao_categorias). */
+    /** Lista JSON salva nas configurações (ex.: fin_categorias). */
     public static function json(string $key): array
     {
         $v = json_decode((string) self::get($key, ''), true);

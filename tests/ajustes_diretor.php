@@ -103,22 +103,6 @@ $assert(isset($cats['entrada']['cantina'], $cats['entrada']['rifas'], $cats['ent
 $assert(!isset($cats['entrada']['doacao']), 'categoria removida pelo diretor some da lista');
 $assert(Financeiro::catLabel('doacao') === 'Doação em dinheiro', 'lançamento antigo mantém o rótulo padrão');
 
-$lanc = static fn(string $cat, string $valor, ?int $turma) => Database::insert('financeiro', [
-    'tipo' => 'entrada', 'categoria' => $cat, 'descricao' => $cat, 'valor' => $valor, 'data' => today(), 'turma_id' => $turma, 'criado_em' => now(),
-]);
-Settings::set('perc_turma', '30');
-Settings::set('perc_escola', '70');
-$lanc('rifas', '100.00', $turmaA);
-$lanc('cantina', '50.00', $turmaA);
-$r = Financeiro::resumo();
-$assert($r['parte_turmas'] === '30.00' && $r['parte_escola'] === '120.00', 'padrão: só rifas são divididas');
-Settings::set('divisao_categorias', json_encode(['rifas', 'cantina']));
-$r = Financeiro::resumo();
-$assert($r['parte_turmas'] === '45.00' && $r['parte_escola'] === '105.00', 'diretor inclui a cantina na divisão');
-$assert(Financeiro::repassePendenteTurmaCents($turmaA) === 4500, 'repasse pendente segue as categorias da divisão');
-Settings::set('divisao_categorias', json_encode(['inexistente']));
-$assert(Financeiro::resumo()['parte_turmas'] === '0.00' && Financeiro::divisaoPorTurma() !== [], 'sem categoria válida nada é dividido');
-
 /* ---- Ranking: só pontuação e quantidade vendida ---- */
 $assert(array_keys(PontuacaoController::ORDENS) === ['pontos', 'vendidas'], 'ranking ordena só por pontos ou vendas');
 
