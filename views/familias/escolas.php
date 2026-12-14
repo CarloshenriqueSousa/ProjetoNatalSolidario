@@ -4,8 +4,8 @@ foreach ($escolas as $es) $porComunidade[$es['comunidade_nome'] ?? ''][] = $es; 
 <div class="page-head">
   <div><div class="eyebrow"><?= icon('home', 'icon-sm') ?> Entrega das cestas</div><h1>Comunidades e escolas</h1><p>Cada comunidade reúne as escolas que destinam cestas às suas famílias. Ao destinar cestas a uma escola, elas saem do estoque (validade mais próxima primeiro). Reduzir a quantidade devolve as cestas ao estoque. <b><?= num($disponiveis) ?></b> cesta(s) disponível(is) dentro da validade.</p></div>
   <?php if ($edit): ?><div class="page-actions">
-    <button class="btn btn-secondary" data-open="#modal-comunidade" data-fill='{"id":"","nome":"","observacoes":""}'><?= icon('plus') ?> Nova comunidade</button>
-    <button class="btn btn-primary" data-open="#modal-escola" data-fill='{"id":"","comunidade_id":"","nome":"","endereco":"","contato_nome":"","telefone":"","cestas_destinadas":"","observacoes":""}'><?= icon('plus') ?> Nova escola</button></div><?php endif; ?>
+    <button class="btn btn-secondary" data-open="#modal-comunidade" data-fill='{"id":"","nome":"","observacoes":"","ativo":1}'><?= icon('plus') ?> Nova comunidade</button>
+    <button class="btn btn-primary" data-open="#modal-escola" data-fill='{"id":"","comunidade_id":"","nome":"","endereco":"","contato_nome":"","telefone":"","cestas_destinadas":"","observacoes":"","ativo":1}'><?= icon('plus') ?> Nova escola</button></div><?php endif; ?>
 </div>
 <?php require __DIR__ . '/_nav.php'; ?>
 <div class="card mb-3">
@@ -13,9 +13,9 @@ foreach ($escolas as $es) $porComunidade[$es['comunidade_nome'] ?? ''][] = $es; 
   <?php if ($comunidades): ?><div class="table-wrap"><table class="table table-compact">
     <thead><tr><th>Comunidade</th><th class="num">Escolas</th><th class="num">Famílias</th><th></th></tr></thead>
     <tbody><?php foreach ($comunidades as $c): ?>
-      <tr><td><a class="cell-title" href="<?= url('familias', ['comunidade_id' => $c['id']]) ?>"><?= e($c['nome']) ?></a><?php if ($c['observacoes']): ?><div class="cell-sub"><?= e($c['observacoes']) ?></div><?php endif; ?></td>
+      <tr><td><a class="cell-title" href="<?= url('familias', ['comunidade_id' => $c['id']]) ?>"><?= e($c['nome']) ?></a> <?= $c['ativo'] ? '' : badge('Desativada', 'muted') ?><?php if ($c['observacoes']): ?><div class="cell-sub"><?= e($c['observacoes']) ?></div><?php endif; ?></td>
         <td class="num"><?= $c['escolas'] ?></td><td class="num"><?= $c['familias'] ?></td>
-        <td class="actions"><?php if ($edit): ?><button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-comunidade" data-fill='<?= e(json_encode(['id' => $c['id'], 'nome' => $c['nome'], 'observacoes' => $c['observacoes']])) ?>' title="Editar"><?= icon('edit') ?></button>
+        <td class="actions"><?php if ($edit): ?><button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-comunidade" data-fill='<?= e(json_encode(['id' => $c['id'], 'nome' => $c['nome'], 'observacoes' => $c['observacoes'], 'ativo' => $c['ativo']])) ?>' title="Editar"><?= icon('edit') ?></button>
           <?php if (!$c['escolas']): ?><form method="post" action="<?= url('familias/excluir-comunidade') ?>" style="display:inline" data-confirm="Excluir esta comunidade?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $c['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm" title="Excluir"><?= icon('trash') ?></button></form><?php endif; ?><?php endif; ?></td></tr>
     <?php endforeach; ?></tbody></table></div>
   <?php else: ?><?= empty_state('Nenhuma comunidade cadastrada', 'Cadastre as comunidades e vincule a elas as escolas que atendem suas famílias.', 'home') ?><?php endif; ?>
@@ -25,8 +25,8 @@ foreach ($escolas as $es) $porComunidade[$es['comunidade_nome'] ?? ''][] = $es; 
 <div class="grid grid-3 mb-3">
   <?php foreach ($lista as $es): $p = $es['cestas_destinadas'] ? min(100, $es['cadastradas'] / $es['cestas_destinadas'] * 100) : 0; ?>
     <div class="card"><div class="card-body">
-      <div class="row-between"><h3 style="font-size:15px"><?= e($es['nome']) ?></h3>
-        <?php if ($edit): ?><button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-escola" data-fill='<?= e(json_encode(array_intersect_key($es, array_flip(['id', 'comunidade_id', 'nome', 'endereco', 'contato_nome', 'telefone', 'cestas_destinadas', 'observacoes'])))) ?>'><?= icon('edit') ?></button>
+      <div class="row-between"><h3 style="font-size:15px"><?= e($es['nome']) ?> <?= $es['ativo'] ? '' : badge('Desativada', 'muted') ?></h3>
+        <?php if ($edit): ?><button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-escola" data-fill='<?= e(json_encode(array_intersect_key($es, array_flip(['id', 'comunidade_id', 'nome', 'endereco', 'contato_nome', 'telefone', 'cestas_destinadas', 'observacoes', 'ativo'])))) ?>'><?= icon('edit') ?></button>
           <?php if (!$es['cadastradas']): ?><form method="post" action="<?= url('familias/excluir-escola') ?>" style="display:inline" data-confirm="Excluir esta escola? As cestas destinadas voltam ao estoque."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $es['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm" title="Excluir"><?= icon('trash') ?></button></form><?php endif; ?><?php endif; ?></div>
       <p class="small muted"><?= e(implode(' · ', array_filter([$es['contato_nome'], $es['telefone']]))) ?: 'Sem contato' ?></p>
       <div class="row-between mt-2 small"><span class="text-2">Famílias cadastradas</span><b><?= $es['cadastradas'] ?> / <?= $es['cestas_destinadas'] ?></b></div>
@@ -43,13 +43,14 @@ foreach ($escolas as $es) $porComunidade[$es['comunidade_nome'] ?? ''][] = $es; 
 <dialog class="modal" id="modal-escola"><form method="post" action="<?= url('familias/salvar-escola') ?>"><?= csrf_field() ?><input type="hidden" name="id">
   <div class="modal-head"><div><h3>Escola</h3><p>Escola atendida e cestas destinadas (baixa automática no estoque).</p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
   <div class="modal-body form-grid">
-    <div class="field col-12"><label>Comunidade atendida</label><select name="comunidade_id"><option value="">Sem comunidade</option><?php foreach ($comunidades as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['nome']) ?></option><?php endforeach; ?></select></div>
+    <div class="field col-12"><label>Comunidade atendida</label><select name="comunidade_id"><option value="">Sem comunidade</option><?php foreach ($comunidades as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['nome']) ?><?= $c['ativo'] ? '' : ' (desativada)' ?></option><?php endforeach; ?></select></div>
     <div class="field col-8"><label class="req">Nome da escola</label><input type="text" name="nome" required></div>
     <div class="field col-4"><label class="req">Cestas destinadas</label><input type="number" name="cestas_destinadas" min="0" required></div>
     <div class="field col-12"><label>Endereço</label><input type="text" name="endereco"></div>
     <div class="field col-6"><label>Contato</label><input type="text" name="contato_nome"></div>
     <div class="field col-6"><label>Telefone</label><input type="tel" name="telefone"></div>
     <div class="field col-12"><label>Observações</label><textarea name="observacoes" style="min-height:64px"></textarea></div>
+    <label class="switch col-12"><input type="checkbox" name="ativo" value="1"><span class="track"></span> Ativa</label>
   </div>
   <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Salvar</button></div></form></dialog>
 <dialog class="modal" id="modal-comunidade"><form method="post" action="<?= url('familias/salvar-comunidade') ?>"><?= csrf_field() ?><input type="hidden" name="id">
@@ -57,6 +58,7 @@ foreach ($escolas as $es) $porComunidade[$es['comunidade_nome'] ?? ''][] = $es; 
   <div class="modal-body form-grid">
     <div class="field col-12"><label class="req">Nome da comunidade</label><input type="text" name="nome" maxlength="160" required></div>
     <div class="field col-12"><label>Observações</label><textarea name="observacoes" style="min-height:64px"></textarea></div>
+    <label class="switch col-12"><input type="checkbox" name="ativo" value="1"><span class="track"></span> Ativa</label>
   </div>
   <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Salvar</button></div></form></dialog>
 <?php endif; ?>

@@ -223,6 +223,7 @@ function schema_statements(string $driver): array
         id $PK,
         nome VARCHAR(160) NOT NULL,
         observacoes TEXT NULL,
+        ativo INT NOT NULL DEFAULT 1,
         criado_em DATETIME NOT NULL";
 
     $tables['escolas'] = "
@@ -234,6 +235,7 @@ function schema_statements(string $driver): array
         telefone VARCHAR(40) NULL,
         cestas_destinadas INT NOT NULL DEFAULT 0,
         observacoes TEXT NULL,
+        ativo INT NOT NULL DEFAULT 1,
         criado_em DATETIME NOT NULL";
 
     $tables['familias'] = "
@@ -247,6 +249,7 @@ function schema_statements(string $driver): array
         entregue INT NOT NULL DEFAULT 0,
         entregue_em DATETIME NULL,
         observacoes TEXT NULL,
+        ativo INT NOT NULL DEFAULT 1,
         usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
         criado_em DATETIME NOT NULL,
         atualizado_em DATETIME NULL";
