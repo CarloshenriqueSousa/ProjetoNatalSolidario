@@ -2,11 +2,24 @@
 /**
  * Natal Solidário — Configuração global
  *
- * Para configurar sem alterar este arquivo (ex.: senha do MySQL da sua máquina),
- * crie config/config.local.php retornando um array com as chaves que deseja sobrescrever:
- *
- *   <?php return ['DB_DRIVER' => 'mysql', 'DB_PASS' => 'minhasenha'];
+ * Cada chave abaixo pode ser trocada por NS_<CHAVE> (ex.: NS_DB_PASS) no arquivo .env
+ * da raiz do projeto (fora de public/, nunca vai para o Git; veja .env.example)
+ * ou numa variável de ambiente real, que tem prioridade sobre o .env.
+ * Desenvolvimento local precisa de NS_APP_ENV=development no .env.
  */
+
+// Lê ROOT_PATH/.env (CHAVE=valor, aspas opcionais) sem sobrescrever o ambiente real;
+// putenv deixa os valores visíveis também para getenv (install.php, cron).
+$envFile = dirname(__DIR__) . '/.env';
+if (is_readable($envFile)) {
+    foreach (file($envFile, FILE_IGNORE_NEW_LINES) as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) continue;
+        [$k, $v] = array_map('trim', explode('=', $line, 2));
+        if (strlen($v) > 1 && ($v[0] === '"' || $v[0] === "'") && $v[-1] === $v[0]) $v = substr($v, 1, -1);
+        if ($k !== '' && getenv($k) === false) putenv("$k=$v");
+    }
+}
 
 $defaults = [
     // 'mysql' (produção / XAMPP) ou 'sqlite' (desenvolvimento rápido, sem servidor)
@@ -14,7 +27,7 @@ $defaults = [
     'DB_HOST'     => '127.0.0.1',
     'DB_PORT'     => '3306',
     'DB_NAME'     => 'natal_solidario',
-    // Credenciais reais ficam em config/config.local.php (fora do Git) ou nas variáveis NS_DB_USER / NS_DB_PASS.
+    // Credenciais reais ficam no .env (NS_DB_USER / NS_DB_PASS), fora do Git.
     'DB_USER'     => 'root',
     'DB_PASS'     => '',
     'DB_SQLITE'   => __DIR__ . '/../storage/natal_solidario.sqlite',
@@ -23,7 +36,7 @@ $defaults = [
     'APP_TIMEZONE'=> 'America/Sao_Paulo',
     'APP_DEBUG'   => false,
     // 'production' bloqueia o assistente web de instalação e os dados de demonstração.
-    'APP_ENV'     => 'development',
+    'APP_ENV'     => 'production',
     // Endereço público do sistema, usado nos links de redefinição de senha (ex.: https://natal.escola.com.br/public).
     // Se ficar vazio, usa o nome do servidor configurado no Apache/PHP — nunca o Host enviado pelo navegador.
     'APP_URL'     => '',
@@ -32,8 +45,7 @@ $defaults = [
     'SESSION_TIMEOUT' => 60 * 60 * 2,
 ];
 
-$local = file_exists(__DIR__ . '/config.local.php') ? (require __DIR__ . '/config.local.php') : [];
-foreach (array_merge($defaults, is_array($local) ? $local : []) as $k => $v) {
+foreach ($defaults as $k => $v) {
     if (!defined($k)) {
         $v = getenv('NS_' . $k) !== false ? getenv('NS_' . $k) : $v;
         // Variáveis de ambiente chegam como texto: "false" seria verdadeiro.

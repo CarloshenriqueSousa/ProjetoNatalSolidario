@@ -22,7 +22,18 @@ spl_autoload_register(function (string $class) {
     }
 });
 
+if (PHP_SAPI !== 'cli') {
+    // Sessões e log em storage/ do projeto: na hospedagem compartilhada o /tmp é comum a todos
+    // e o coletor de lixo padrão (24 min) derrubaria a sessão antes do SESSION_TIMEOUT.
+    foreach (['sessions', 'logs'] as $dir) {
+        if (!is_dir(ROOT_PATH . "/storage/$dir")) @mkdir(ROOT_PATH . "/storage/$dir", 0700, true);
+    }
+    ini_set('error_log', ROOT_PATH . '/storage/logs/php-error.log');
+}
+
 if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
+    session_save_path(ROOT_PATH . '/storage/sessions');
+    ini_set('session.gc_maxlifetime', (string) SESSION_TIMEOUT);
     session_name('natalsid');
     session_set_cookie_params([
         'lifetime' => 0,
