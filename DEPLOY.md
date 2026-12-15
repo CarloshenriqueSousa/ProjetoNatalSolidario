@@ -34,8 +34,7 @@ O script instala Apache, PHP 8.3 e MariaDB, cria o banco e o usuário, cria as t
 Abra `https://SEU-DOMÍNIO` no navegador.
 
 ## 5. Primeiro acesso do diretor
-- **Com o PR-A ("fix/producao-segura") já no sistema:** o diretor é criado pelo script com `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL` e `NS_ADMIN_SENHA`. Entre com esse e-mail e senha.
-- **Antes do PR-A entrar:** o script cria as tabelas, mas o diretor é criado pelo assistente na tela. **Logo depois de instalar, abra o site você mesmo e crie a conta do diretor**, antes de divulgar o endereço (quem abrir primeiro cria a conta). **Não marque** "Carregar dados de demonstração".
+O script cria a conta do diretor com `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL` e `NS_ADMIN_SENHA` (senha com pelo menos 10 caracteres). Entre com esse e-mail e senha. Em produção (`NS_APP_ENV=production`) o assistente de instalação pelo navegador fica desligado e não há dados de demonstração.
 
 Depois do primeiro login: troque a senha em **"Minha conta"** e apague o valor de `NS_ADMIN_SENHA` do `/etc/natal-solidario.env` (deixe `NS_ADMIN_SENHA=`).
 

@@ -21,7 +21,7 @@ for v in NS_DOMINIO NS_DB_NAME NS_DB_USER NS_DB_PASS; do
     eval "val=\${$v:-}"
     [ -n "$val" ] || { echo "Falta $v em $ENV_FILE" >&2; exit 1; }
 done
-case "$NS_DB_PASS" in troque*) echo "Troque NS_DB_PASS em $ENV_FILE por uma senha forte." >&2; exit 1;; esac
+case "$NS_DB_PASS${NS_ADMIN_SENHA:-}" in *troque-por*) echo "Troque as senhas de exemplo em $ENV_FILE por senhas fortes." >&2; exit 1;; esac
 printf '%s' "$NS_DB_NAME$NS_DB_USER" | grep -Eq '^[A-Za-z0-9_]+$' || { echo "NS_DB_NAME e NS_DB_USER: só letras, números e _" >&2; exit 1; }
 NS_DB_HOST="${NS_DB_HOST:-localhost}"
 NS_APP_ENV="${NS_APP_ENV:-production}"
