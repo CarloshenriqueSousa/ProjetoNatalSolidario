@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: Lint e testes (PHP 8.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # vendor/ é commitado e exige PHP >= 8.3 (vendor/composer/platform_check.php), por isso não há composer install.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, pdo_mysql, gd, zip, intl, mbstring
+          tools: none
+          coverage: none
+
+      - name: Lint (php -l fora de vendor/)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # php -l sai com 255 em erro de sintaxe; o xargs então para no primeiro erro e sai com 124 (job vermelho).
+          find . -type f -name '*.php' -not -path './vendor/*' -not -path './node_modules/*' -print0 \
+            | xargs -0 -n1 php -l
+
+      - name: Testes (tests/*.php)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tests=(tests/*.php)
+          if [ ${#tests[@]} -eq 0 ]; then
+            echo "Nenhum teste encontrado em tests/*.php"
+            exit 1
+          fi
+          failed=()
+          for test in "${tests[@]}"; do
+            echo "::group::$test"
+            if php "$test"; then result=PASS; else result=FAIL; failed+=("$test"); fi
+            echo "::endgroup::"
+            echo "$test: $result"
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Testes que falharam: ${failed[*]}"
+            exit 1
+          fi
+          echo "Todos os ${#tests[@]} testes passaram."
