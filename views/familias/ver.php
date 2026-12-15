@@ -1,12 +1,14 @@
 <?php $edit = Auth::can('familias', 'editar'); [$sl, $st] = FamiliasController::situacao($fam); ?>
 <div class="page-head">
   <div><a href="<?= url('familias') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Famílias</a>
-    <h1 class="mt-1"><?= e($fam['responsavel_nome']) ?> <?= badge($sl, $st) ?> <?= $fam['ativo'] ? '' : badge('Desativada', 'muted') ?></h1>
+    <h1 class="mt-1"><?php if ($cod = FamiliasController::codigo($fam)): ?><span class="tag mono"><?= e($cod) ?></span> <?php endif; ?><?= e($fam['responsavel_nome']) ?> <?= badge($sl, $st) ?> <?= $fam['ativo'] ? '' : badge('Desativada', 'muted') ?></h1>
     <p><?= e(implode(' · ', array_filter([$fam['comunidade_nome'] ?? null, $fam['escola_nome'] ?? 'Sem escola']))) ?></p></div>
-  <?php if ($edit): ?><div class="page-actions">
+  <div class="page-actions">
+    <a class="btn btn-primary" href="<?= url('familias/fichas', ['id' => $fam['id']]) ?>" target="_blank" rel="noopener"><?= icon('printer') ?> Imprimir fichas/pulseiras</a>
+  <?php if ($edit): ?>
     <a class="btn btn-secondary" href="<?= url('familias/form', ['id' => $fam['id']]) ?>"><?= icon('edit') ?> Editar</a>
     <?php if (!(int) $fam['entregue']): ?><form method="post" action="<?= url('familias/excluir') ?>" data-confirm="Excluir o cadastro desta família?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $fam['id'] ?>"><button class="btn btn-soft-danger"><?= icon('trash') ?> Excluir</button></form><?php endif; ?>
-  </div><?php endif; ?>
+  <?php endif; ?></div>
 </div>
 <div class="grid grid-main">
   <div class="stack">

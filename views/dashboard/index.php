@@ -33,6 +33,7 @@ $w = fn(string $k): bool => !empty($widgets[$k]['visivel']);
 </div>
 <?php endif; ?>
 
+<?php if ($w('alertas') && isset($atencao)) require __DIR__ . '/../rifas/_aviso_diferenca.php'; ?>
 <?php if ($w('alertas') && (!empty($atencao) || $produtos['vencidos'])): ?>
 <div class="grid grid-3 mb-3" style="gap:12px">
   <?php if (!empty($atencao)): $natr = count(array_filter($atencao, fn($l) => $l['status'] === 'atrasado')); ?>

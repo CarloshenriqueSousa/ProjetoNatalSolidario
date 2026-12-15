@@ -57,7 +57,25 @@ $manuais = ['entrada' => array_diff_key($cats['entrada'], array_flip(Financeiro:
   <button data-tab="tab-lanc" class="active"><?= icon('receipt', 'icon-sm') ?> Lançamentos</button>
   <button data-tab="tab-premios"><?= icon('trophy', 'icon-sm') ?> Prêmios</button>
   <button data-tab="tab-cat"><?= icon('chart', 'icon-sm') ?> Por categoria</button>
+  <button data-tab="tab-pend"><?= icon('alert', 'icon-sm') ?> Pendências de rifas<?= $devedores ? ' (' . count($devedores) . ')' : '' ?></button>
 </div>
+
+<div class="tab-panel" id="tab-pend">
+  <div class="card">
+    <div class="card-head"><div><h3>Valores que as turmas devem das rifas</h3><p>Rifas perdidas ou diferença no valor esperado. O valor sai da parte da sala (<?= Rifa::percentualTurma() ?>%) até o pagamento ser registrado aqui ou na tela do lote.</p></div></div>
+    <?php if ($devedores): ?><div class="table-wrap"><table class="table">
+      <thead><tr><th>Turma / lote</th><th class="num">Perdidas</th><th class="num">Esperado</th><th class="num">Recebido</th><th class="num">Falta</th><th></th></tr></thead>
+      <tbody><?php foreach ($devedores as $d): ?>
+        <tr><td><div class="cell-title"><?= e($d['turma_nome']) ?></div><a class="mono small" href="<?= url('rifas/ver', ['id' => $d['id']]) ?>"><?= e($d['codigo']) ?></a></td>
+          <td class="num"><?= num($d['qtd_perdida']) ?></td><td class="num"><?= money($d['valor_esperado']) ?></td><td class="num"><?= money($d['valor_entregue']) ?></td>
+          <td class="num strong neg"><?= money($d['falta']) ?></td>
+          <td class="actions"><?php if (Rifa::podePagar()): ?><button class="btn btn-primary btn-xs" data-open="#m-pagar" data-fill='<?= e(json_encode(['id' => $d['id'], 'info' => $d['codigo'] . ' · ' . $d['turma_nome'] . ' · faltam ' . money($d['falta']), 'valor' => str_replace('.', ',', $d['falta'])])) ?>'><?= icon('dollar', 'icon-sm') ?> Registrar pagamento</button><?php endif; ?></td></tr>
+      <?php endforeach; ?></tbody>
+    </table></div>
+    <?php else: ?><?= empty_state('Nenhuma pendência', 'Todas as turmas acertaram o valor das rifas.', 'check-circle') ?><?php endif; ?>
+  </div>
+</div>
+<?php if ($devedores && Rifa::podePagar()) require __DIR__ . '/../rifas/_modal_pagar.php'; ?>
 
 <div class="tab-panel active" id="tab-lanc">
 <div class="card">

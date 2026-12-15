@@ -34,7 +34,7 @@
             <tr class="group-row" data-empty><td colspan="7"><?= icon('home', 'icon-sm') ?> <?= e($grupo !== '' ? $grupo : 'Sem comunidade') ?></td></tr>
           <?php endif; ?>
           <tr>
-            <td><a class="cell-title" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?= e($fm['responsavel_nome']) ?></a><div class="cell-sub"><?= e($fm['responsavel_documento'] ?: '') ?> <?= $fm['telefone'] ? '· ' . e($fm['telefone']) : '' ?></div></td>
+            <td><a class="cell-title" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?php if ($cod = FamiliasController::codigo($fm)): ?><span class="tag mono"><?= e($cod) ?></span> <?php endif; ?><?= e($fm['responsavel_nome']) ?></a><div class="cell-sub"><?= e($fm['responsavel_documento'] ?: '') ?> <?= $fm['telefone'] ? '· ' . e($fm['telefone']) : '' ?></div></td>
             <td class="small"><?= e($fm['escola_nome'] ?? '—') ?></td>
             <td class="num" data-value="<?= $fm['integrantes'] ?>"><?= $fm['integrantes'] ?> <span class="muted small">(<?= $fm['dependentes'] ?> dep.)</span></td>
             <td><input type="hidden" name="ids[]" value="<?= $fm['id'] ?>"><label class="check"><input type="checkbox" name="compareceu[<?= $fm['id'] ?>]" value="1" <?= checked($fm['compareceu']) ?> <?= $marca ?> aria-label="Família veio: <?= e($fm['responsavel_nome']) ?>"></label></td>

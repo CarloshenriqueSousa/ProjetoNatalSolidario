@@ -99,6 +99,21 @@ class EstoqueController extends Controller
     {
         $this->guardLotes();
         $tid = input_int('turma_id') ?: null;
+        $cat = (string) input('categoria', '');
+        if ($tid && $cat !== '') {
+            // Uma linha: quantidade escolhida (o resto fica fora do lote) e peso opcional.
+            $pesoRaw = trim((string) input('peso_kg', ''));
+            $peso = $pesoRaw === '' ? null : parse_money_cents($pesoRaw);
+            try {
+                if ($peso !== null && ($peso <= 0 || $peso > 99999999)) throw new RuntimeException('Informe um peso válido em kg (ex.: 12,5) ou deixe em branco.');
+                $codigo = Lote::contabilizarUm($tid, $cat, input_int('quantidade'), $peso === null ? null : money_from_cents($peso));
+                Audit::log('estoque', 'contabilizou_lotes', $tid, "$codigo · " . input_int('quantidade') . ' unidade(s)' . ($peso ? ' · ' . $pesoRaw . ' kg' : ''));
+                flash('success', "Lote $codigo contabilizado com " . num(input_int('quantidade')) . ' unidade(s).');
+            } catch (RuntimeException $e) {
+                flash('error', $e->getMessage());
+            }
+            redirect('estoque/lotes');
+        }
         [$lotes, $unidades] = Lote::contabilizar($tid);
         if ($lotes) {
             Audit::log('estoque', 'contabilizou_lotes', $tid, "$lotes lote(s) · $unidades unidade(s)");
@@ -178,7 +193,7 @@ class EstoqueController extends Controller
             return $row;
         }
         if ($cat === 'kit') {
-            if ($row['descricao'] === '') $errors[] = "Item $n: informe a descrição do kit.";
+            if ($row['descricao'] === '') $row['descricao'] = 'Kit de higiene'; // como a cesta: descrição opcional
             return $row;
         }
 

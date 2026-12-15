@@ -5,6 +5,10 @@ $editar = Auth::can('rifas', 'editar') && !Auth::isScoped();
 $prest = (bool) $l['data_prestacao'];
 $passo = Rifa::proximoPasso($l);
 $aberto = !in_array($st, ['encerrado', 'cancelado'], true);
+$falta = Rifa::faltaCents($l);
+[$parteTurma, $parteEscola] = Rifa::divisao(Financeiro::toCents($l['valor_entregue']));
+$pct = Rifa::percentualTurma();
+$fillPagar = e(json_encode(['id' => $l['id'], 'info' => $l['codigo'] . ' · ' . $l['turma_nome'] . ' · faltam ' . money(money_from_cents($falta)), 'valor' => str_replace('.', ',', money_from_cents($falta))]));
 // Stepper: Entregue → Acerto de contas → Encerrado
 $pos = ['disponivel' => 1, 'com_turma' => 2, 'atrasado' => 2, 'pendente' => 2, 'encerrado' => 4][$st] ?? 0; // passo atual (1 a 3); 4 = tudo concluído
 // Situação em uma frase: [tom, ícone, título, texto]
@@ -12,7 +16,7 @@ $situacao = match ($st) {
     'disponivel' => ['info', 'truck', 'Ainda não entregue', 'Entregue o lote à turma para começar as vendas.'],
     'com_turma'  => ['info', 'clock', 'Com a turma', 'Acerto de contas até ' . br_date($l['data_prevista']) . ' (faltam ' . max(0, days_between(today(), $l['data_prevista'])) . ' dia(s)).'],
     'atrasado'   => ['danger', 'alert', 'Prazo vencido', 'O prazo terminou em ' . br_date($l['data_prevista']) . ' (' . days_between($l['data_prevista'], today()) . ' dia(s) de atraso). Faça o acerto de contas ou prorrogue o prazo editando o lote.'],
-    'pendente'   => ['warning', 'alert', 'Com pendência: ' . Rifa::resumoAcerto($calc), 'Quando a turma trouxer o restante, faça o acerto de novo.' . (Auth::isAdmin() ? ' Se não houver como receber, o diretor pode encerrar mesmo assim.' : '')],
+    'pendente'   => ['warning', 'alert', 'Com pendência: ' . Rifa::resumoAcerto($calc), ($falta > 0 ? 'O valor faltante (' . money(money_from_cents($falta)) . ') sai da parte da sala até a organização registrar o pagamento.' : 'Faça a segunda prestação de contas quando a turma acertar.') . (Auth::isAdmin() ? ' Se não houver como receber, o diretor pode encerrar mesmo assim.' : '')],
     'encerrado'  => ['success', 'check-circle', $l['resolucao_divergencia'] ? 'Encerrado com diferença' : 'Tudo certo', $l['resolucao_divergencia'] === 'perdoada' ? 'O lote foi encerrado com falta de valor; não há valor a cobrar (veja o histórico).' : ($l['resolucao_divergencia'] ? 'O lote foi encerrado com diferença registrada (veja o histórico).' : 'As contas bateram e o lote foi encerrado.')],
     default      => null,
 };
@@ -23,7 +27,9 @@ $situacao = match ($st) {
     <p><?= e($l['turma_nome']) ?> · líder <?= e($l['lider_nome'] ?: '—') ?> · <?= num($l['quantidade']) ?> rifas × <?= money($l['valor_unitario']) ?></p></div>
   <div class="page-actions">
     <?php if ($passo && $st === 'disponivel'): ?><button class="btn btn-primary" data-open="#m-entregar"><?= icon('truck') ?> Entregar à turma</button>
+    <?php elseif ($passo && $passo[1] === 'rifas/ver'): ?><button class="btn btn-primary" data-open="#m-pagar" data-fill='<?= $fillPagar ?>'><?= icon('dollar') ?> Registrar pagamento</button>
     <?php elseif ($passo): ?><a class="btn btn-primary" href="<?= url($passo[1], ['id' => $l['id']]) ?>"><?= icon($passo[2]) ?> <?= e($passo[0]) ?></a><?php endif; ?>
+    <?php if ($st === 'pendente' && $falta > 0 && Rifa::podeAcertar($l) && Auth::canHandleRifas('receber')): ?><a class="btn btn-secondary" href="<?= url('rifas/acerto', ['id' => $l['id']]) ?>"><?= icon('receipt') ?> Segunda prestação de contas</a><?php endif; ?>
     <?php if (Auth::isAdmin() && $st === 'pendente'): ?><button class="btn btn-secondary" data-open="#m-encerrar"><?= icon('check-circle') ?> Encerrar mesmo assim</button><?php endif; ?>
     <?php if ($editar): ?>
     <div class="dropdown" data-dropdown>
@@ -94,6 +100,10 @@ $situacao = match ($st) {
           <dt>Esperado</dt><dd><?= money($l['valor_esperado']) ?></dd>
           <dt>Recebido</dt><dd><?= money($l['valor_entregue']) ?></dd>
           <dt class="total">Diferença</dt><dd class="total <?= $l['diferenca'] < 0 ? 'neg' : 'pos' ?>"><?= money($l['diferenca']) ?></dd>
+          <dt>Destinado à sala (<?= $pct ?>%)</dt><dd class="pos"><?= money(money_from_cents($parteTurma)) ?></dd>
+          <dt>Escola (<?= 100 - $pct ?>%)</dt><dd><?= money(money_from_cents($parteEscola)) ?></dd>
+          <?php if ($falta > 0): ?><dt>Falta pagar (sai da parte da sala)</dt><dd class="neg">− <?= money(money_from_cents($falta)) ?></dd>
+          <dt class="total">Saldo da sala</dt><dd class="total <?= $parteTurma - $falta < 0 ? 'neg' : 'pos' ?>"><?= money(money_from_cents($parteTurma - $falta)) ?></dd><?php endif; ?>
         </dl>
       </div>
     </div>
@@ -121,6 +131,8 @@ $situacao = match ($st) {
   <div class="modal-body"><div class="field"><label>Quem recebeu na turma</label><input type="text" name="recebedor_turma" value="<?= e($l['recebedor_turma'] ?: $l['lider_nome']) ?>"></div><p class="small text-2 mt-2">Data de entrega: <b><?= date('d/m/Y') ?></b> · registrado por <b><?= e(Auth::user()['nome']) ?></b></p></div>
   <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('truck') ?> Confirmar entrega</button></div></form></dialog>
 <?php endif; ?>
+
+<?php if ($falta > 0 && Rifa::podePagar()) require __DIR__ . '/_modal_pagar.php'; ?>
 
 <?php if (Auth::isAdmin() && $st === 'pendente'): ?>
 <dialog class="modal" id="m-encerrar"><form method="post" action="<?= url('rifas/encerrar', ['id' => $l['id']]) ?>"><?= csrf_field() ?>

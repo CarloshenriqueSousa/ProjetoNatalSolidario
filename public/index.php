@@ -53,6 +53,7 @@ $routes = [
     'rifas/acerto'          => ['RifasController', 'acerto'],
     'rifas/acerto-geral'    => ['RifasController', 'acertoGeral'],
     'rifas/encerrar'        => ['RifasController', 'encerrar'],
+    'rifas/pagar'           => ['RifasController', 'pagar'],
     'rifas/cancelar'        => ['RifasController', 'cancelar'],
 
     'financeiro'            => ['FinanceiroController', 'index'],
@@ -72,6 +73,7 @@ $routes = [
     'familias/form'         => ['FamiliasController', 'form'],
     'familias/salvar'       => ['FamiliasController', 'salvar'],
     'familias/ver'          => ['FamiliasController', 'ver'],
+    'familias/fichas'       => ['FamiliasController', 'fichas'],
     'familias/entrega'      => ['FamiliasController', 'entrega'],
     'familias/excluir'      => ['FamiliasController', 'excluir'],
     'familias/escolas'      => ['FamiliasController', 'escolas'],

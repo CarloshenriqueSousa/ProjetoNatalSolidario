@@ -113,5 +113,22 @@ $assert((int) Database::value('SELECT SUM(entregue) FROM familias') === 1, 'migr
 
 $assert(valid_date('2028-02-29') && !valid_date('2027-02-29') && !valid_date('29/02/2028'), 'valid_date confere calendário e formato');
 
+/* ---- Kits de higiene: descrição opcional, como a cesta ---- */
+$errosKit = [];
+$rowKit = $item->invokeArgs($ctl, [['quantidade' => '4', 'descricao' => ''], 'kit', 1, false, &$errosKit]);
+$assert(!$errosKit && $rowKit['descricao'] === 'Kit de higiene', 'kit sem descrição é registrado como "Kit de higiene"');
+
+/* ---- Contabilização direta: quantidade escolhida, peso opcional, o resto fica fora do lote ---- */
+$kitLote = Database::insert('lotes_produtos', ['codigo' => 'LT-KIT-0001', 'turma_id' => $turma, 'categoria' => 'kit', 'criado_em' => now()]);
+Database::insert('produtos', ['lote_id' => $kitLote, 'turma_id' => $turma, 'categoria' => 'kit', 'descricao' => 'Kit de higiene', 'quantidade_inicial' => 10, 'quantidade' => 10, 'criado_em' => now()]);
+$codigoKit = Lote::contabilizarUm($turma, 'kit', 7, '3.50');
+$lk = Database::one('SELECT * FROM lotes_estoque WHERE codigo = :c', [':c' => $codigoKit]);
+$foraKit = array_values(array_filter(Lote::pendentes($turma), fn($p) => $p['categoria'] === 'kit'));
+$assert((int) $lk['quantidade'] === 7 && (float) $lk['peso_kg'] === 3.5, 'gera o lote com a quantidade e o peso em kg informados');
+$assert(count($foraKit) === 1 && $foraKit[0]['a_contabilizar'] === 3, 'as unidades que não entraram no lote ficam fora dele');
+$erroKit = null;
+try { Lote::contabilizarUm($turma, 'kit', 4, null); } catch (RuntimeException $e) { $erroKit = $e->getMessage(); }
+$assert($erroKit !== null, 'recusa lote maior que o saldo fora de lote');
+
 printf("\n%d passed, %d failed\n", $passed, $failed);
 exit($failed === 0 ? 0 : 1);

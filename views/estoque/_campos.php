@@ -16,7 +16,7 @@ $select = function (string $name, array $opts, string $label) use ($nm, $p): str
 };
 ?>
 <?php if ($h = $open('cesta|brinquedo|kit', 'col-8')): ?><?= $h ?>
-  <label>Descrição</label><input type="text" name="<?= $nm('descricao') ?>" value="<?= $v('descricao') ?>" placeholder="Ex.: Cesta básica, Kit natalino, Boneca…"></div>
+  <label>Descrição</label><input type="text" name="<?= $nm('descricao') ?>" value="<?= $v('descricao') ?>" placeholder="Ex.: Cesta básica, Kit de higiene, Boneca…"></div>
 <?php endif; ?>
 <?php if ($h = $open('cesta', 'col-4')): ?><?= $h ?>
   <label class="req">Validade</label><input type="date" name="<?= $nm('validade') ?>" value="<?= $v('validade') ?>"></div>

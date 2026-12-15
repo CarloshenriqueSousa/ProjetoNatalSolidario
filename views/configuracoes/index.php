@@ -23,7 +23,7 @@ $finCats = Financeiro::categorias(); ?>
           <?php if ($cfg['escola_logo'] && $edit): ?><label class="check small mt-1"><input type="checkbox" name="remover_logo" value="1"> Remover a logo atual</label><?php endif; ?></div>
         <div class="field col-6"><label class="req">Cor principal</label>
           <div class="row" style="gap:10px"><input type="color" name="cfg[tema_cor]" value="<?= $v('tema_cor') ?>" style="width:56px;height:40px;padding:2px" <?= $dis ?> data-cor-preview>
-            <?php foreach (['#0f6cbf' => 'Azul', '#1f7a4d' => 'Verde', '#b81f36' => 'Vermelho', '#6b3fa0' => 'Roxo', '#c25e00' => 'Laranja', '#334155' => 'Grafite'] as $hex => $nome): ?>
+            <?php foreach (['#35874a' => 'Verde (padrão)', '#0f6cbf' => 'Azul', '#b81f36' => 'Vermelho', '#6b3fa0' => 'Roxo', '#c25e00' => 'Laranja', '#334155' => 'Grafite'] as $hex => $nome): ?>
               <button type="button" class="swatch" style="background:<?= $hex ?>" title="<?= $nome ?>" data-cor="<?= $hex ?>" <?= $dis ?>></button>
             <?php endforeach; ?></div>
           <span class="hint">Botões, links e destaques. Cada usuário escolhe tema claro ou escuro no topo da página.</span></div>
@@ -41,6 +41,7 @@ $finCats = Financeiro::categorias(); ?>
         <div class="field col-4"><label class="req">Quantidade padrão por turma</label><input type="number" min="0" name="cfg[rifa_qtd_padrao]" value="<?= $v('rifa_qtd_padrao') ?>" <?= $dis ?>></div>
         <div class="field col-4"><label>Valor mínimo do acerto</label><div class="input-group"><span class="addon">R$</span><input type="text" inputmode="decimal" name="cfg[rifa_valor_minimo]" value="<?= number_format((float) $cfg['rifa_valor_minimo'], 2, ',', '') ?>" <?= $dis ?>></div></div>
         <div class="field col-6"><label class="req">Prazo para o acerto de contas</label><div class="input-group"><input type="number" min="0" name="cfg[rifa_prazo_dias]" value="<?= $v('rifa_prazo_dias') ?>" <?= $dis ?>><span class="addon end">dias</span></div><span class="hint">Após a entrega do lote</span></div>
+        <div class="field col-6"><label class="req">Parte do valor recebido para a turma</label><div class="input-group"><input type="number" min="0" max="100" name="cfg[rifa_percentual_turma]" value="<?= $v('rifa_percentual_turma') ?>" <?= $dis ?>><span class="addon end">%</span></div><span class="hint">O restante fica com a escola (padrão: 70% turma, 30% escola)</span></div>
         <label class="switch col-6"><input type="checkbox" name="cfg[rifa_perdida_cobrar]" value="1" <?= checked($cfg['rifa_perdida_cobrar'] === '1') ?> <?= $dis ?>><span class="track"></span> Rifas perdidas devem ser pagas</label>
         <label class="switch col-6"><input type="checkbox" name="cfg[rifa_segunda_prestacao]" value="1" <?= checked($cfg['rifa_segunda_prestacao'] === '1') ?> <?= $dis ?>><span class="track"></span> Permitir segunda prestação de contas</label>
         <p class="hint col-6" style="margin-top:0">Desligado: o acerto encerra o lote e a diferença fica registrada. Ligado: lotes com diferença ficam "Com pendência" até a turma trazer o restante.</p>

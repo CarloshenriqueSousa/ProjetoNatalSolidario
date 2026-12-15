@@ -55,6 +55,8 @@ class Settings
         'rifa_perdida_cobrar'       => '1',
         // Segunda prestação de contas: desligada, o primeiro acerto encerra o lote (a diferença fica registrada).
         'rifa_segunda_prestacao'    => '0',
+        // Divisão do valor recebido das rifas: parte da turma (%); o restante fica com a escola.
+        'rifa_percentual_turma'     => '70',
         // Categorias do financeiro editadas pelo diretor (JSON; vazio = padrão do sistema)
         'fin_categorias'            => '',
         // Estoque
@@ -71,7 +73,7 @@ class Settings
         'organizador_habilitado'    => '0',
         // Aparência: logo da escola e cor principal (tema claro e escuro)
         'escola_logo'               => '',
-        'tema_cor'                  => '#0f6cbf',
+        'tema_cor'                  => '#35874a',
     ];
 
     /** Lista JSON salva nas configurações (ex.: fin_categorias). */
