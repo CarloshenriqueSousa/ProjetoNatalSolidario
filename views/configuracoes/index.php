@@ -23,7 +23,7 @@ $finCats = Financeiro::categorias(); ?>
           <?php if ($cfg['escola_logo'] && $edit): ?><label class="check small mt-1"><input type="checkbox" name="remover_logo" value="1"> Remover a logo atual</label><?php endif; ?></div>
         <div class="field col-6"><label class="req">Cor principal</label>
           <div class="row" style="gap:10px"><input type="color" name="cfg[tema_cor]" value="<?= $v('tema_cor') ?>" style="width:56px;height:40px;padding:2px" <?= $dis ?> data-cor-preview>
-            <?php foreach (['#0f6cbf' => 'Azul', '#1f7a4d' => 'Verde', '#b81f36' => 'Vermelho', '#6b3fa0' => 'Roxo', '#c25e00' => 'Laranja', '#334155' => 'Grafite'] as $hex => $nome): ?>
+            <?php foreach (['#35874a' => 'Verde (padrão)', '#0f6cbf' => 'Azul', '#b81f36' => 'Vermelho', '#6b3fa0' => 'Roxo', '#c25e00' => 'Laranja', '#334155' => 'Grafite'] as $hex => $nome): ?>
               <button type="button" class="swatch" style="background:<?= $hex ?>" title="<?= $nome ?>" data-cor="<?= $hex ?>" <?= $dis ?>></button>
             <?php endforeach; ?></div>
           <span class="hint">Botões, links e destaques. Cada usuário escolhe tema claro ou escuro no topo da página.</span></div>

@@ -73,6 +73,7 @@ $routes = [
     'familias/form'         => ['FamiliasController', 'form'],
     'familias/salvar'       => ['FamiliasController', 'salvar'],
     'familias/ver'          => ['FamiliasController', 'ver'],
+    'familias/fichas'       => ['FamiliasController', 'fichas'],
     'familias/entrega'      => ['FamiliasController', 'entrega'],
     'familias/excluir'      => ['FamiliasController', 'excluir'],
     'familias/escolas'      => ['FamiliasController', 'escolas'],

@@ -4,6 +4,36 @@
  */
 class TurmasController extends Controller
 {
+    /** Turma de 3º ano: pela série ou, sem série, pelo nome ("3º Ano A"). */
+    public static function terceiroAno(array $t): bool
+    {
+        return ($t['serie'] ?? '') !== '' ? $t['serie'] === '3º ano' : (bool) preg_match('/^\s*3/u', (string) $t['nome']);
+    }
+
+    /** Turmas de 3º ano com ilha definida, para escolher a ilha da família: [id => "Ilha 1 · 3º Ano A"]. */
+    public static function ilhas(): array
+    {
+        $out = [];
+        foreach (Database::all('SELECT id, nome, ilha FROM turmas WHERE ilha IS NOT NULL ORDER BY ilha') as $t) $out[(int) $t['id']] = 'Ilha ' . $t['ilha'] . ' · ' . $t['nome'];
+        return $out;
+    }
+
+    /** Turmas vinculadas a um 3º ano, com o que cada uma arrecadou (itens) e vendeu (rifas), e o total. */
+    public static function vinculadas(int $id): array
+    {
+        $linhas = Database::all(
+            "SELECT t.id, t.nome, t.serie,
+               (SELECT COALESCE(SUM(quantidade_inicial),0) FROM produtos p WHERE p.turma_id = t.id) AS itens,
+               (SELECT COALESCE(SUM(qtd_vendida),0) FROM lotes_rifas r WHERE r.turma_id = t.id AND r.status <> 'cancelado') AS rifas_vendidas
+             FROM turmas t WHERE t.vinculada_a = :id ORDER BY t.nome",
+            [':id' => $id]
+        );
+        foreach ($linhas as &$l) $l['recebido'] = Rifa::totais((int) $l['id'])['arrecadado'];
+        unset($l);
+        return ['turmas' => $linhas, 'itens' => array_sum(array_column($linhas, 'itens')), 'rifas_vendidas' => array_sum(array_column($linhas, 'rifas_vendidas')),
+                'recebido' => money_from_cents(array_sum(array_map(fn($l) => Financeiro::toCents($l['recebido']), $linhas)))];
+    }
+
     public function index(): void
     {
         Auth::require('turmas');
@@ -18,7 +48,9 @@ class TurmasController extends Controller
              FROM turmas t ORDER BY t.ativo DESC, t.nome"
         );
         $max = max(1, ...array_map(fn($t) => (int) $t['doado'], $turmas ?: [['doado' => 1]]));
-        $this->view('turmas/index', ['title' => 'Turmas', 'turmas' => $turmas, 'max' => $max]);
+        $vinc = [];
+        foreach ($turmas as $t) if (self::terceiroAno($t)) $vinc[(int) $t['id']] = self::vinculadas((int) $t['id']);
+        $this->view('turmas/index', ['title' => 'Turmas', 'turmas' => $turmas, 'max' => $max, 'vinc' => $vinc]);
     }
 
     public function ver(): void
@@ -38,6 +70,7 @@ class TurmasController extends Controller
             'usuarios'    => Database::all("SELECT * FROM usuarios WHERE turma_id = :t ORDER BY perfil, nome", [':t' => $id]),
             'rifas'       => Rifa::totais($id),
             'lotesRifa'   => Rifa::list(['turma_id' => $id]),
+            'vinculadas'  => self::terceiroAno($turma) ? self::vinculadas($id) : null,
             'pontuacao'   => Auth::can('pontuacao') ? (array_values(array_filter(Pontuacao::ranking(), fn($r) => (int) $r['turma_id'] === $id))[0] ?? null) : null,
         ]);
     }
@@ -55,17 +88,31 @@ class TurmasController extends Controller
         ];
         $dup = Database::value('SELECT COUNT(*) FROM turmas WHERE LOWER(nome) = LOWER(:n) AND id <> :id', [':n' => $data['nome'], ':id' => $id]);
         if ($dup) $this->fail(['Já existe uma turma com esse nome.'], 'turmas');
-        if ($id) {
-            Database::update('turmas', $id, $data);
-            Audit::log('turmas', 'editou_turma', $id, $data['nome']);
-            flash('success', 'Turma atualizada.');
-        } else {
-            $data['ativo'] = 1;
-            $data['criado_em'] = now();
-            $id = Database::insert('turmas', $data);
-            Audit::log('turmas', 'criou_turma', $id, $data['nome']);
-            flash('success', 'Turma cadastrada. Agora vincule um Responsável de Coleta em Usuários.');
+        // 3º ano: número da ilha (único) e as turmas de 1º/2º ano vinculadas a ele.
+        $terceiro = self::terceiroAno($data);
+        $ilhaRaw = trim((string) input('ilha', ''));
+        $data['ilha'] = $terceiro && $ilhaRaw !== '' ? (int) $ilhaRaw : null;
+        if ($data['ilha'] !== null && ($data['ilha'] < 1 || !ctype_digit($ilhaRaw))) $this->fail(['O número da ilha deve ser um número inteiro maior que zero.'], 'turmas');
+        if ($data['ilha'] !== null && Database::value('SELECT COUNT(*) FROM turmas WHERE ilha = :i AND id <> :id', [':i' => $data['ilha'], ':id' => $id])) {
+            $this->fail(["A ilha {$data['ilha']} já pertence a outra turma de 3º ano."], 'turmas');
         }
+        $vinculadas = [];
+        if ($terceiro) {
+            foreach (Database::all('SELECT * FROM turmas WHERE id <> :id', [':id' => $id]) as $t) {
+                if (in_array((string) $t['id'], array_map('strval', (array) ($_POST['vinculadas'] ?? [])), true) && !self::terceiroAno($t)) $vinculadas[] = (int) $t['id'];
+            }
+        }
+        Database::transaction(function () use (&$id, $data, $terceiro, $vinculadas) {
+            if ($id) {
+                Database::update('turmas', $id, $data + ($terceiro ? [] : ['vinculada_a' => null]));
+            } else {
+                $id = Database::insert('turmas', $data + ['ativo' => 1, 'criado_em' => now()]);
+            }
+            Database::run('UPDATE turmas SET vinculada_a = NULL WHERE vinculada_a = :id', [':id' => $id]);
+            foreach ($vinculadas as $v) Database::update('turmas', $v, ['vinculada_a' => $id]);
+        });
+        Audit::log('turmas', input_int('id') ? 'editou_turma' : 'criou_turma', $id, $data['nome'] . ($vinculadas ? ' · ' . count($vinculadas) . ' turma(s) vinculada(s)' : '') . ($data['ilha'] ? ' · ilha ' . $data['ilha'] : ''));
+        flash('success', input_int('id') ? 'Turma atualizada.' : 'Turma cadastrada. Agora vincule um Responsável de Coleta em Usuários.');
         back();
     }
 

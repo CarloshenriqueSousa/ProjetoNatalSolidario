@@ -73,7 +73,7 @@ class Settings
         'organizador_habilitado'    => '0',
         // Aparência: logo da escola e cor principal (tema claro e escuro)
         'escola_logo'               => '',
-        'tema_cor'                  => '#0f6cbf',
+        'tema_cor'                  => '#35874a',
     ];
 
     /** Lista JSON salva nas configurações (ex.: fin_categorias). */
