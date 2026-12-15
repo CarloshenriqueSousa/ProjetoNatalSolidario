@@ -1,0 +1,4 @@
+# Arquivos enviados nunca são executados como PHP.
+<FilesMatch "\.(php|phtml|phar)$">
+    Require all denied
+</FilesMatch>
