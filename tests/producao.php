@@ -163,15 +163,25 @@ $assert($exit === 0 && $err === '' && $out === json_encode(['sqlite', $envDb, 'p
 [$status, $html] = $request('GET', ['r' => 'login'], [], [], $app);
 $assert($status !== 503 && $status !== 500 && str_contains($html, 'name="senha"') && !str_contains($html, 'Sistema não instalado'), '.env: o site usa o mesmo banco do install.php (login aparece, diretor já existe)');
 
-/* CA2.4: NS_ADMIN_SENHA= vazio não quebra (no Windows putenv("X=") apaga a variável). */
+/* CA2.4: NS_ADMIN_SENHA= vazio não quebra. */
 file_put_contents("$app/.env", "NS_DB_DRIVER=sqlite\nNS_DB_SQLITE=$envDb\nNS_ADMIN_SENHA=\n");
-[$exit, $out, $err] = $php(['-r', 'require "core/bootstrap.php"; var_export(getenv("NS_ADMIN_SENHA"));'], [], '', $app);
-$assert($exit === 0 && $err === '' && in_array($out, ["''", 'false'], true), '.env: NS_ADMIN_SENHA= vazio é aceito');
+[$exit, $out, $err] = $php(['-r', 'require "core/bootstrap.php"; var_export(ns_env("NS_ADMIN_SENHA"));'], [], '', $app);
+$assert($exit === 0 && $err === '' && $out === "''", '.env: NS_ADMIN_SENHA= vazio é aceito');
 
-/* CA2.3: variável de ambiente real vence o .env (também para getenv no install.php). */
+/* CA2.3: variável de ambiente real vence o .env (também para ns_env no install.php). */
 file_put_contents("$app/.env", "NS_APP_ENV=production\nNS_ADMIN_NOME=\"Do Arquivo\"\n");
-[, $out] = $php(['-r', 'require "core/bootstrap.php"; echo APP_ENV, "|", getenv("NS_ADMIN_NOME");'], ['NS_APP_ENV' => 'development', 'NS_ADMIN_NOME' => 'Do Ambiente'], '', $app);
+[, $out] = $php(['-r', 'require "core/bootstrap.php"; echo APP_ENV, "|", ns_env("NS_ADMIN_NOME");'], ['NS_APP_ENV' => 'development', 'NS_ADMIN_NOME' => 'Do Ambiente'], '', $app);
 $assert($out === 'development|Do Ambiente', 'variável de ambiente real vence o valor do .env');
+
+/* CA2.8/CA2.9: com putenv desabilitado (comum em hospedagem compartilhada), install.php e o site leem o .env. */
+$noPutenv = $testDirectory . '/sem-putenv.sqlite';
+file_put_contents("$app/.env", "NS_DB_DRIVER=sqlite\nNS_DB_SQLITE='$noPutenv'\nNS_ADMIN_NOME=\"Diretor Sem Putenv\"\nNS_ADMIN_EMAIL=sem.putenv@teste.local\nNS_ADMIN_SENHA=\"senha sem putenv 1\"\n");
+[$exit, , $err] = $php(['-d', 'disable_functions=putenv', 'database/install.php'], [], '', $app);
+$row = file_exists($noPutenv) ? (new PDO('sqlite:' . $noPutenv))->query("SELECT nome, senha_hash FROM usuarios WHERE perfil = 'admin'")->fetch(PDO::FETCH_ASSOC) : false;
+$assert($exit === 0 && $err === '' && $row && $row['nome'] === 'Diretor Sem Putenv' && password_verify('senha sem putenv 1', $row['senha_hash']), 'putenv desabilitado: install.php cria o diretor a partir do .env');
+$code = '<?php $_SERVER["REQUEST_METHOD"] = "GET"; $_GET = ["r" => "login"]; register_shutdown_function(static function () { fwrite(STDERR, "STATUS:" . (int) http_response_code()); }); require "public/index.php";';
+[, $html, $err] = $php(['-d', 'disable_functions=putenv'], [], $code, $app);
+$assert(!preg_match('/STATUS:5\d\d/', $err) && str_contains($html, 'name="senha"') && !str_contains($html, 'Sistema não instalado'), 'putenv desabilitado: o login abre com o banco do .env');
 
 printf("\n%d passed, %d failed\n", $passed, $failed);
 exit($failed === 0 ? 0 : 1);
