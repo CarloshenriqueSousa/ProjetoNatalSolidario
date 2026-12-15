@@ -10,10 +10,12 @@ Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CS
 
 Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é num servidor Linux, sem Docker** (siga o [DEPLOY.md](DEPLOY.md)), com `NS_APP_ENV=production`, que bloqueia o assistente web e os dados de demonstração. As opções abaixo são só para desenvolvimento.
 
+**Configuração:** tudo vem do arquivo `.env` na raiz do projeto (copie o [.env.example](.env.example); ele nunca vai para o Git). Sem `.env`, o sistema assume produção e o assistente de instalação fica bloqueado. **Para desenvolver na sua máquina, o `.env` precisa ter `NS_APP_ENV=development`**, além do banco (`NS_DB_*`).
+
 ### Opção A: XAMPP (MySQL) com PHP 8.3
 1. Copie a pasta do projeto para `C:\xampp\htdocs\natal-solidario`.
 2. No phpMyAdmin, crie o banco: `CREATE DATABASE natal_solidario CHARACTER SET utf8mb4;`
-3. Se o seu MySQL tem senha, crie `config/config.local.php` (veja `config/config.local.example.php`).
+3. Crie o `.env` na raiz com `NS_APP_ENV=development` e os dados do seu MySQL (`NS_DB_HOST=127.0.0.1`, `NS_DB_USER=root`, `NS_DB_PASS=...`).
 4. Acesse `http://localhost/natal-solidario/public/`.
 5. Na primeira vez, o **assistente de instalação** cria as tabelas e a conta do diretor. Marque *"Carregar dados de demonstração"* para testar com dados prontos.
 
@@ -36,7 +38,7 @@ php tests/ajustes_diretor.php
 ```
 
 ### Opção C: SQLite (sem MySQL)
-Crie `config/config.local.php` com `<?php return ['DB_DRIVER' => 'sqlite'];` e rode:
+Crie o `.env` na raiz com `NS_APP_ENV=development` e `NS_DB_DRIVER=sqlite` e rode:
 ```bash
 php database/install.php --fresh --demo
 ```
@@ -127,7 +129,7 @@ O ranking pode ser ordenado por pontuação, quantidade vendida, valor arrecadad
 ## 📁 Estrutura
 
 ```text
-config/        config.php (+ config.local.php opcional, ignorado pelo Git)
+config/        config.php (valores padrão; os reais vêm do .env da raiz, ignorado pelo Git)
 core/          bootstrap, Database (PDO), Auth (RBAC), helpers, View/Settings/Audit
 controllers/   um controller por módulo
 models/        Rifa, Produto, Financeiro, Pontuacao, Relatorio

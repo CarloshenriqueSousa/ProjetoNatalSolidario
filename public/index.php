@@ -129,7 +129,7 @@ try {
 } catch (PDOException $e) {
     http_response_code(500);
     error_log($e->getMessage());
-    $msg = APP_DEBUG ? $e->getMessage() : 'Não foi possível acessar o banco de dados. Verifique a configuração em config/config.php.';
+    $msg = APP_DEBUG ? $e->getMessage() : 'Não foi possível acessar o banco de dados. Verifique a configuração do banco (NS_DB_*) no arquivo .env.';
     echo '<!doctype html><meta charset="utf-8"><title>Erro</title><div style="font-family:system-ui;max-width:640px;margin:80px auto;padding:24px;border:1px solid #f3c2c9;border-radius:12px;background:#fff5f6;color:#7a1626"><h2 style="margin-top:0">Erro de banco de dados</h2><p>' . e($msg) . '</p></div>';
 } catch (Throwable $e) {
     http_response_code(500);
