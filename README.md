@@ -8,6 +8,8 @@ Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CS
 
 ## 🚀 Como rodar
 
+> **Produção (servidor Linux com domínio e HTTPS):** siga o [DEPLOY.md](DEPLOY.md).
+
 ### Opção A: XAMPP (MySQL)
 1. Copie a pasta do projeto para `C:\xampp\htdocs\natal-solidario`.
 2. No phpMyAdmin, crie o banco: `CREATE DATABASE natal_solidario CHARACTER SET utf8mb4;`
