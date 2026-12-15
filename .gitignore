@@ -2,4 +2,6 @@ config/config.local.php
 storage/*.sqlite*
 storage/*.log
 .DS_Store
-public/uploads/
+public/uploads/*
+!public/uploads/.htaccess
+.env

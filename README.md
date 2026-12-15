@@ -8,7 +8,7 @@ Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CS
 
 ## 🚀 Como rodar
 
-Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é por Docker** (veja `DEPLOY.md`), com `NS_APP_ENV=production`, que bloqueia o assistente web e os dados de demonstração. As opções abaixo são só para desenvolvimento.
+Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é num servidor Linux, sem Docker** (siga o [DEPLOY.md](DEPLOY.md)), com `NS_APP_ENV=production`, que bloqueia o assistente web e os dados de demonstração. As opções abaixo são só para desenvolvimento.
 
 ### Opção A: XAMPP (MySQL) com PHP 8.3
 1. Copie a pasta do projeto para `C:\xampp\htdocs\natal-solidario`.
