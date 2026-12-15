@@ -19,6 +19,7 @@ class FinanceiroController extends Controller
             'turmas'   => Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome'),
             'rifas'    => Rifa::totais(),
             'premios'  => Financeiro::premios(),
+            'devedores' => Rifa::devedores(),
         ]);
     }
 

@@ -283,6 +283,9 @@
     const run = () => {
       const v = +tr.querySelector('[data-q="v"]').value || 0, p = +tr.querySelector('[data-q="p"]').value || 0;
       tr.querySelector('[data-esperado]').textContent = brlCents((v + (cobrar ? p : 0)) * unitCents);
+      // Mesma divisão de Rifa::divisao(): a sala fica com o percentual configurado do valor recebido.
+      const sala = tr.querySelector('[data-sala]');
+      if (sala) sala.textContent = brlCents(Math.floor(parseMoneyCents(tr.querySelector('[name$="[valor_entregue]"]').value) * (+tr.dataset.pct || 0) / 100));
     };
     tr.addEventListener('input', (e) => { if (e.target !== box) box.checked = true; run(); });
     run();
@@ -316,8 +319,15 @@
       const ok = !partes.length;
       out('resumo').textContent = ok ? '✅ Tudo certo' : '⚠ ' + partes.join(' · ');
       out('resumo').className = 'calc-big mt-2 ' + (ok ? 'pos' : 'neg');
+      const salaCents = Math.floor(Math.max(0, entCents) * (+calc.dataset.pct || 0) / 100);
+      out('sala').textContent = brlCents(salaCents);
+      out('escola').textContent = brlCents(Math.max(0, entCents) - salaCents);
+      out('saida').textContent = diferencaCents < 0
+        ? `Faltam ${brlCents(-diferencaCents)}: esse valor sai da parte da sala (saldo da sala ${brlCents(salaCents + diferencaCents)}) até a organização registrar o pagamento.` : '';
+      // Mesma regra de Rifa::situacao()
       out('status').textContent = pend < 0 ? 'Corrija as quantidades.' : ok ? 'O lote será encerrado.'
-        : calc.dataset.segunda === '1' ? 'O lote ficará com pendência até a turma acertar o restante.' : 'O lote será encerrado e a diferença ficará registrada.';
+        : diferencaCents < 0 ? 'O lote ficará com pendência até o pagamento do valor que falta.'
+        : calc.dataset.segunda === '1' ? 'O lote ficará com pendência até a segunda prestação de contas.' : 'O lote será encerrado e a diferença ficará registrada.';
     };
     calc.addEventListener('input', run);
     $$('[data-fill-esperado]', calc).forEach((b) => b.addEventListener('click', (e) => {

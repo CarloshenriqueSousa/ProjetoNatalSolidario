@@ -53,6 +53,7 @@ $routes = [
     'rifas/acerto'          => ['RifasController', 'acerto'],
     'rifas/acerto-geral'    => ['RifasController', 'acertoGeral'],
     'rifas/encerrar'        => ['RifasController', 'encerrar'],
+    'rifas/pagar'           => ['RifasController', 'pagar'],
     'rifas/cancelar'        => ['RifasController', 'cancelar'],
 
     'financeiro'            => ['FinanceiroController', 'index'],

@@ -112,12 +112,12 @@ $calculo = Rifa::calcular($loteCalculo, 3, 1, 1, '0.20');
 $assert($calculo['esperado'] === '0.20' && $calculo['diferenca'] === '0.00' && !$calculo['divergente'], 'calcula prestação de rifas sem erro de arredondamento');
 $calculo = Rifa::calcular($loteCalculo, 3, 1, 1, '0.19');
 $assert($calculo['diferenca'] === '-0.01' && $calculo['divergente'], 'detecta divergência de exatamente um centavo');
-$assert(Rifa::statusAcerto($calculo) === 'pendente', 'deixa com pendência o acerto com um centavo faltando');
+$assert(Rifa::situacao($calculo) === ['pendente', null], 'deixa com pendência o acerto com um centavo faltando');
 $assert(Rifa::resumoAcerto($calculo) === 'Faltam ' . money('0.01'), 'resume a falta em uma frase');
-$assert(Rifa::statusAcerto(Rifa::calcular($loteCalculo, 3, 1, 1, '0.20')) === 'encerrado', 'encerra sozinho quando tudo bate');
+$assert(Rifa::situacao(Rifa::calcular($loteCalculo, 3, 1, 1, '0.20')) === ['encerrado', null], 'encerra sozinho quando tudo bate');
 $assert(Rifa::resumoAcerto(Rifa::calcular($loteCalculo, 3, 1, 1, '0.20')) === 'Tudo certo', 'resume acerto exato como "Tudo certo"');
 $calculoQtdPendente = Rifa::calcular($loteCalculo, 3, 0, 0, '0.15');
-$assert(Rifa::statusAcerto($calculoQtdPendente) === 'pendente' && Rifa::resumoAcerto($calculoQtdPendente) === '2 rifa(s) sem destino', 'aponta rifas sem destino mesmo com o dinheiro certo');
+$assert(Rifa::situacao($calculoQtdPendente) === ['encerrado', 'ressalvada'] && Rifa::resumoAcerto($calculoQtdPendente) === '2 rifa(s) sem destino', 'sem segunda prestação, rifas sem destino (com o dinheiro certo) encerram com a diferença registrada');
 $assert(Rifa::valorPendente([
     'status' => 'com_turma', 'data_prestacao' => null, 'valor_esperado' => '0.20', 'valor_entregue' => '0.00',
 ]) === '0.00', 'não cobra lotes com a turma antes do acerto');

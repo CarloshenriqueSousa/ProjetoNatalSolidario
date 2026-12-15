@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '6';
+    public const SCHEMA_VERSION = '7';
 
     public static function createSchema(): void
     {
@@ -74,6 +74,18 @@ class Installer
         self::ensureColumns('escolas', ['comunidade_id' => 'INT NULL']);
         self::ensureColumns('familia_integrantes', ['sexo' => 'VARCHAR(1) NULL']);
         foreach (['comunidades', 'escolas', 'familias'] as $t) self::ensureColumns($t, ['ativo' => 'INT NOT NULL DEFAULT 1']);
+        self::ensureColumns('lotes_estoque', ['peso_kg' => 'DECIMAL(10,2) NULL']);
+        if (self::ensureColumns('financeiro', ['rifa_pagamento' => 'INT NOT NULL DEFAULT 0'])) {
+            // O fluxo antigo perdoava sozinho a falta de dinheiro sem a segunda prestação: a falta volta a ser cobrada.
+            foreach (Database::all("SELECT id FROM lotes_rifas WHERE status = 'encerrado' AND resolucao_divergencia = 'perdoada'") as $l) {
+                if (Database::value("SELECT COUNT(*) FROM rifas_historico WHERE lote_id = :l AND acao = 'Encerrado pelo diretor'", [':l' => $l['id']])) continue;
+                Database::update('lotes_rifas', (int) $l['id'], ['status' => 'pendente', 'resolucao_divergencia' => null, 'conferido_por' => null, 'conferido_em' => null]);
+                Database::insert('rifas_historico', [
+                    'lote_id' => $l['id'], 'usuario_id' => null, 'acao' => 'Pendência reaberta', 'status_anterior' => 'encerrado', 'status_novo' => 'pendente',
+                    'detalhes' => 'O valor faltante volta a ser cobrado da turma até a organização registrar o pagamento.', 'criado_em' => now(),
+                ]);
+            }
+        }
         foreach ($statements as $sql) {
             if (!str_starts_with($sql, 'CREATE INDEX')) continue;
             try {

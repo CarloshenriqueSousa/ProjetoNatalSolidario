@@ -52,11 +52,27 @@ $acerto = static fn(int $v, string $valor) => ['qtd_vendida' => (string) $v, 'qt
 /* ---- Rifas: segunda prestação de contas opcional ---- */
 $assert(Settings::get('rifa_segunda_prestacao') === '0', 'segunda prestação vem desligada por padrão');
 $l = $novoLote($t1);
-[$st, , $fechado] = Database::transaction(fn() => Rifa::registrarAcerto($l, $acerto(10, '40,00')));
+[$st, , $falta] = Database::transaction(fn() => Rifa::registrarAcerto($l, $acerto(10, '40,00')));
 $l = Rifa::find((int) $l['id']);
-$assert($st === 'encerrado' && $fechado, 'sem segunda prestação, acerto com falta encerra o lote');
-$assert($l['resolucao_divergencia'] === 'perdoada' && Rifa::valorPendente($l) === '0.00', 'a falta fica registrada e não aparece como valor a cobrar');
-$assert((string) Database::value('SELECT valor FROM financeiro WHERE lote_rifa_id = :l', [':l' => $l['id']]) === '40.00' || (float) Database::value('SELECT valor FROM financeiro WHERE lote_rifa_id = :l', [':l' => $l['id']]) === 40.0, 'só o valor recebido entra no financeiro');
+$assert($st === 'pendente' && $falta === 1000, 'sem segunda prestação, a falta de dinheiro deixa o lote com pendência (não é perdoada)');
+$assert($l['resolucao_divergencia'] === null && Rifa::valorPendente($l) === '10.00', 'o valor faltante continua a ser cobrado');
+$assert((float) Database::value('SELECT valor FROM financeiro WHERE lote_rifa_id = :l', [':l' => $l['id']]) === 40.0, 'só o valor recebido entra no financeiro');
+$assert(!Rifa::podeAcertar($l), 'sem segunda prestação, o lote com pendência não aceita refazer o acerto');
+$v = Rifa::valores([$l]);
+$assert($v['parte_turma'] === '28.00' && $v['parte_escola'] === '12.00' && $v['saldo_turma'] === '18.00', '70% do recebido é da turma, 30% da escola, e a falta sai da parte da sala');
+$assert(isset(Rifa::turmasComDiferenca()[$t1]) && Rifa::turmasComDiferenca()[$t1]['falta'] === '10.00', 'a turma com falta aparece nos avisos');
+$erroPag = null;
+try { Rifa::registrarPagamento((int) $l['id'], 1001, today()); } catch (DomainException $e) { $erroPag = $e->getMessage(); }
+$assert($erroPag !== null, 'recusa pagamento maior que o valor faltante');
+$assert(Rifa::registrarPagamento((int) $l['id'], 400, today()) === 'pendente', 'pagamento parcial mantém a pendência');
+$assert(Rifa::registrarPagamento((int) $l['id'], 600, today(), 'trouxe o restante') === 'encerrado', 'pagamento do restante quita e encerra o lote');
+$l = Rifa::find((int) $l['id']);
+$fin = array_map('floatval', array_column(Database::all('SELECT valor FROM financeiro WHERE lote_rifa_id = :l ORDER BY id', [':l' => $l['id']]), 'valor'));
+$assert($fin === [40.0, 4.0, 6.0] && $l['valor_entregue'] == 50 && Rifa::valorPendente($l) === '0.00', 'cada pagamento entra no financeiro e soma ao recebido do lote');
+$assert(!isset(Rifa::turmasComDiferenca()[$t1]), 'o aviso some quando a pendência é paga');
+Settings::set('rifa_percentual_turma', '60');
+$assert(Rifa::divisao(1001) === [600, 401], 'o percentual da turma é configurável e o centavo do arredondamento fica com a escola');
+Settings::set('rifa_percentual_turma', '70');
 
 Settings::set('rifa_segunda_prestacao', '1');
 $l = $novoLote($t1);

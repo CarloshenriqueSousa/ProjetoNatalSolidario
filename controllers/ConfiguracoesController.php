@@ -11,6 +11,7 @@ class ConfiguracoesController extends Controller
         'rifa_prazo_dias' => ['int', 'Prazo para o acerto de contas'],
         'rifa_valor_minimo' => ['money', 'Valor mínimo do acerto'], 'rifa_usar_numeracao' => ['bool', 'Numeração inicial/final'],
         'rifa_perdida_cobrar' => ['bool', 'Cobrar rifas perdidas'], 'rifa_segunda_prestacao' => ['bool', 'Segunda prestação de contas'],
+        'rifa_percentual_turma' => ['int', 'Parte das rifas para a turma (%)'],
         'organizador_habilitado' => ['bool', 'Contas das turmas de 3º ano'], 'tema_cor' => ['color', 'Cor principal'],
         'validade_alerta_dias' => ['int', 'Alerta de vencimento'], 'validade_minima_dias' => ['int', 'Validade mínima (edital)'],
         'kits_habilitado' => ['bool', 'Kits de higiene (opcional)'], 'cestas_maximo' => ['int', 'Quantidade máxima de cestas'],
@@ -83,6 +84,7 @@ class ConfiguracoesController extends Controller
             switch ($tipo) {
                 case 'int':
                     if (!ctype_digit($v)) $errors[] = "\"$label\" deve ser um número inteiro.";
+                    elseif ($k === 'rifa_percentual_turma' && (int) $v > 100) $errors[] = "\"$label\" deve estar entre 0 e 100.";
                     elseif ($k === 'cestas_maximo' && ((int) $v < 1 || (int) $v > Lote::TAMANHO_MAXIMO)) $errors[] = "\"$label\" deve estar entre 1 e " . num(Lote::TAMANHO_MAXIMO) . '.';
                     elseif (str_starts_with($k, 'lote_tamanho_') && (int) $v > Lote::TAMANHO_MAXIMO) $errors[] = "\"$label\" não pode ultrapassar " . num(Lote::TAMANHO_MAXIMO) . '.';
                     break;

@@ -213,6 +213,7 @@ function schema_statements(string $driver): array
         lote_rifa_id INT NULL REFERENCES lotes_rifas(id) ON DELETE SET NULL,
         patrocinio_id INT NULL REFERENCES patrocinios(id) ON DELETE SET NULL,
         premio_grupo VARCHAR(32) NULL,
+        rifa_pagamento INT NOT NULL DEFAULT 0,
         observacoes TEXT NULL,
         usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
         criado_em DATETIME NOT NULL";
@@ -271,6 +272,7 @@ function schema_statements(string $driver): array
         turma_id INT NOT NULL REFERENCES turmas(id),
         categoria VARCHAR(20) NOT NULL,
         quantidade INT NOT NULL,
+        peso_kg DECIMAL(10,2) NULL,
         status VARCHAR(20) NOT NULL DEFAULT 'na_escola',
         escola_id INT NULL REFERENCES escolas(id) ON DELETE SET NULL,
         destino VARCHAR(255) NULL,

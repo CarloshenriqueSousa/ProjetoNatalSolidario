@@ -73,6 +73,29 @@ class Lote
         });
     }
 
+    /**
+     * Contabilização direta de uma turma e categoria: um lote com a quantidade escolhida e o peso (kg), se informado.
+     * O que não entra no lote fica fora dele, no saldo a contabilizar.
+     */
+    public static function contabilizarUm(int $turmaId, string $categoria, int $quantidade, ?string $pesoKg): string
+    {
+        return Database::transaction(function () use ($turmaId, $categoria, $quantidade, $pesoKg) {
+            $pend = null;
+            foreach (self::pendentes($turmaId) as $p) if ($p['categoria'] === $categoria) $pend = $p;
+            if (!$pend) throw new RuntimeException('Não há saldo a contabilizar desta turma nesta categoria.');
+            if ($quantidade < 1 || $quantidade > $pend['a_contabilizar']) throw new RuntimeException('Informe de 1 a ' . num($pend['a_contabilizar']) . ' unidade(s) para o lote.');
+            $n = (int) Database::value('SELECT COALESCE(MAX(id),0) FROM lotes_estoque');
+            do {
+                $codigo = 'LOTE-' . strtoupper(substr($categoria, 0, 3)) . '-' . str_pad((string) ++$n, 4, '0', STR_PAD_LEFT);
+            } while (Database::value('SELECT COUNT(*) FROM lotes_estoque WHERE codigo = :c', [':c' => $codigo]));
+            Database::insert('lotes_estoque', [
+                'codigo' => $codigo, 'turma_id' => $turmaId, 'categoria' => $categoria, 'quantidade' => $quantidade, 'peso_kg' => $pesoKg,
+                'status' => 'na_escola', 'usuario_id' => Auth::id(), 'criado_em' => now(),
+            ]);
+            return $codigo;
+        });
+    }
+
     public static function find(int $id): ?array
     {
         return Database::one('SELECT * FROM lotes_estoque WHERE id = :id', [':id' => $id]);

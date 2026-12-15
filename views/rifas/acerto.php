@@ -6,10 +6,10 @@
 </div>
 
 <?php if ($refazendo): ?>
-<div class="alert alert-info mb-3"><?= icon('info') ?><div><b>Atualizando o acerto anterior</b>Já recebido: <?= money($l['valor_entregue']) ?>. Se a turma trouxe mais dinheiro, informe o <b>novo total</b> recebido.</div></div>
+<div class="alert alert-info mb-3"><?= icon('info') ?><div><b>Segunda prestação de contas</b>Já recebido: <?= money($l['valor_entregue']) ?>. Se a turma trouxe mais dinheiro, informe o <b>novo total</b> recebido.</div></div>
 <?php endif; ?>
 
-<form method="post" action="<?= url('rifas/acerto', ['id' => $l['id']]) ?>" class="grid grid-side" data-rifa-calc data-quantidade="<?= (int) $l['quantidade'] ?>" data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar-perdidas="<?= $cobrar ? 1 : 0 ?>" data-segunda="<?= Settings::get('rifa_segunda_prestacao') === '1' ? 1 : 0 ?>">
+<form method="post" action="<?= url('rifas/acerto', ['id' => $l['id']]) ?>" class="grid grid-side" data-rifa-calc data-quantidade="<?= (int) $l['quantidade'] ?>" data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar-perdidas="<?= $cobrar ? 1 : 0 ?>" data-segunda="<?= Settings::get('rifa_segunda_prestacao') === '1' ? 1 : 0 ?>" data-pct="<?= Rifa::percentualTurma() ?>">
   <?= csrf_field() ?>
   <div class="card"><div class="card-body">
     <div class="form-section">
@@ -43,7 +43,10 @@
         <dt>Esperado</dt><dd data-out="esperado">R$ 0,00</dd>
         <dt>Diferença</dt><dd data-out="diferenca">R$ 0,00</dd>
         <dt>Rifas sem destino</dt><dd data-out="pendentes">0</dd>
+        <dt class="total">Destinado à sala (<?= Rifa::percentualTurma() ?>%)</dt><dd class="total pos" data-out="sala">R$ 0,00</dd>
+        <dt>Escola (<?= 100 - Rifa::percentualTurma() ?>%)</dt><dd data-out="escola">R$ 0,00</dd>
       </dl>
+      <p class="xs muted mt-2" data-out="saida"></p>
       <p class="xs muted mt-2">Esperado = (vendidas<?= $cobrar ? ' + perdidas' : '' ?>) × <?= money($l['valor_unitario']) ?></p>
     </div>
     <button class="btn btn-primary btn-block" type="submit"><?= icon('check') ?> Registrar acerto</button>

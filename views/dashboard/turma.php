@@ -9,6 +9,8 @@
   <?php endif; ?>
 </div>
 
+<?php require __DIR__ . '/../rifas/_aviso_diferenca.php'; ?>
+
 <div class="kpis">
   <?= kpi('Itens arrecadados', num($produtos['doado']), 'gift', '', num($produtos['lotes']) . ' lotes registrados', array_column($evolucao, 'value')) ?>
   <?php foreach (Produto::categorias() as $k => $c): ?>
@@ -57,7 +59,10 @@
           <dt>Rifas recebidas</dt><dd><?= num($rifas['entregues']) ?></dd>
           <dt>Vendidas (prestadas)</dt><dd><?= num($rifas['vendidas']) ?></dd>
           <dt>Devolvidas</dt><dd><?= num($rifas['devolvidas']) ?></dd>
+          <dt>Recebido</dt><dd><?= money($rifas['arrecadado']) ?></dd>
+          <dt>Parte da sala (<?= Rifa::percentualTurma() ?>%)</dt><dd class="pos"><?= money($rifas['parte_turma']) ?></dd>
           <dt class="total">Valor pendente</dt><dd class="total <?= $rifas['pendente'] > 0 ? 'neg' : '' ?>"><?= money($rifas['pendente']) ?></dd>
+          <dt class="total">Saldo da sala</dt><dd class="total <?= $rifas['saldo_turma'] < 0 ? 'neg' : '' ?>"><?= money($rifas['saldo_turma']) ?></dd>
         </dl>
       </div>
     </div>
