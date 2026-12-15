@@ -53,7 +53,7 @@ class UsuariosController extends Controller
             'title'  => $u ? 'Editar usuário' : 'Novo usuário',
             'u'      => $u,
             'perms'  => $perms,
-            'turmas' => Database::all('SELECT id, nome FROM turmas WHERE ativo = 1 ORDER BY nome'),
+            'turmas' => Database::all('SELECT id, nome, serie FROM turmas WHERE ativo = 1 ORDER BY nome'),
             'turmaPre' => input_int('turma_id'),
             'acompanha' => $acompanha,
         ]);
@@ -78,7 +78,10 @@ class UsuariosController extends Controller
         $turmasValidas = array_map('intval', array_column(Database::all('SELECT id FROM turmas'), 'id'));
         $acompanha = array_values(array_unique(array_intersect(array_map('intval', (array) ($_POST['acompanha'] ?? [])), $turmasValidas)));
         if ($perfil === 'organizador' && !input_int('turma_id')) $errors[] = 'Informe a turma de 3º ano desta conta.';
-        if ($perfil === 'organizador' && !$acompanha) $errors[] = 'Escolha as turmas que estão sob a organização desta conta.';
+        // Coleta e conta de 3º ano ficam com turmas de 3º ano; o perfil Turma (leitura) é só de 1º e 2º ano.
+        $turmaSel = input_int('turma_id') ? Database::one('SELECT * FROM turmas WHERE id = :id', [':id' => input_int('turma_id')]) : null;
+        if ($turmaSel && in_array($perfil, ['coleta', 'organizador'], true) && !TurmasController::terceiroAno($turmaSel)) $errors[] = 'Responsáveis de coleta e contas de 3º ano são vinculados a uma turma de 3º ano.';
+        if ($turmaSel && $perfil === 'turma' && TurmasController::terceiroAno($turmaSel)) $errors[] = 'O perfil Turma (leitura) é para turmas de 1º e 2º ano.';
         if ($perfil === 'admin' && (!$atual || $atual['perfil'] !== 'admin')) $errors[] = 'O sistema possui apenas uma conta de Administrador (diretor).';
         if ($perfil === 'subadmin' && !Auth::isAdmin()) $errors[] = 'Somente o diretor pode criar sub-administradores.';
         if (in_array($perfil, ['coleta', 'turma'], true) && !input_int('turma_id')) $errors[] = 'Vincule o usuário a uma turma.';

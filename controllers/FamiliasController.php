@@ -28,6 +28,36 @@ class FamiliasController extends Controller
         );
     }
 
+    /** Identificação da família na ilha: "i1-001" (ilha 1, família 1). Null sem ilha. Precisa de f.ilha_seq e t.ilha (coluna ilha_numero). */
+    public static function codigo(array $f): ?string
+    {
+        return !empty($f['ilha_numero']) && !empty($f['ilha_seq']) ? 'i' . (int) $f['ilha_numero'] . '-' . str_pad((string) (int) $f['ilha_seq'], 3, '0', STR_PAD_LEFT) : null;
+    }
+
+    /** "Nome Sobrenome": primeiro e último nome (o que cabe na ficha ou na pulseira). */
+    public static function nomeCurto(string $nome): string
+    {
+        $p = preg_split('/\s+/u', trim($nome)) ?: [];
+        return count($p) > 1 ? $p[0] . ' ' . end($p) : ($p[0] ?? '');
+    }
+
+    /** Fichas/pulseiras de identificação da família: uma por integrante, com nome, sobrenome e o código da ilha. */
+    public function fichas(): void
+    {
+        Auth::require('familias');
+        $fam = Database::one('SELECT f.*, t.ilha AS ilha_numero, t.nome AS ilha_turma FROM familias f LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
+        if (!$fam) redirect('familias');
+        $integrantes = Database::all('SELECT * FROM familia_integrantes WHERE familia_id = :f ORDER BY dependente, id', [':f' => $fam['id']]) ?: [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Responsável']];
+        $opc = [
+            'formato'  => in_array(input('formato'), ['pulseira', 'ficha'], true) ? input('formato') : 'pulseira',
+            'quais'    => input('quais') === 'familia' ? 'familia' : 'integrantes',
+            'parentesco' => (string) input('parentesco', '1') === '1',
+        ];
+        if ($opc['quais'] === 'familia') $integrantes = [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Família']];
+        View::render('familias/fichas', ['fam' => $fam, 'codigo' => self::codigo($fam), 'integrantes' => $integrantes, 'opc' => $opc,
+            'auto' => (bool) input('auto'), 'novo' => (bool) input('novo')], '');
+    }
+
     /** Situação exibida para a família: [rótulo, tom]. */
     public static function situacao(array $f): array
     {
@@ -48,10 +78,10 @@ class FamiliasController extends Controller
         if ($f['situacao'] === 'desativadas') { $w[] = 'f.ativo = 0'; }
         if ($f['q'])                         { $w[] = '(f.responsavel_nome LIKE :q OR f.responsavel_documento LIKE :q)'; $p[':q'] = '%' . $f['q'] . '%'; }
         $familias = Database::all(
-            'SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome,
+            'SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome, t.ilha AS ilha_numero,
                     (SELECT COUNT(*) FROM familia_integrantes i WHERE i.familia_id = f.id) AS integrantes,
                     (SELECT COUNT(*) FROM familia_integrantes i WHERE i.familia_id = f.id AND i.dependente = 1) AS dependentes
-             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id
+             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id
              WHERE ' . implode(' AND ', $w) . ' ORDER BY c.nome IS NULL, c.nome, e.nome, f.responsavel_nome',
             $p
         );
@@ -88,6 +118,7 @@ class FamiliasController extends Controller
             'title' => $fam ? 'Editar família' : 'Cadastrar família', 'fam' => $fam,
             'integrantes' => $fam ? Database::all('SELECT * FROM familia_integrantes WHERE familia_id = :f ORDER BY dependente, id', [':f' => $id]) : [],
             'escolas' => self::escolasResumo(),
+            'ilhas' => TurmasController::ilhas(),
         ]);
     }
 
@@ -124,13 +155,20 @@ class FamiliasController extends Controller
         if ($doc !== '' && Database::value("SELECT COUNT(*) FROM familias WHERE REPLACE(REPLACE(REPLACE(responsavel_documento,'.',''),'-',''),'/','') = :d AND id <> :id", [':d' => $doc, ':id' => $id])) {
             $errors[] = 'Já existe uma família cadastrada com esse documento.';
         }
+        $ilhaId = input_int('ilha_turma_id') ?: null;
+        if ($ilhaId && !isset(TurmasController::ilhas()[$ilhaId])) $errors[] = 'Ilha não encontrada.';
         if ($errors) $this->fail($errors, 'familias/form', $id ? ['id' => $id] : []);
 
         $data = [
             'escola_id' => (int) $escola['id'], 'responsavel_nome' => input('responsavel_nome'), 'responsavel_documento' => input('responsavel_documento'),
             'telefone' => $telefone, 'endereco' => input('endereco'), 'observacoes' => input('observacoes'), 'ativo' => input('ativo') ? 1 : 0, 'atualizado_em' => now(),
         ];
-        Database::transaction(function () use (&$id, $data, $integrantes) {
+        Database::transaction(function () use (&$id, &$data, $integrantes, $ilhaId) {
+            // Número da família na ilha: o próximo da ilha; quem continua na mesma ilha mantém o seu.
+            $atual = $id ? Database::one('SELECT ilha_turma_id, ilha_seq FROM familias WHERE id = :id', [':id' => $id]) : null;
+            $data['ilha_turma_id'] = $ilhaId;
+            $data['ilha_seq'] = !$ilhaId ? null : ((int) ($atual['ilha_turma_id'] ?? 0) === $ilhaId ? $atual['ilha_seq']
+                : (int) Database::value('SELECT COALESCE(MAX(ilha_seq),0) FROM familias WHERE ilha_turma_id = :i', [':i' => $ilhaId]) + 1);
             if ($id) {
                 Database::update('familias', $id, $data);
                 Database::run('DELETE FROM familia_integrantes WHERE familia_id = :f', [':f' => $id]);
@@ -148,14 +186,15 @@ class FamiliasController extends Controller
             flash('warning', "Atenção: {$escola['nome']} tem $cad famílias para {$escola['cestas_destinadas']} cestas destinadas.");
         }
         flash('success', 'Família salva com ' . count($integrantes) . ' integrante(s).');
-        if (input('novo')) redirect('familias/form');
+        // Família nova: abre as fichas/pulseiras e a janela de impressão logo em seguida.
+        if (!input_int('id')) redirect('familias/fichas', ['id' => $id, 'auto' => 1, 'novo' => input('novo') ? 1 : 0]);
         redirect('familias/ver', ['id' => $id]);
     }
 
     public function ver(): void
     {
         Auth::require('familias');
-        $fam = Database::one('SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome, u.nome AS usuario_nome FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN usuarios u ON u.id = f.usuario_id WHERE f.id = :id', [':id' => input_int('id')]);
+        $fam = Database::one('SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome, u.nome AS usuario_nome, t.ilha AS ilha_numero, t.nome AS ilha_turma FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN usuarios u ON u.id = f.usuario_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
         if (!$fam) redirect('familias');
         $this->view('familias/ver', [
             'title' => $fam['responsavel_nome'], 'fam' => $fam,

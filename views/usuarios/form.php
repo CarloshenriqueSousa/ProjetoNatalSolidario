@@ -43,15 +43,31 @@ $organizador = Auth::perfilHabilitado('organizador') || $perfil === 'organizador
         <div class="form-grid mt-2" data-show-when="perfil=coleta|turma|organizador">
           <div class="field col-6"><label class="req">Turma vinculada</label>
             <select name="turma_id"><option value="">Selecione…</option>
-              <?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected(old('turma_id', $u['turma_id'] ?? $turmaPre), $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?>
-            </select><span class="hint">Acesso somente aos dados desta turma.</span></div>
+              <?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" data-terceiro="<?= TurmasController::terceiroAno($t) ? 1 : 0 ?>" <?= selected(old('turma_id', $u['turma_id'] ?? $turmaPre), $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?>
+            </select><span class="hint">Coleta e 3º ano: turmas de 3º ano. Turma (leitura): 1º e 2º ano.</span></div>
         </div>
         <?php if ($organizador): ?>
-        <div class="field mt-2" data-show-when="perfil=organizador"><label class="req">Salas sob a organização desta conta</label>
+        <div class="field mt-2" data-show-when="perfil=organizador"><label>Outras salas sob a organização desta conta</label>
           <div class="row" style="flex-wrap:wrap;gap:8px 18px"><?php foreach ($turmas as $t): ?><label class="check small"><input type="checkbox" name="acompanha[]" value="<?= $t['id'] ?>" <?= checked(in_array((int) $t['id'], array_map('intval', (array) old('acompanha', $acompanha)), true)) ?>> <?= e($t['nome']) ?></label><?php endforeach; ?></div>
-          <span class="hint">A conta vê, somente leitura, o estoque, as rifas e as metas dessas salas.</span></div>
+          <span class="hint">As turmas vinculadas ao 3º ano (em Turmas) já entram sozinhas. Marque aqui só salas extras. A conta vê, somente leitura, o estoque, as rifas e as metas dessas salas.</span></div>
         <?php endif; ?>
       </div>
+      <script>
+      // Mostra só as turmas permitidas para o perfil escolhido (o servidor valida o mesmo).
+      document.addEventListener('DOMContentLoaded', function () {
+        var sel = document.querySelector('select[name="turma_id"]');
+        var sync = function () {
+          var p = (document.querySelector('input[name="perfil"]:checked') || {}).value;
+          sel.querySelectorAll('option[data-terceiro]').forEach(function (o) {
+            var ok = p === 'turma' ? o.dataset.terceiro === '0' : (p === 'coleta' || p === 'organizador') ? o.dataset.terceiro === '1' : true;
+            o.hidden = o.disabled = !ok;
+            if (!ok && o.selected) sel.value = '';
+          });
+        };
+        document.querySelectorAll('input[name="perfil"]').forEach(function (r) { r.addEventListener('change', sync); });
+        sync();
+      });
+      </script>
       <?php else: ?>
         <input type="hidden" name="perfil" value="admin">
         <div class="alert alert-info"><?= icon('shield') ?><div>Esta é a conta única do <b>Administrador (Diretor)</b>, com acesso total ao sistema.</div></div>

@@ -169,5 +169,22 @@ $assert($saldoAntes - Financeiro::toCents(Financeiro::resumo()['saldo_escola']) 
 $assert(Financeiro::resumo()['premios'] === '100.00' && Financeiro::resumo()['repasses'] === '0.00', 'resumo separa os prêmios (não são repasses)');
 $assert(!method_exists(Financeiro::class, 'divisaoPorTurma') && !isset(Settings::DEFAULTS['perc_turma']), 'a divisão por turma foi retirada');
 
+/* ---- Ilhas, turmas vinculadas ao 3º ano e fichas das famílias ---- */
+$login($admin);
+$assert(TurmasController::terceiroAno(['nome' => '3º A', 'serie' => '']) && !TurmasController::terceiroAno(['nome' => '3º A', 'serie' => '1º ano']) && !TurmasController::terceiroAno(['nome' => '1º A']), 'reconhece o 3º ano pela série ou pelo nome');
+Database::update('turmas', $t1, ['ilha' => 2]);
+Database::update('turmas', $t2, ['vinculada_a' => $t1]);
+Database::update('turmas', $t3, ['vinculada_a' => $t1]);
+$vinc = TurmasController::vinculadas($t1);
+$assert(count($vinc['turmas']) === 2, 'um 3º ano pode ter várias turmas vinculadas');
+$assert(TurmasController::ilhas() === [$t1 => 'Ilha 2 · 3º A'], 'lista as ilhas dos 3º anos');
+$org = Database::insert('usuarios', ['nome' => 'Org', 'email' => 'org@teste.local', 'senha_hash' => 'x', 'perfil' => 'organizador', 'turma_id' => $t1, 'ativo' => 1, 'criado_em' => now()]);
+$login($org);
+$assert(Auth::podeVerTurma($t2) && Auth::podeVerTurma($t3) && Auth::podeVerTurma($t1), 'a conta do 3º ano vê as turmas vinculadas sem marcá-las uma a uma');
+$login($admin);
+$assert(FamiliasController::codigo(['ilha_numero' => 2, 'ilha_seq' => 7]) === 'i2-007' && FamiliasController::codigo(['ilha_numero' => null, 'ilha_seq' => null]) === null, 'código da família na ilha: i2-007');
+$assert(FamiliasController::nomeCurto('  Ana Maria de Souza ') === 'Ana Souza' && FamiliasController::nomeCurto('Ana') === 'Ana', 'ficha mostra nome e sobrenome');
+$assert(Settings::DEFAULTS['tema_cor'] === '#35874a', 'cor padrão do site é rgb(53, 135, 74)');
+
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

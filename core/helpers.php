@@ -388,7 +388,7 @@ function mix_color(string $hex, float $peso): string
 /** <style> com a cor principal escolhida nas Configurações, para o tema claro e o escuro. */
 function theme_style(): string
 {
-    $c = valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#0f6cbf';
+    $c = valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#35874a';
     [$r, $g, $b] = array_map('hexdec', str_split(substr($c, 1), 2));
     return '<style>:root{--primary:' . $c . ';--primary-hover:' . mix_color($c, -0.15) . ';--primary-soft:' . mix_color($c, 0.9)
         . ';--primary-ink:' . mix_color($c, -0.3) . ";--ring:0 0 0 3px rgba($r,$g,$b,.22);--chart-1:$c}"
@@ -399,6 +399,6 @@ function theme_style(): string
 /** Favicon na cor principal. */
 function favicon_tag(): string
 {
-    $c = rawurlencode(valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#0f6cbf');
+    $c = rawurlencode(valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#35874a');
     return '<link rel="icon" href="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 32 32\'><rect width=\'32\' height=\'32\' rx=\'6\' fill=\'' . $c . '\'/><path d=\'M16 7l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z\' fill=\'white\'/></svg>">';
 }

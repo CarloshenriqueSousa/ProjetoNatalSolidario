@@ -18,6 +18,22 @@
   <?php if ($pontuacao): ?><?= kpi('Pontuação', num($pontuacao['pontos']), 'trophy', 'warning', $pontuacao['posicao'] . 'º lugar no ranking') ?><?php endif; ?>
 </div>
 
+<?php if ($vinculadas !== null): ?>
+<div class="card mb-3">
+  <div class="card-head"><div><h3>Turmas vinculadas<?= $turma['ilha'] ? ' · Ilha ' . (int) $turma['ilha'] : '' ?></h3><p>O que as turmas de 1º e 2º ano sob este 3º ano arrecadaram e venderam. Edite a turma para vincular mais.</p></div></div>
+  <?php if ($vinculadas['turmas']): ?>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Turma</th><th class="num">Itens arrecadados</th><th class="num">Rifas vendidas</th><th class="num">Recebido das rifas</th></tr></thead>
+    <tbody><?php foreach ($vinculadas['turmas'] as $v): ?>
+      <tr><td class="cell-title"><a href="<?= url('turmas/ver', ['id' => $v['id']]) ?>"><?= e($v['nome']) ?></a></td><td class="num"><?= num($v['itens']) ?></td><td class="num"><?= num($v['rifas_vendidas']) ?></td><td class="num"><?= money($v['recebido']) ?></td></tr>
+    <?php endforeach; ?></tbody>
+    <tfoot><tr><td>Total das vinculadas</td><td class="num"><?= num($vinculadas['itens']) ?></td><td class="num"><?= num($vinculadas['rifas_vendidas']) ?></td><td class="num"><?= money($vinculadas['recebido']) ?></td></tr>
+      <tr><td>Total com <?= e($turma['nome']) ?></td><td class="num"><?= num($vinculadas['itens'] + $produtos['doado']) ?></td><td class="num"><?= num($vinculadas['rifas_vendidas'] + $rifas['vendidas']) ?></td><td class="num"><?= money(money_from_cents(Financeiro::toCents($vinculadas['recebido']) + Financeiro::toCents($rifas['arrecadado']))) ?></td></tr></tfoot>
+  </table></div>
+  <?php else: ?><?= empty_state('Nenhuma turma vinculada', 'Edite esta turma em Turmas e marque as turmas de 1º e 2º ano sob ela.', 'school') ?><?php endif; ?>
+</div>
+<?php endif; ?>
+
 <div class="grid grid-main mb-3">
   <div class="card">
     <div class="card-head"><div><h3>Arrecadação por categoria</h3></div></div>

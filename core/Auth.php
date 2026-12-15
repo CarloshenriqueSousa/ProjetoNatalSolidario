@@ -134,8 +134,13 @@ class Auth
     {
         if (!self::isScoped()) return null;
         if (self::$turmas === null) {
+            // Conta de 3º ano: a própria turma, as salas escolhidas na conta e as turmas vinculadas ao 3º ano (em Turmas).
             self::$turmas = self::role() === 'organizador'
-                ? array_map('intval', array_column(Database::all('SELECT turma_id FROM usuario_turmas WHERE usuario_id = :u ORDER BY turma_id', [':u' => self::id()]), 'turma_id'))
+                ? array_values(array_unique(array_merge(
+                    array_filter([(int) (self::user()['turma_id'] ?? 0)]),
+                    array_map('intval', array_column(Database::all('SELECT turma_id FROM usuario_turmas WHERE usuario_id = :u ORDER BY turma_id', [':u' => self::id()]), 'turma_id')),
+                    array_map('intval', array_column(Database::all('SELECT id FROM turmas WHERE vinculada_a = :t ORDER BY id', [':t' => (int) (self::user()['turma_id'] ?? 0)]), 'id'))
+                )))
                 : array_filter([(int) (self::user()['turma_id'] ?? 0)]);
         }
         return self::$turmas;

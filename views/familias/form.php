@@ -15,6 +15,9 @@
               <?php foreach ($lista as $es): $off = !$es['ativo'] && (int) $es['id'] !== (int) ($fam['escola_id'] ?? 0); ?><option value="<?= $es['id'] ?>" <?= selected(old('escola_id', $fam['escola_id'] ?? ''), $es['id']) ?> <?= $off ? 'disabled' : '' ?>><?= e($es['nome']) ?> — <?= $es['cadastradas'] ?>/<?= $es['cestas_destinadas'] ?> cestas<?= $es['ativo'] ? '' : ' (desativada)' ?></option><?php endforeach; ?>
             </optgroup><?php endforeach; ?>
           </select><span class="hint">As escolas estão agrupadas pela comunidade que atendem.</span><?php if (!$escolas): ?><span class="hint">Cadastre antes as escolas em “Escolas e cestas”.</span><?php endif; ?></div>
+        <div class="field col-12"><label>Ilha (3º ano responsável)</label>
+          <select name="ilha_turma_id"><option value="">Sem ilha</option><?php foreach ($ilhas as $iid => $il): ?><option value="<?= $iid ?>" <?= selected(old('ilha_turma_id', $fam['ilha_turma_id'] ?? ''), $iid) ?>><?= e($il) ?></option><?php endforeach; ?></select>
+          <span class="hint"><?= $ilhas ? 'Gera a identificação da família na ilha (ex.: i1-001), usada nas fichas e pulseiras.' : 'Defina o número da ilha das turmas de 3º ano em Turmas.' ?></span></div>
       </div>
     </div>
     <div class="form-section">

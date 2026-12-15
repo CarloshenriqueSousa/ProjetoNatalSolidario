@@ -29,6 +29,8 @@ function schema_statements(string $driver): array
         turno VARCHAR(20) NULL,
         lider_nome VARCHAR(120) NULL,
         lider_contato VARCHAR(120) NULL,
+        vinculada_a INT NULL,
+        ilha INT NULL,
         ativo INT NOT NULL DEFAULT 1,
         criado_em DATETIME NOT NULL";
 
@@ -246,6 +248,8 @@ function schema_statements(string $driver): array
         responsavel_documento VARCHAR(40) NULL,
         telefone VARCHAR(40) NULL,
         endereco VARCHAR(255) NULL,
+        ilha_turma_id INT NULL,
+        ilha_seq INT NULL,
         compareceu INT NOT NULL DEFAULT 0,
         entregue INT NOT NULL DEFAULT 0,
         entregue_em DATETIME NULL,
