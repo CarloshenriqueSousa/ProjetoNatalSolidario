@@ -182,8 +182,10 @@ class RifasController extends Controller
     {
         $this->exige('receber');
         $l = $this->lote();
-        if (!in_array($l['status'], Rifa::ABERTOS, true)) {
-            flash('error', 'Este lote não aceita acerto de contas na situação atual.');
+        if (!Rifa::podeAcertar($l)) {
+            flash('error', $l['status'] === 'pendente'
+                ? 'O acerto deste lote já foi feito. Registre o pagamento do valor que falta (a segunda prestação de contas está desligada).'
+                : 'Este lote não aceita acerto de contas na situação atual.');
             redirect('rifas/ver', ['id' => $l['id']]);
         }
         if (!is_post()) {
@@ -197,13 +199,36 @@ class RifasController extends Controller
         ];
         $errors = Rifa::validarAcerto($l, $dados);
         if ($errors) $this->fail($errors, 'rifas/acerto', ['id' => $l['id']]);
-        [$novo, $resumo, $fechado] = Database::transaction(fn() => Rifa::registrarAcerto($l, $dados));
-        flash($novo === 'encerrado' && !$fechado ? 'success' : 'warning', match (true) {
-            $novo !== 'encerrado' => "Acerto registrado com pendência: $resumo. Quando a turma trouxer o restante, faça o acerto de novo.",
-            $fechado => "Lote encerrado sem segunda prestação de contas: $resumo. A diferença ficou registrada no histórico.",
+        [$novo, $resumo, $falta] = Database::transaction(fn() => Rifa::registrarAcerto($l, $dados));
+        flash($novo === 'encerrado' && $resumo === 'Tudo certo' ? 'success' : 'warning', match (true) {
+            $falta > 0 => "Acerto registrado com pendência: $resumo. O valor faltante sai da parte da sala até a organização registrar o pagamento.",
+            $novo !== 'encerrado' => "Acerto registrado com pendência: $resumo. Faça a segunda prestação de contas quando a turma acertar.",
+            $resumo !== 'Tudo certo' => "Lote encerrado: $resumo. A diferença ficou registrada no histórico.",
             default => 'Tudo certo! O lote foi encerrado.',
         });
         redirect('rifas/ver', ['id' => $l['id']]);
+    }
+
+    /** Pagamento do valor que a turma ficou devendo (pela tela do lote ou pelo Financeiro). */
+    public function pagar(): void
+    {
+        $this->post();
+        if (!Rifa::podePagar()) Auth::deny('Somente quem recebe rifas ou edita o financeiro pode registrar pagamentos de pendência.');
+        $l = $this->lote();
+        $valor = input_money_cents('valor');
+        $data = (string) input('data', '') === '' ? today() : input_date('data');
+        if ($valor === null || $data === null) {
+            flash('error', $valor === null ? 'Informe um valor válido.' : 'Informe uma data válida.');
+            back();
+        }
+        try {
+            $novo = Rifa::registrarPagamento((int) $l['id'], $valor, $data, mb_substr(trim((string) input('observacoes', '')), 0, 255));
+        } catch (DomainException $e) {
+            flash('error', $e->getMessage());
+            back();
+        }
+        flash('success', 'Pagamento de ' . money(money_from_cents($valor)) . ' registrado' . ($novo === 'encerrado' ? '. Pendência quitada e lote encerrado.' : '. Ainda há valor pendente.'));
+        back();
     }
 
     /** Prestação de contas de todas as turmas de uma vez: uma linha por lote em aberto. */
@@ -211,10 +236,10 @@ class RifasController extends Controller
     {
         $this->exige('receber');
         Rifa::sincronizarStatus();
-        $lotes = Database::all(
+        $lotes = array_values(array_filter(Database::all(
             "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
              WHERE r.status IN ('com_turma','atrasado','pendente') ORDER BY t.nome, r.codigo"
-        );
+        ), [Rifa::class, 'podeAcertar']));
         if (!is_post()) {
             $this->view('rifas/acerto_geral', ['title' => 'Prestação de contas geral', 'lotes' => $lotes]);
             return;
@@ -237,16 +262,18 @@ class RifasController extends Controller
 
         // Tudo ou nada: se um lote falhar, nenhum acerto é gravado.
         $resultado = Database::transaction(function () use ($selecionados) {
-            $r = ['encerrado' => 0, 'pendente' => 0, 'diferenca' => 0];
+            $r = ['encerrado' => 0, 'pendente' => 0, 'falta' => 0];
             foreach ($selecionados as [$l, $dados]) {
-                [$novo, , $fechado] = Rifa::registrarAcerto($l, $dados);
+                [$novo, , $falta] = Rifa::registrarAcerto($l, $dados);
                 $r[$novo === 'encerrado' ? 'encerrado' : 'pendente']++;
-                if ($fechado) $r['diferenca']++;
+                $r['falta'] += $falta;
             }
             return $r;
         });
         Audit::log('rifas', 'acerto_geral', null, count($selecionados) . ' lote(s) · ' . $resultado['encerrado'] . ' encerrado(s) · ' . $resultado['pendente'] . ' com pendência');
-        flash('success', 'Prestação de contas registrada para ' . count($selecionados) . ' lote(s): ' . $resultado['encerrado'] . ' encerrado(s)' . ($resultado['diferenca'] ? ' (' . $resultado['diferenca'] . ' com diferença registrada)' : '') . ($resultado['pendente'] ? ', ' . $resultado['pendente'] . ' com pendência' : '') . '.');
+        flash($resultado['pendente'] ? 'warning' : 'success', 'Prestação de contas registrada para ' . count($selecionados) . ' lote(s): ' . $resultado['encerrado'] . ' encerrado(s)'
+            . ($resultado['pendente'] ? ', ' . $resultado['pendente'] . ' com pendência' : '')
+            . ($resultado['falta'] ? ' · faltam ' . money(money_from_cents($resultado['falta'])) . ', descontados da parte das salas até o pagamento' : '') . '.');
         redirect('rifas');
     }
 
@@ -255,8 +282,9 @@ class RifasController extends Controller
     {
         $l = Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $id]);
         $c = Rifa::calcularLote($l);
-        $status = $l['status'] === 'pendente' ? Rifa::statusAcerto($c) : $l['status'];
-        Database::update('lotes_rifas', $id, ['valor_esperado' => $c['esperado'], 'diferenca' => $c['diferenca'], 'status' => $status]);
+        // Lote com pendência: a edição (ex.: novo valor unitário) pode quitar ou criar falta.
+        [$status, $resolucao] = $l['status'] === 'pendente' ? Rifa::situacao($c) : [$l['status'], $l['resolucao_divergencia']];
+        Database::update('lotes_rifas', $id, ['valor_esperado' => $c['esperado'], 'diferenca' => $c['diferenca'], 'status' => $status, 'resolucao_divergencia' => $resolucao]);
         $l['valor_esperado'] = $c['esperado'];
         $l['status'] = $status;
         Rifa::sincronizarFinanceiro($l);

@@ -6,6 +6,8 @@
   </div>
 </div>
 
+<?php require __DIR__ . '/../rifas/_aviso_diferenca.php'; ?>
+
 <?php if ($metas): ?>
 <div class="card mb-3">
   <div class="card-head"><div><h3>Metas</h3><p>Objetivos do evento</p></div><a href="<?= url('metas') ?>" class="btn btn-ghost btn-sm">Ver todas <?= icon('arrow-right') ?></a></div>

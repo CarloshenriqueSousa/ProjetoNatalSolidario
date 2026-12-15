@@ -2,7 +2,9 @@
 $user = Auth::user();
 if ($user) Meta::verificar();
 $notifs = $user ? Meta::notificacoes() : [];
-$naoLidas = count(array_filter($notifs, fn($n) => !(int) $n['lida']));
+// Avisos ao vivo: turmas que devem valor das rifas (cada perfil de turma vê só a sua). Somem quando o pagamento é registrado.
+$avisosRifa = $user && (Auth::isScoped() || Auth::can('rifas')) ? Rifa::turmasComDiferenca() : [];
+$naoLidas = count(array_filter($notifs, fn($n) => !(int) $n['lida'])) + count($avisosRifa);
 $logo = Settings::get('escola_logo');
 $active = explode('/', $_GET['r'] ?? 'dashboard')[0] ?: 'dashboard';
 $groups = [
@@ -87,12 +89,15 @@ $eventoNome = Settings::get('evento_nome', 'Natal Solidário');
           </button>
           <div class="dropdown-menu notif-menu">
             <div class="dropdown-head row-between"><b>Notificações</b>
-              <?php if ($naoLidas): ?><form method="post" action="<?= url('notificacoes/lidas') ?>"><?= csrf_field() ?><button type="submit" class="btn btn-ghost btn-xs" data-no-loading style="width:auto">Marcar como lidas</button></form><?php endif; ?></div>
+              <?php if ($naoLidas > count($avisosRifa)): ?><form method="post" action="<?= url('notificacoes/lidas') ?>"><?= csrf_field() ?><button type="submit" class="btn btn-ghost btn-xs" data-no-loading style="width:auto">Marcar como lidas</button></form><?php endif; ?></div>
             <div class="notif-list">
+              <?php foreach ($avisosRifa as $a): ?>
+                <a class="notif-item unread" href="<?= url('rifas', ['turma_id' => $a['turma_id']]) ?>"><?= icon('alert', 'icon-sm') ?><div><b><?= e($a['turma_nome']) ?>: faltam <?= money($a['falta']) ?> das rifas</b><small><?= $a['perdidas'] ? num($a['perdidas']) . ' rifa(s) perdida(s) · ' : '' ?>valor descontado da parte da sala até o pagamento</small></div></a>
+              <?php endforeach; ?>
               <?php foreach ($notifs as $n): ?>
                 <a class="notif-item <?= (int) $n['lida'] ? '' : 'unread' ?>" href="<?= url('metas') ?>"><?= icon('target', 'icon-sm') ?><div><b><?= e($n['titulo']) ?></b><small><?= e($n['mensagem']) ?> · <?= br_datetime($n['criado_em']) ?></small></div></a>
               <?php endforeach; ?>
-              <?php if (!$notifs): ?><p class="small muted" style="padding:10px">Nenhuma notificação por enquanto. Quando uma meta for alcançada, ela aparece aqui.</p><?php endif; ?>
+              <?php if (!$notifs && !$avisosRifa): ?><p class="small muted" style="padding:10px">Nenhuma notificação por enquanto. Quando uma meta for alcançada, ela aparece aqui.</p><?php endif; ?>
             </div>
           </div>
         </div>

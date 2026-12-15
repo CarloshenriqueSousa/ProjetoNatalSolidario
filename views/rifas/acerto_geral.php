@@ -7,7 +7,8 @@
 
 <div class="alert alert-info mb-3"><?= icon('info') ?><div><b>Segunda prestação de contas <?= $segunda ? 'ligada' : 'desligada' ?></b><?= $segunda
   ? 'Lotes com diferença ficam "Com pendência" e podem ser acertados de novo.'
-  : 'Cada lote é encerrado neste acerto e qualquer diferença fica registrada no histórico.' ?>
+  : 'Lotes sem falta de dinheiro são encerrados neste acerto.' ?>
+  Se faltar dinheiro, o lote fica "Com pendência" e o valor faltante sai da parte da sala até o pagamento ser registrado.
   <?= $cobrar ? 'Rifas perdidas são cobradas.' : 'Rifas perdidas não são cobradas.' ?></div></div>
 
 <?php if (!$lotes): ?>
@@ -19,10 +20,10 @@
     <span class="small muted">Registrado em <b><?= date('d/m/Y') ?></b> por <b><?= e(Auth::user()['nome']) ?></b></span></div>
   <div class="table-wrap">
     <table class="table table-compact" id="tbl-acerto-geral">
-      <thead><tr><th></th><th>Turma / lote</th><th class="num">Rifas</th><th>Vendidas</th><th>Devolvidas</th><th>Perdidas</th><th>Valor recebido</th><th>Quem entregou</th><th class="num">Esperado</th></tr></thead>
+      <thead><tr><th></th><th>Turma / lote</th><th class="num">Rifas</th><th>Vendidas</th><th>Devolvidas</th><th>Perdidas</th><th>Valor recebido</th><th>Quem entregou</th><th class="num">Esperado</th><th class="num">Para a sala (<?= Rifa::percentualTurma() ?>%)</th></tr></thead>
       <tbody>
       <?php foreach ($lotes as $l): $o = $old[$l['id']] ?? []; $n = 'lotes[' . $l['id'] . ']'; $refaz = (bool) $l['data_prestacao']; ?>
-        <tr data-acerto-row data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar="<?= $cobrar ? 1 : 0 ?>">
+        <tr data-acerto-row data-unit="<?= (float) $l['valor_unitario'] ?>" data-cobrar="<?= $cobrar ? 1 : 0 ?>" data-pct="<?= Rifa::percentualTurma() ?>">
           <td><label class="check"><input type="checkbox" name="<?= $n ?>[incluir]" value="1" <?= checked(!empty($o['incluir'])) ?> aria-label="Incluir <?= e($l['turma_nome']) ?>"></label></td>
           <td><div class="cell-title"><?= e($l['turma_nome']) ?></div><a class="mono small" href="<?= url('rifas/ver', ['id' => $l['id']]) ?>"><?= e($l['codigo']) ?></a> <?= Rifa::statusBadge($l['status']) ?></td>
           <td class="num"><?= num($l['quantidade']) ?><div class="cell-sub"><?= money($l['valor_unitario']) ?> cada</div></td>
@@ -32,6 +33,7 @@
           <td><div class="input-group" style="width:140px"><span class="addon">R$</span><input type="text" inputmode="decimal" name="<?= $n ?>[valor_entregue]" value="<?= e($o['valor_entregue'] ?? ($l['valor_entregue'] > 0 ? number_format((float) $l['valor_entregue'], 2, ',', '') : '')) ?>"></div></td>
           <td><input type="text" name="<?= $n ?>[prestacao_responsavel]" value="<?= e($o['prestacao_responsavel'] ?? ($l['prestacao_responsavel'] ?: $l['lider_nome'])) ?>" style="min-width:140px"></td>
           <td class="num strong" data-esperado>—</td>
+          <td class="num pos" data-sala>—</td>
         </tr>
       <?php endforeach; ?>
       </tbody>

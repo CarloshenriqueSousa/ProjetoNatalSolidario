@@ -15,8 +15,46 @@ class Rifa
         'cancelado'  => ['Cancelado', 'muted', 'Lote cancelado pelo responsável.'],
     ];
 
-    /** Status em que o acerto de contas pode ser feito (ou refeito). */
+    /** Status em que o acerto de contas pode ser feito (ou refeito, em "pendente", com a segunda prestação ligada). */
     public const ABERTOS = ['com_turma', 'atrasado', 'pendente'];
+
+    /** O acerto pode ser feito agora? O refazer de um lote com pendência depende da segunda prestação de contas. */
+    public static function podeAcertar(array $l): bool
+    {
+        if ($l['status'] === 'pendente') return Settings::get('rifa_segunda_prestacao', '0') === '1';
+        return in_array($l['status'], self::ABERTOS, true);
+    }
+
+    /** Divide um valor recebido entre a turma (percentual configurado, padrão 70%) e a escola. Retorna [turma, escola] em centavos. */
+    public static function divisao(int $cents): array
+    {
+        $turma = intdiv($cents * max(0, min(100, Settings::int('rifa_percentual_turma'))), 100);
+        return [$turma, $cents - $turma]; // o centavo do arredondamento fica com a escola
+    }
+
+    public static function percentualTurma(): int
+    {
+        return max(0, min(100, Settings::int('rifa_percentual_turma')));
+    }
+
+    /** Valor que a turma ainda deve do lote, em centavos (0 quando perdoado, cancelado ou sem acerto). */
+    public static function faltaCents(array $l): int
+    {
+        return Financeiro::toCents(self::valorPendente($l));
+    }
+
+    /**
+     * Situação depois de um acerto ou pagamento. Falta de dinheiro nunca é perdoada sozinha: o lote fica
+     * "Com pendência" até a organização registrar o pagamento (ou o diretor encerrar). Outras diferenças
+     * (rifas sem destino, sobra) só deixam pendência com a segunda prestação de contas ligada.
+     * Retorna [status, resolucao_divergencia].
+     */
+    public static function situacao(array $calc): array
+    {
+        if (Financeiro::toCents($calc['diferenca']) < 0) return ['pendente', null];
+        if ($calc['divergente'] && Settings::get('rifa_segunda_prestacao', '0') === '1') return ['pendente', null];
+        return ['encerrado', $calc['divergente'] ? 'ressalvada' : null];
+    }
 
     /** Status do fluxo antigo (9 etapas), convertidos automaticamente por migrarStatusAntigos(). */
     private const ANTIGOS = ['entregue', 'em_andamento', 'aguardando_prestacao', 'em_atraso', 'prestacao_realizada', 'com_divergencia', 'finalizado'];
@@ -105,6 +143,8 @@ class Rifa
         elseif ($entCents < 0) $errors[] = 'Os valores não podem ser negativos.';
         if ($v + $dv + $p > (int) $l['quantidade']) $errors[] = 'Vendidas + devolvidas + perdidas ultrapassam as ' . $l['quantidade'] . ' rifas do lote.';
         if (trim((string) ($d['prestacao_responsavel'] ?? '')) === '') $errors[] = 'Informe quem da turma está acertando as contas.';
+        $pagoCents = self::pagamentosCents((int) $l['id']);
+        if ($entCents !== null && $entCents < $pagoCents) $errors[] = 'O total recebido não pode ser menor que os pagamentos de pendência já registrados (' . money(money_from_cents($pagoCents)) . ').';
         $minimoCents = Financeiro::toCents(Settings::get('rifa_valor_minimo', '0'));
         if ($entCents !== null && $entCents > 0 && $entCents < $minimoCents) $errors[] = 'Valor abaixo do mínimo configurado (' . money(Settings::get('rifa_valor_minimo', '0')) . ').';
         return $errors;
@@ -112,8 +152,7 @@ class Rifa
 
     /**
      * Grava um acerto já validado. Deve ser chamado dentro de Database::transaction().
-     * Sem a segunda prestação de contas (Configurações), o lote divergente encerra na hora com a diferença registrada.
-     * Retorna [status novo, resumo, encerrado sem segunda prestação?].
+     * Retorna [status novo, resumo, valor faltante em centavos].
      */
     public static function registrarAcerto(array $l, array $d): array
     {
@@ -124,14 +163,9 @@ class Rifa
         $resp = trim((string) $d['prestacao_responsavel']);
         $obs = trim((string) ($d['observacoes'] ?? ''));
         $calc = self::calcular($l, $v, $dv, $p, $ent);
-        $novo = self::statusAcerto($calc);
+        [$novo, $resolucao] = self::situacao($calc);
         $resumo = self::resumoAcerto($calc);
-        $fechado = $novo === 'pendente' && Settings::get('rifa_segunda_prestacao', '0') !== '1';
-        $resolucao = null;
-        if ($fechado) {
-            $novo = 'encerrado';
-            $resolucao = Financeiro::toCents($calc['diferenca']) < 0 ? 'perdoada' : 'ressalvada';
-        }
+        $faltaCents = -min(0, Financeiro::toCents($calc['diferenca']));
         Database::update('lotes_rifas', (int) $l['id'], [
             'qtd_vendida' => $v, 'qtd_devolvida' => $dv, 'qtd_perdida' => $p,
             'valor_esperado' => $calc['esperado'], 'valor_entregue' => $ent, 'diferenca' => $calc['diferenca'],
@@ -142,19 +176,89 @@ class Rifa
             'observacoes' => trim(($l['observacoes'] ? $l['observacoes'] . "\n" : '') . $obs) ?: null,
             'atualizado_em' => now(),
         ]);
-        self::historico((int) $l['id'], $fechado ? 'Acerto de contas (sem segunda prestação)' : 'Acerto de contas', $l['status'], $novo, sprintf(
-            '%s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, recebido %s · por %s%s',
-            $resumo, $v, $dv, $p, money($calc['esperado']), money($ent), $resp, $obs !== '' ? ' · ' . $obs : ''
+        [$parteTurma] = self::divisao(Financeiro::toCents($ent));
+        self::historico((int) $l['id'], $l['data_prestacao'] ? 'Segunda prestação de contas' : 'Acerto de contas', $l['status'], $novo, sprintf(
+            '%s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, recebido %s (sala %s) · por %s%s',
+            $resumo, $v, $dv, $p, money($calc['esperado']), money($ent), money(money_from_cents($parteTurma)), $resp, $obs !== '' ? ' · ' . $obs : ''
         ));
         self::sincronizarFinanceiro(Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $l['id']]));
         Audit::log('rifas', 'acerto_contas', (int) $l['id'], $l['codigo'] . ' · ' . money($ent) . ' · ' . $resumo);
-        return [$novo, $resumo, $fechado];
+        return [$novo, $resumo, $faltaCents];
     }
 
-    /** Depois do acerto: tudo bate → encerrado; senão fica com pendência. */
-    public static function statusAcerto(array $calculo): string
+    /**
+     * Registra o pagamento (total ou parcial) do valor que a turma ficou devendo. Soma ao recebido do lote,
+     * lança a entrada no financeiro com a data do pagamento e encerra o lote quando não falta mais nada.
+     * Retorna o novo status.
+     */
+    public static function registrarPagamento(int $loteId, int $valorCents, string $data, string $obs = ''): string
     {
-        return $calculo['divergente'] ? 'pendente' : 'encerrado';
+        return Database::transaction(function () use ($loteId, $valorCents, $data, $obs) {
+            $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
+            $l = Database::one('SELECT * FROM lotes_rifas WHERE id = :id' . $lock, [':id' => $loteId]);
+            if (!$l || $l['status'] !== 'pendente') throw new DomainException('Este lote não tem pendência a pagar.');
+            $falta = self::faltaCents($l);
+            if ($falta <= 0) throw new DomainException('Este lote não tem valor faltante.');
+            if ($valorCents <= 0 || $valorCents > $falta) throw new DomainException('Informe um valor entre R$ 0,01 e ' . money(money_from_cents($falta)) . '.');
+            $ent = money_from_cents(Financeiro::toCents($l['valor_entregue']) + $valorCents);
+            $calc = self::calcular($l, (int) $l['qtd_vendida'], (int) $l['qtd_devolvida'], (int) $l['qtd_perdida'], $ent);
+            [$novo, $resolucao] = self::situacao($calc);
+            Database::update('lotes_rifas', $loteId, [
+                'valor_entregue' => $ent, 'diferenca' => $calc['diferenca'], 'status' => $novo, 'resolucao_divergencia' => $resolucao,
+                'conferido_por' => $novo === 'encerrado' ? Auth::id() : null, 'conferido_em' => $novo === 'encerrado' ? now() : null, 'atualizado_em' => now(),
+            ]);
+            Database::insert('financeiro', [
+                'tipo' => 'entrada', 'categoria' => 'rifas', 'rifa_pagamento' => 1, 'descricao' => 'Pagamento de pendência — lote ' . $l['codigo'],
+                'valor' => money_from_cents($valorCents), 'data' => $data, 'turma_id' => $l['turma_id'], 'lote_rifa_id' => $loteId,
+                'observacoes' => $obs !== '' ? $obs : null, 'usuario_id' => Auth::id(), 'criado_em' => now(),
+            ]);
+            $l['valor_entregue'] = $ent;
+            $l['status'] = $novo;
+            self::sincronizarFinanceiro($l);
+            $resta = $falta - $valorCents;
+            self::historico($loteId, 'Pagamento de pendência', 'pendente', $novo, 'Pago ' . money(money_from_cents($valorCents))
+                . ($resta > 0 ? ' · ainda faltam ' . money(money_from_cents($resta)) : ' · pendência quitada') . ($obs !== '' ? ' · ' . $obs : ''));
+            Audit::log('rifas', 'pagamento_pendencia', $loteId, $l['codigo'] . ' · ' . money(money_from_cents($valorCents)));
+            return $novo;
+        });
+    }
+
+    /** Soma dos pagamentos de pendência já lançados para o lote, em centavos. */
+    public static function pagamentosCents(int $loteId): int
+    {
+        $total = 0;
+        foreach (Database::all("SELECT valor FROM financeiro WHERE lote_rifa_id = :l AND categoria = 'rifas' AND rifa_pagamento = 1", [':l' => $loteId]) as $m) {
+            $total += Financeiro::toCents($m['valor']);
+        }
+        return $total;
+    }
+
+    /** Lotes com valor faltante (o que cada turma deve), das turmas que o usuário pode ver. */
+    public static function devedores(): array
+    {
+        $out = [];
+        foreach (Database::all("SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id WHERE r.status = 'pendente' ORDER BY t.nome, r.codigo") as $l) {
+            $falta = self::faltaCents($l);
+            if ($falta > 0 && Auth::podeVerTurma((int) $l['turma_id'])) $out[] = $l + ['falta' => money_from_cents($falta)];
+        }
+        return $out;
+    }
+
+    /** Turmas com valor faltante: [turma_id => [turma_nome, falta, perdidas, lotes]]. Base dos avisos do painel e das notificações. */
+    public static function turmasComDiferenca(): array
+    {
+        $out = [];
+        foreach (self::devedores() as $l) {
+            $t = &$out[(int) $l['turma_id']];
+            $t ??= ['turma_id' => (int) $l['turma_id'], 'turma_nome' => $l['turma_nome'], 'falta' => 0, 'perdidas' => 0, 'lotes' => 0];
+            $t['falta'] += Financeiro::toCents($l['falta']);
+            $t['perdidas'] += (int) $l['qtd_perdida'];
+            $t['lotes']++;
+            unset($t);
+        }
+        foreach ($out as &$t) $t['falta'] = money_from_cents($t['falta']);
+        unset($t);
+        return $out;
     }
 
     /** Frase curta do acerto: "Tudo certo" ou "Faltam R$ 40,00 · 8 rifa(s) sem destino". */
@@ -181,9 +285,19 @@ class Rifa
         return match ($l['status']) {
             'disponivel' => Auth::canHandleRifas('entregar') ? ['Entregar à turma', 'rifas/ver', 'truck'] : null,
             'com_turma', 'atrasado' => Auth::canHandleRifas('receber') ? ['Acertar contas', 'rifas/acerto', 'receipt'] : null,
-            'pendente' => Auth::canHandleRifas('receber') ? ['Lançar o que falta', 'rifas/acerto', 'dollar'] : null, // só existe com a segunda prestação ligada
+            'pendente' => match (true) {
+                self::faltaCents($l) > 0 && self::podePagar() => ['Registrar pagamento', 'rifas/ver', 'dollar'],
+                self::podeAcertar($l) && Auth::canHandleRifas('receber') => ['Refazer acerto', 'rifas/acerto', 'receipt'],
+                default => null,
+            },
             default => null,
         };
+    }
+
+    /** Quem registra o pagamento do valor faltante: quem recebe rifas ou quem edita o financeiro (nunca as turmas). */
+    public static function podePagar(): bool
+    {
+        return !Auth::isScoped() && (Auth::canHandleRifas('receber') || Auth::can('financeiro', 'editar'));
     }
 
     public static function historico(int $loteId, string $acao, ?string $de, ?string $para, string $detalhes = ''): void
@@ -231,7 +345,7 @@ class Rifa
         $ph = implode(',', array_map(fn($s) => "'$s'", self::ANTIGOS));
         foreach (Database::all("SELECT * FROM lotes_rifas WHERE status IN ($ph)") as $l) {
             if ($l['status'] === 'finalizado') $novo = 'encerrado';
-            elseif ($l['data_prestacao']) $novo = self::statusAcerto(self::calcularLote($l));
+            elseif ($l['data_prestacao']) $novo = self::situacao(self::calcularLote($l))[0];
             else $novo = $l['data_prevista'] && $l['data_prevista'] < today() ? 'atrasado' : 'com_turma';
             Database::update('lotes_rifas', (int) $l['id'], ['status' => $novo]);
             Database::insert('rifas_historico', [
@@ -258,12 +372,19 @@ class Rifa
         return Financeiro::fromCents(max(0, Financeiro::toCents($l['valor_esperado']) - Financeiro::toCents($l['valor_entregue'])));
     }
 
-    /** Lançamento financeiro do valor recebido do lote (cria ou atualiza). */
+    /**
+     * Lançamento financeiro do acerto do lote (cria ou atualiza). Os pagamentos de pendência têm lançamentos
+     * próprios (com a data do pagamento); o do acerto fica com o restante do valor recebido.
+     */
     public static function sincronizarFinanceiro(array $lote): void
     {
-        $valorCents = Financeiro::toCents($lote['valor_entregue']);
-        $existing = Database::one('SELECT id FROM financeiro WHERE lote_rifa_id = :l AND categoria = :c', [':l' => $lote['id'], ':c' => 'rifas']);
-        if ($lote['status'] === 'cancelado' || $valorCents <= 0) {
+        if ($lote['status'] === 'cancelado') {
+            Database::run("DELETE FROM financeiro WHERE lote_rifa_id = :l AND categoria = 'rifas'", [':l' => $lote['id']]);
+            return;
+        }
+        $valorCents = Financeiro::toCents($lote['valor_entregue']) - self::pagamentosCents((int) $lote['id']);
+        $existing = Database::one("SELECT id FROM financeiro WHERE lote_rifa_id = :l AND categoria = 'rifas' AND rifa_pagamento = 0", [':l' => $lote['id']]);
+        if ($valorCents <= 0) {
             if ($existing) Database::run('DELETE FROM financeiro WHERE id = :id', [':id' => $existing['id']]);
             return;
         }
@@ -305,28 +426,37 @@ class Rifa
              ORDER BY t.nome"
         );
         $valoresPorTurma = [];
-        foreach (Database::all(
-            "SELECT turma_id, valor_esperado, valor_entregue, resolucao_divergencia FROM lotes_rifas
-             WHERE status NOT IN ('cancelado','disponivel')"
-        ) as $lote) {
-            $id = (int) $lote['turma_id'];
-            $valoresPorTurma[$id] ??= ['esperado' => 0, 'arrecadado' => 0, 'perdoado' => 0];
-            $valoresPorTurma[$id]['esperado'] += Financeiro::toCents($lote['valor_esperado']);
-            $valoresPorTurma[$id]['arrecadado'] += Financeiro::toCents($lote['valor_entregue']);
-            if ($lote['resolucao_divergencia'] === 'perdoada') {
-                $valoresPorTurma[$id]['perdoado'] += max(0, Financeiro::toCents($lote['valor_esperado']) - Financeiro::toCents($lote['valor_entregue']));
-            }
+        foreach (Database::all("SELECT * FROM lotes_rifas WHERE status NOT IN ('cancelado','disponivel')") as $lote) {
+            $valoresPorTurma[(int) $lote['turma_id']][] = $lote;
         }
         foreach ($rows as &$r) {
             $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
-            $valores = $valoresPorTurma[(int) $r['turma_id']] ?? ['esperado' => 0, 'arrecadado' => 0, 'perdoado' => 0];
-            $r['esperado'] = Financeiro::fromCents($valores['esperado']);
-            $r['arrecadado'] = Financeiro::fromCents($valores['arrecadado']);
-            $r['pendente_valor'] = Financeiro::fromCents(max(0, $valores['esperado'] - $valores['arrecadado'] - $valores['perdoado']));
+            $r += self::valores($valoresPorTurma[(int) $r['turma_id']] ?? []);
+            $r['pendente_valor'] = $r['pendente'];
             $r['em_aberto'] = (int) $r['entregues'] - (int) $r['vendidas'] - (int) $r['devolvidas'] - (int) $r['perdidas'];
         }
         unset($r);
         return $rows;
+    }
+
+    /**
+     * Valores de um conjunto de lotes: esperado, recebido, o que falta (somado lote a lote, sem que a sobra
+     * de um lote esconda a falta de outro), a parte da turma e da escola sobre o recebido e o saldo da turma
+     * (a parte dela menos o que ela ainda deve — a falta sai da parte da sala até ser paga).
+     */
+    public static function valores(array $lotes): array
+    {
+        $esp = $rec = $falta = 0;
+        foreach ($lotes as $l) {
+            $esp += Financeiro::toCents($l['valor_esperado']);
+            $rec += Financeiro::toCents($l['valor_entregue']);
+            $falta += self::faltaCents($l);
+        }
+        [$turma, $escola] = self::divisao($rec);
+        return [
+            'esperado' => money_from_cents($esp), 'arrecadado' => money_from_cents($rec), 'pendente' => money_from_cents($falta),
+            'parte_turma' => money_from_cents($turma), 'parte_escola' => money_from_cents($escola), 'saldo_turma' => money_from_cents($turma - $falta),
+        ];
     }
 
     /** Lotes que precisam de alguma ação: atrasados primeiro, depois os com pendência. */
@@ -355,18 +485,7 @@ class Rifa
              FROM lotes_rifas WHERE $w",
             $p
         );
-        $esperadoCents = $arrecadadoCents = 0;
-        $perdoadoCents = 0;
-        foreach (Database::all("SELECT valor_esperado, valor_entregue, resolucao_divergencia FROM lotes_rifas WHERE $w", $p) as $lote) {
-            $esperadoCents += Financeiro::toCents($lote['valor_esperado']);
-            $arrecadadoCents += Financeiro::toCents($lote['valor_entregue']);
-            if ($lote['resolucao_divergencia'] === 'perdoada') {
-                $perdoadoCents += max(0, Financeiro::toCents($lote['valor_esperado']) - Financeiro::toCents($lote['valor_entregue']));
-            }
-        }
-        $r['esperado'] = Financeiro::fromCents($esperadoCents);
-        $r['arrecadado'] = Financeiro::fromCents($arrecadadoCents);
-        $r['pendente'] = Financeiro::fromCents(max(0, $esperadoCents - $arrecadadoCents - $perdoadoCents));
+        $r = self::valores(Database::all("SELECT * FROM lotes_rifas WHERE $w", $p)) + $r;
         $r['percentual'] = $r['entregues'] > 0 ? round($r['vendidas'] / $r['entregues'] * 100, 1) : 0;
         $r['disponiveis'] = (int) Database::value("SELECT COUNT(*) FROM lotes_rifas WHERE status = 'disponivel'" . ($turmaId ? ' AND turma_id = :t' : ''), $p);
         return $r;

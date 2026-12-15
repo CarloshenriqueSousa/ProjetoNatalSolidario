@@ -112,6 +112,14 @@ class FamiliasController extends Controller
                 'dependente' => !empty($it['dependente']) ? 1 : 0, 'observacoes' => mb_substr(trim((string) ($it['observacoes'] ?? '')), 0, 255),
             ];
         }
+        // O responsável é sempre um integrante da família, marcado como "Responsável" (sem duplicar quem já está na lista).
+        $resp = mb_substr(trim((string) input('responsavel_nome', '')), 0, 160);
+        if ($resp !== '') {
+            $i = array_search('responsável', array_map(fn($it) => mb_strtolower($it['parentesco']), $integrantes), true);
+            if ($i === false) $i = array_search(mb_strtolower($resp), array_map(fn($it) => mb_strtolower($it['nome']), $integrantes), true);
+            if ($i === false) array_unshift($integrantes, ['nome' => $resp, 'parentesco' => 'Responsável', 'sexo' => null, 'idade' => null, 'dependente' => 0, 'observacoes' => '']);
+            else $integrantes[$i] = ['nome' => $resp, 'parentesco' => 'Responsável', 'dependente' => 0] + $integrantes[$i];
+        }
         $doc = preg_replace('/\D/', '', (string) input('responsavel_documento'));
         if ($doc !== '' && Database::value("SELECT COUNT(*) FROM familias WHERE REPLACE(REPLACE(REPLACE(responsavel_documento,'.',''),'-',''),'/','') = :d AND id <> :id", [':d' => $doc, ':id' => $id])) {
             $errors[] = 'Já existe uma família cadastrada com esse documento.';

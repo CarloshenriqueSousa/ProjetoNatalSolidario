@@ -20,7 +20,7 @@
     <div class="form-section">
       <div class="form-section-title">Responsável pela família</div>
       <div class="form-grid mt-2">
-        <div class="field col-8"><label class="req">Nome completo</label><input type="text" name="responsavel_nome" value="<?= e(old('responsavel_nome', $fam['responsavel_nome'] ?? '')) ?>" required></div>
+        <div class="field col-8"><label class="req">Nome completo</label><input type="text" name="responsavel_nome" value="<?= e(old('responsavel_nome', $fam['responsavel_nome'] ?? '')) ?>" required data-responsavel><span class="hint">Entra automaticamente nos integrantes como “Responsável”.</span></div>
         <div class="field col-4"><label>CPF / RG</label><input type="text" name="responsavel_documento" value="<?= e(old('responsavel_documento', $fam['responsavel_documento'] ?? '')) ?>"></div>
         <div class="field col-4"><label>Telefone</label><input type="tel" name="telefone" value="<?= e(old('telefone', $fam['telefone'] ?? '')) ?>"></div>
         <div class="field col-8"><label>Endereço</label><input type="text" name="endereco" value="<?= e(old('endereco', $fam['endereco'] ?? '')) ?>"></div>
@@ -58,6 +58,28 @@
     </div></div>
   </div>
 </form>
+<script>
+// Espelha o nome do responsável na linha "Responsável" dos integrantes (criada se não existir). O servidor garante o mesmo ao salvar.
+document.addEventListener('DOMContentLoaded', function () {
+  var nome = document.querySelector('[data-responsavel]'), box = document.querySelector('[data-rows="#tpl-int"]');
+  if (!nome || !box) return;
+  var linha = function () {
+    return Array.from(box.querySelectorAll('[data-row]')).find(function (r) { return (r.querySelector('[data-parentesco]').value || '').trim().toLowerCase() === 'responsável'; });
+  };
+  nome.addEventListener('input', function () {
+    var r = linha();
+    if (!r && nome.value.trim() === '') return;
+    if (!r) {
+      box.querySelector('[data-add-row]').click();
+      var rows = box.querySelectorAll('[data-row]');
+      r = rows[rows.length - 1];
+      r.querySelector('[data-parentesco]').value = 'Responsável';
+      nome.focus(); // a linha nova puxa o foco; quem digita continua no campo do responsável
+    }
+    r.querySelector('[name$="[nome]"]').value = nome.value;
+  });
+});
+</script>
 <template id="tpl-int">
   <div class="lote-row" data-row>
     <button class="remove-row" data-remove-row><?= icon('x', 'icon-sm') ?></button>

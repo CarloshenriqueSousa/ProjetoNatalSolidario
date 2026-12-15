@@ -48,6 +48,7 @@ $oQueFazer = function (array $l): string {
 <div class="tabs" data-tabs>
   <button data-tab="tab-lotes" class="active"><?= icon('layers', 'icon-sm') ?> Lotes</button>
   <button data-tab="tab-turmas"><?= icon('school', 'icon-sm') ?> Por turma</button>
+  <button data-tab="tab-contab"><?= icon('wallet', 'icon-sm') ?> Contabilização</button>
 </div>
 <?php endif; ?>
 
@@ -95,6 +96,36 @@ $oQueFazer = function (array $l): string {
             <td class="num"><?= $r['atrasados'] + $r['fora_prazo'] ? badge((string) ($r['atrasados'] + $r['fora_prazo']), 'danger') : '0' ?></td></tr>
         <?php endforeach; ?>
         </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<?php $pct = Rifa::percentualTurma(); ?>
+<div class="tab-panel" id="tab-contab">
+  <div class="kpis">
+    <?= kpi('Total recebido', money($totais['arrecadado']), 'wallet', 'success', 'Todas as prestações de contas') ?>
+    <?= kpi("Para as turmas ($pct%)", money($totais['parte_turma']), 'school', 'info', 'Parte das salas sobre o recebido') ?>
+    <?= kpi('Para a escola (' . (100 - $pct) . '%)', money($totais['parte_escola']), 'home', 'violet', 'Parte da escola sobre o recebido') ?>
+    <?= kpi('Faltante das salas', money($totais['pendente']), 'alert', $totais['pendente'] > 0 ? 'danger' : 'success', 'Sai da parte da sala até ser pago') ?>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h3>Divisão do valor das rifas</h3><p><?= $pct ?>% do recebido é da turma e <?= 100 - $pct ?>% da escola. O valor que a turma ficou devendo (perdidas ou diferença no esperado) é descontado da parte da sala até a organização registrar o pagamento.</p></div></div>
+    <div class="table-wrap">
+      <table class="table" data-sortable>
+        <thead><tr><th data-sort>Turma</th><th data-sort="num" class="num">Recebido</th><th data-sort="num" class="num">Turma (<?= $pct ?>%)</th><th data-sort="num" class="num">Escola (<?= 100 - $pct ?>%)</th><th data-sort="num" class="num">Saídas: faltante</th><th data-sort="num" class="num">Saldo da sala</th></tr></thead>
+        <tbody>
+        <?php foreach ($resumo as $r): if ((int) $r['lotes'] === 0) continue; ?>
+          <tr><td class="cell-title"><a href="<?= url('rifas', ['turma_id' => $r['turma_id']]) ?>"><?= e($r['turma_nome']) ?></a><?php if ($r['perdidas']): ?><div class="cell-sub"><?= num($r['perdidas']) ?> rifa(s) perdida(s)</div><?php endif; ?></td>
+            <td class="num" data-value="<?= $r['arrecadado'] ?>"><?= money($r['arrecadado']) ?></td>
+            <td class="num pos" data-value="<?= $r['parte_turma'] ?>"><?= money($r['parte_turma']) ?></td>
+            <td class="num" data-value="<?= $r['parte_escola'] ?>"><?= money($r['parte_escola']) ?></td>
+            <td class="num <?= $r['pendente'] > 0 ? 'neg' : 'muted' ?>" data-value="<?= $r['pendente'] ?>"><?= $r['pendente'] > 0 ? '− ' . money($r['pendente']) : '—' ?></td>
+            <td class="num strong <?= $r['saldo_turma'] < 0 ? 'neg' : '' ?>" data-value="<?= $r['saldo_turma'] ?>"><?= money($r['saldo_turma']) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+        <tfoot><tr><td>Total</td><td class="num"><?= money($totais['arrecadado']) ?></td><td class="num"><?= money($totais['parte_turma']) ?></td><td class="num"><?= money($totais['parte_escola']) ?></td>
+          <td class="num neg"><?= $totais['pendente'] > 0 ? '− ' . money($totais['pendente']) : '—' ?></td><td class="num"><?= money($totais['saldo_turma']) ?></td></tr></tfoot>
       </table>
     </div>
   </div>
