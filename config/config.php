@@ -8,17 +8,26 @@
  * Desenvolvimento local precisa de NS_APP_ENV=development no .env.
  */
 
-// Lê ROOT_PATH/.env (CHAVE=valor, aspas opcionais) sem sobrescrever o ambiente real;
-// putenv deixa os valores visíveis também para getenv (install.php, cron).
-$envFile = dirname(__DIR__) . '/.env';
-if (is_readable($envFile)) {
-    foreach (file($envFile, FILE_IGNORE_NEW_LINES) as $line) {
-        $line = trim($line);
-        if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) continue;
-        [$k, $v] = array_map('trim', explode('=', $line, 2));
-        if (strlen($v) > 1 && ($v[0] === '"' || $v[0] === "'") && $v[-1] === $v[0]) $v = substr($v, 1, -1);
-        if ($k !== '' && getenv($k) === false) putenv("$k=$v");
+/**
+ * NS_* da variável de ambiente real ou, se não houver, de ROOT_PATH/.env (CHAVE=valor, aspas opcionais).
+ * Sem putenv: em hospedagem compartilhada ele costuma estar em disable_functions (erro fatal no PHP 8).
+ */
+function ns_env(string $k): ?string
+{
+    static $file = null;
+    if ($file === null) {
+        $file = [];
+        $envFile = dirname(__DIR__) . '/.env';
+        foreach (is_readable($envFile) ? file($envFile, FILE_IGNORE_NEW_LINES) : [] as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) continue;
+            [$key, $v] = array_map('trim', explode('=', $line, 2));
+            if (strlen($v) > 1 && ($v[0] === '"' || $v[0] === "'") && $v[-1] === $v[0]) $v = substr($v, 1, -1);
+            if ($key !== '') $file[$key] = $v;
+        }
     }
+    $real = getenv($k);
+    return $real !== false ? $real : ($file[$k] ?? null);
 }
 
 $defaults = [
@@ -47,7 +56,7 @@ $defaults = [
 
 foreach ($defaults as $k => $v) {
     if (!defined($k)) {
-        $v = getenv('NS_' . $k) !== false ? getenv('NS_' . $k) : $v;
+        $v = ns_env('NS_' . $k) ?? $v;
         // Variáveis de ambiente chegam como texto: "false" seria verdadeiro.
         define($k, $k === 'APP_DEBUG' ? filter_var($v, FILTER_VALIDATE_BOOLEAN) : $v);
     }
