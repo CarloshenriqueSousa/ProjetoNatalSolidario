@@ -28,7 +28,7 @@ class AuthController extends Controller
             flash('error', 'E-mail ou senha incorretos, ou conta desativada.');
             redirect('login');
         }
-        $demo = (bool) Database::value("SELECT COUNT(*) FROM usuarios WHERE email = 'admin@natal.local'");
+        $demo = APP_ENV !== 'production' && Database::value("SELECT COUNT(*) FROM usuarios WHERE email = 'admin@natal.local'");
         View::render('auth/login', ['title' => 'Entrar', 'demo' => $demo], 'layouts/auth');
     }
 
@@ -157,6 +157,12 @@ class AuthController extends Controller
         }
         if (!$erro && Database::isInstalled() && Database::value("SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin'")) {
             redirect('login');
+        }
+        // Em produção o diretor é criado pela CLI: o primeiro visitante não pode virar diretor.
+        if (APP_ENV === 'production') {
+            http_response_code(503);
+            View::render('errors/nao-instalado', [], '');
+            return;
         }
         if (!$erro && is_post()) {
             csrf_verify();

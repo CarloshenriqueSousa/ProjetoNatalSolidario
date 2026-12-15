@@ -8,9 +8,9 @@ Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CS
 
 ## 🚀 Como rodar
 
-> **Produção (servidor Linux com domínio e HTTPS):** siga o [DEPLOY.md](DEPLOY.md).
+Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é num servidor Linux, sem Docker** (siga o [DEPLOY.md](DEPLOY.md)), com `NS_APP_ENV=production`, que bloqueia o assistente web e os dados de demonstração. As opções abaixo são só para desenvolvimento.
 
-### Opção A: XAMPP (MySQL)
+### Opção A: XAMPP (MySQL) com PHP 8.3
 1. Copie a pasta do projeto para `C:\xampp\htdocs\natal-solidario`.
 2. No phpMyAdmin, crie o banco: `CREATE DATABASE natal_solidario CHARACTER SET utf8mb4;`
 3. Se o seu MySQL tem senha, crie `config/config.local.php` (veja `config/config.local.example.php`).
@@ -41,7 +41,7 @@ Crie `config/config.local.php` com `<?php return ['DB_DRIVER' => 'sqlite'];` e r
 php database/install.php --fresh --demo
 ```
 
-### Contas de demonstração (com `--demo`)
+### Contas de demonstração (com `--demo`, só para desenvolvimento)
 | Perfil | E-mail | Senha |
 |---|---|---|
 | Administrador (Diretor) | `admin@natal.local` | `admin123` |
@@ -49,7 +49,7 @@ php database/install.php --fresh --demo
 | Responsável de Coleta 3º A | `coleta.3a@natal.local` | `coleta123` |
 | Turma 3º A (leitura) | `turma.3a@natal.local` | `turma123` |
 
-> Em produção, **não** carregue os dados de demonstração.
+> A demonstração é só para desenvolvimento: com `NS_APP_ENV=production`, `--demo` é recusado e o painel de contas não aparece no login.
 
 ---
 

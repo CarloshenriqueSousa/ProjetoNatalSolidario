@@ -22,6 +22,8 @@ $defaults = [
     'APP_NAME'    => 'Natal Solidário',
     'APP_TIMEZONE'=> 'America/Sao_Paulo',
     'APP_DEBUG'   => false,
+    // 'production' bloqueia o assistente web de instalação e os dados de demonstração.
+    'APP_ENV'     => 'development',
     // Endereço público do sistema, usado nos links de redefinição de senha (ex.: https://natal.escola.com.br/public).
     // Se ficar vazio, usa o nome do servidor configurado no Apache/PHP — nunca o Host enviado pelo navegador.
     'APP_URL'     => '',
@@ -33,7 +35,9 @@ $defaults = [
 $local = file_exists(__DIR__ . '/config.local.php') ? (require __DIR__ . '/config.local.php') : [];
 foreach (array_merge($defaults, is_array($local) ? $local : []) as $k => $v) {
     if (!defined($k)) {
-        define($k, getenv('NS_' . $k) !== false ? getenv('NS_' . $k) : $v);
+        $v = getenv('NS_' . $k) !== false ? getenv('NS_' . $k) : $v;
+        // Variáveis de ambiente chegam como texto: "false" seria verdadeiro.
+        define($k, $k === 'APP_DEBUG' ? filter_var($v, FILTER_VALIDATE_BOOLEAN) : $v);
     }
 }
 
