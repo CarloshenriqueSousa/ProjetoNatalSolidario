@@ -176,9 +176,6 @@ class AuthController extends Controller
             }
             Installer::createSchema();
             Installer::seedDefaults();
-            if (input('demo') === '1') {
-                Installer::seedDemo();
-            }
             if (!Database::value('SELECT COUNT(*) FROM usuarios WHERE LOWER(email) = LOWER(:e)', [':e' => $email])) {
                 Installer::createAdmin($nome, $email, $senha);
             }

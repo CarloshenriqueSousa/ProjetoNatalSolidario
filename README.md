@@ -41,6 +41,27 @@ Crie `config/config.local.php` com `<?php return ['DB_DRIVER' => 'sqlite'];` e r
 php database/install.php --fresh --demo
 ```
 
+### Opção D: Linux com LAMP (Apache + PHP 8.3 + MySQL)
+1. Copie o projeto para `/var/www/html/natal-solidario` (ou outra pasta servida pelo Apache).
+2. Crie um banco e um usuário MySQL dedicado:
+   ```bash
+   sudo mysql
+   ```
+   No prompt do MySQL, execute (substitua a senha por uma senha local forte):
+   ```sql
+   CREATE DATABASE natal_solidario CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'natal_app'@'127.0.0.1' IDENTIFIED BY 'SENHA_FORTE';
+   GRANT ALL PRIVILEGES ON natal_solidario.* TO 'natal_app'@'127.0.0.1';
+   EXIT;
+   ```
+3. Copie `config/config.local.example.php` para `config/config.local.php` e configure `DB_PASS` com a mesma senha. O arquivo `config.local.php` é ignorado pelo Git.
+4. Garanta que o Apache possa gravar em `public/uploads` (em Debian/Ubuntu, normalmente o usuário é `www-data`):
+   ```bash
+   sudo chown -R www-data:www-data public/uploads
+   sudo chmod 775 public/uploads
+   ```
+5. Acesse `http://localhost/natal-solidario/public/` (ajuste o endereço conforme a pasta configurada no Apache). No primeiro acesso, use o assistente para criar as tabelas e a conta do diretor. Não carregue dados de demonstração se for usar dados reais.
+
 ### Contas de demonstração (com `--demo`, só para desenvolvimento)
 | Perfil | E-mail | Senha |
 |---|---|---|
