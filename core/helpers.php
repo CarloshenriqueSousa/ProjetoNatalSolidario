@@ -52,6 +52,12 @@ function back(): void
     exit;
 }
 
+/** HTTPS direto ou APP_URL https (TLS terminado no proxy); X-Forwarded-* não é confiável. */
+function conexao_segura(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || stripos((string) APP_URL, 'https://') === 0;
+}
+
 function is_post(): bool
 {
     return ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';

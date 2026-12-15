@@ -1,5 +1,8 @@
 # Configuração do banco de dados
 
+Requer PHP 8.3 ou superior; o XAMPP com PHP 8.2 não é mais suportado.
+Produção é por Docker (veja `DEPLOY.md`).
+
 O sistema usa MySQL/MariaDB por padrão. O SQLite também está disponível para
 desenvolvimento local. Este guia configura o banco MySQL sem apagar dados
 existentes.
@@ -66,13 +69,15 @@ existentes.
    php database/install.php --demo
    ```
 
-   Não carregue dados de demonstração em produção. O instalador cria o esquema
+   Com `NS_APP_ENV=production`, `--demo` é recusado (código 1). Em produção, o
+   diretor é criado pela linha de comando quando `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL`
+   e `NS_ADMIN_SENHA` (10+ caracteres) estão definidas e ainda não há diretor. O instalador cria o esquema
    definido em `database/schema.php`; não é preciso importar um arquivo SQL
    manualmente.
 
 ### XAMPP / Windows
 
-Inicie o MySQL no XAMPP, crie o banco e o usuário pelo phpMyAdmin ou pelo
+Só para desenvolvimento, com PHP 8.3. Inicie o MySQL no XAMPP, crie o banco e o usuário pelo phpMyAdmin ou pelo
 cliente MySQL com os comandos acima. Depois crie `config/config.local.php` e
 execute `php database/install.php` usando o PHP CLI instalado no computador.
 
