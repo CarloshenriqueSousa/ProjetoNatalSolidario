@@ -29,7 +29,7 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
         'path'     => '/',
         'httponly' => true,
         'samesite' => 'Lax',
-        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'secure'   => conexao_segura(),
     ]);
     session_start();
 }

@@ -1,0 +1,1 @@
+<!doctype html><meta charset="utf-8"><title>Sistema não instalado</title><div style="font-family:system-ui;max-width:640px;margin:80px auto;padding:24px;border:1px solid #f3c2c9;border-radius:12px;background:#fff5f6;color:#7a1626"><h2 style="margin-top:0">Sistema não instalado</h2><p>Rode a instalação pela linha de comando (veja DEPLOY.md).</p></div>
