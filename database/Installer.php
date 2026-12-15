@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '5';
+    public const SCHEMA_VERSION = '6';
 
     public static function createSchema(): void
     {
@@ -73,6 +73,7 @@ class Installer
         self::ensureColumns('patrocinadores', ["destino" => "VARCHAR(10) NOT NULL DEFAULT 'evento'", 'turma_id' => 'INT NULL']);
         self::ensureColumns('escolas', ['comunidade_id' => 'INT NULL']);
         self::ensureColumns('familia_integrantes', ['sexo' => 'VARCHAR(1) NULL']);
+        foreach (['comunidades', 'escolas', 'familias'] as $t) self::ensureColumns($t, ['ativo' => 'INT NOT NULL DEFAULT 1']);
         foreach ($statements as $sql) {
             if (!str_starts_with($sql, 'CREATE INDEX')) continue;
             try {

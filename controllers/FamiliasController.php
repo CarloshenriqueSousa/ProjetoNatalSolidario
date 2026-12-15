@@ -24,7 +24,7 @@ class FamiliasController extends Controller
         return Database::all(
             'SELECT c.*, COUNT(DISTINCT e.id) AS escolas, COUNT(f.id) AS familias
              FROM comunidades c LEFT JOIN escolas e ON e.comunidade_id = c.id LEFT JOIN familias f ON f.escola_id = e.id
-             GROUP BY c.id, c.nome, c.observacoes, c.criado_em ORDER BY c.nome'
+             GROUP BY c.id, c.nome, c.observacoes, c.ativo, c.criado_em ORDER BY c.nome'
         );
     }
 
@@ -44,6 +44,8 @@ class FamiliasController extends Controller
         if ($f['escola_id'])                 { $w[] = 'f.escola_id = :e'; $p[':e'] = $f['escola_id']; }
         if ($f['situacao'] === 'entregue')   { $w[] = 'f.entregue = 1'; }
         if ($f['situacao'] === 'pendente')   { $w[] = 'f.entregue = 0'; }
+        if ($f['situacao'] === 'ativas')     { $w[] = 'f.ativo = 1'; }
+        if ($f['situacao'] === 'desativadas') { $w[] = 'f.ativo = 0'; }
         if ($f['q'])                         { $w[] = '(f.responsavel_nome LIKE :q OR f.responsavel_documento LIKE :q)'; $p[':q'] = '%' . $f['q'] . '%'; }
         $familias = Database::all(
             'SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome,
@@ -71,7 +73,7 @@ class FamiliasController extends Controller
         return Database::all(
             'SELECT e.*, c.nome AS comunidade_nome, COUNT(f.id) AS cadastradas, COALESCE(SUM(f.entregue),0) AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram
              FROM escolas e LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN familias f ON f.escola_id = e.id
-             GROUP BY e.id, e.comunidade_id, e.nome, e.endereco, e.contato_nome, e.telefone, e.cestas_destinadas, e.observacoes, e.criado_em, c.nome
+             GROUP BY e.id, e.comunidade_id, e.nome, e.endereco, e.contato_nome, e.telefone, e.cestas_destinadas, e.observacoes, e.ativo, e.criado_em, c.nome
              ORDER BY c.nome IS NULL, c.nome, e.nome'
         );
     }
@@ -97,6 +99,8 @@ class FamiliasController extends Controller
         $errors = $this->required(['responsavel_nome' => 'Nome do responsável', 'escola_id' => 'Escola']);
         $escola = Database::one('SELECT * FROM escolas WHERE id = :id', [':id' => input_int('escola_id')]);
         if (input_int('escola_id') && !$escola) $errors[] = 'Escola não encontrada.';
+        // Escola desativada não recebe famílias novas; quem já está nela pode continuar.
+        if ($escola && !(int) $escola['ativo'] && (int) Database::value('SELECT escola_id FROM familias WHERE id = :id', [':id' => $id]) !== (int) $escola['id']) $errors[] = 'Esta escola está desativada.';
         $telefone = input_phone($errors);
         $integrantes = [];
         foreach (array_values((array) ($_POST['integrantes'] ?? [])) as $it) {
@@ -116,7 +120,7 @@ class FamiliasController extends Controller
 
         $data = [
             'escola_id' => (int) $escola['id'], 'responsavel_nome' => input('responsavel_nome'), 'responsavel_documento' => input('responsavel_documento'),
-            'telefone' => $telefone, 'endereco' => input('endereco'), 'observacoes' => input('observacoes'), 'atualizado_em' => now(),
+            'telefone' => $telefone, 'endereco' => input('endereco'), 'observacoes' => input('observacoes'), 'ativo' => input('ativo') ? 1 : 0, 'atualizado_em' => now(),
         ];
         Database::transaction(function () use (&$id, $data, $integrantes) {
             if ($id) {
@@ -163,8 +167,8 @@ class FamiliasController extends Controller
             $n = Database::transaction(function () use ($ids, $veio, $ent) {
                 $n = 0;
                 foreach ($ids as $id) {
-                    $fam = Database::one('SELECT id, entregue, compareceu FROM familias WHERE id = :id', [':id' => $id]);
-                    if (!$fam) continue;
+                    $fam = Database::one('SELECT id, entregue, compareceu, ativo FROM familias WHERE id = :id', [':id' => $id]);
+                    if (!$fam || !(int) $fam['ativo']) continue;
                     $e = !empty($ent[$id]) ? 1 : 0;
                     $c = !empty($veio[$id]) ? 1 : 0;
                     if ($e === (int) $fam['entregue'] && $c === (int) $fam['compareceu']) continue;
@@ -256,7 +260,7 @@ class FamiliasController extends Controller
 
         $data = [
             'comunidade_id' => $comunidadeId, 'nome' => input('nome'), 'endereco' => input('endereco'), 'contato_nome' => input('contato_nome'),
-            'telefone' => $telefone, 'cestas_destinadas' => $cestas, 'observacoes' => input('observacoes'),
+            'telefone' => $telefone, 'cestas_destinadas' => $cestas, 'observacoes' => input('observacoes'), 'ativo' => input('ativo') ? 1 : 0,
         ];
         $delta = $cestas - (int) ($atual['cestas_destinadas'] ?? 0);
         try {
@@ -285,7 +289,7 @@ class FamiliasController extends Controller
         $errors = $this->required(['nome' => 'Nome da comunidade']);
         if ($id && !Database::value('SELECT COUNT(*) FROM comunidades WHERE id = :id', [':id' => $id])) $errors[] = 'Comunidade não encontrada.';
         if ($errors) $this->fail($errors, 'familias/escolas');
-        $data = ['nome' => mb_substr((string) input('nome'), 0, 160), 'observacoes' => input('observacoes')];
+        $data = ['nome' => mb_substr((string) input('nome'), 0, 160), 'observacoes' => input('observacoes'), 'ativo' => input('ativo') ? 1 : 0];
         if ($id) {
             Database::update('comunidades', $id, $data);
         } else {
