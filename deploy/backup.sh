@@ -11,7 +11,7 @@ data=$(date +%Y-%m-%d_%H%M%S)
 
 mkdir -p "$DEST"
 chmod 700 "$DEST"
-mariadb-dump --single-transaction "$NS_DB_NAME" | gzip > "$DEST/db_$data.sql.gz.tmp"
+mysqldump --single-transaction "$NS_DB_NAME" | gzip > "$DEST/db_$data.sql.gz.tmp"
 mv "$DEST/db_$data.sql.gz.tmp" "$DEST/db_$data.sql.gz"
 tar -czf "$DEST/uploads_$data.tar.gz" -C "$APP_DIR/public/uploads" .
 find "$DEST" -type f \( -name 'db_*.sql.gz' -o -name 'uploads_*.tar.gz' \) -mtime +14 -delete

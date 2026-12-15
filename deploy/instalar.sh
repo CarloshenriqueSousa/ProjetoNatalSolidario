@@ -1,6 +1,6 @@
 #!/bin/bash
-# Natal Solidário: instala ou atualiza o sistema num servidor Ubuntu/Debian (Apache + PHP 8.3 + MariaDB).
-# Pode rodar de novo sem estragar nada (por exemplo, depois de um git pull).
+# Natal Solidário: instala ou atualiza o sistema num servidor Ubuntu/Debian (Apache + PHP 8.3 + MySQL).
+# Pode rodar de novo sem estragar nada (por exemplo, depois de um git pull), exceto com NS_LIMPAR_BANCO=1.
 #   sudo bash deploy/instalar.sh            (lê /etc/natal-solidario.env)
 #   sudo NS_ENV_FILE=/outro/arquivo bash deploy/instalar.sh
 set -eu
@@ -43,21 +43,28 @@ if ! apt-cache show php8.3 >/dev/null 2>&1; then
     fi
     apt-get update -q
 fi
-apt-get install -y -q apache2 mariadb-server cron curl \
+apt-get install -y -q apache2 mysql-server cron curl \
     libapache2-mod-php8.3 php8.3-cli php8.3-mysql php8.3-gd php8.3-zip php8.3-intl php8.3-mbstring php8.3-xml
 [ "${NS_PULAR_HTTPS:-0}" = 1 ] || apt-get install -y -q certbot python3-certbot-apache
 
 echo "==> Subida automática (systemd)"
-for s in apache2 mariadb cron; do
+for s in apache2 mysql cron; do
     mkdir -p "/etc/systemd/system/$s.service.d"
     printf '[Service]\nRestart=on-failure\nRestartSec=5\n' > "/etc/systemd/system/$s.service.d/restart.conf"
 done
 systemctl daemon-reload
-systemctl enable --now mariadb apache2 cron
+systemctl enable --now mysql apache2 cron
 
 echo "==> Banco de dados"
 senha_sql=$(printf '%s' "$NS_DB_PASS" | sed "s/'/''/g; s/\\\\/\\\\\\\\/g")
-mariadb <<SQL
+limpar=""
+if [ "${NS_LIMPAR_BANCO:-0}" = 1 ]; then
+    echo "!!! NS_LIMPAR_BANCO=1: apagando o banco $NS_DB_NAME e todos os dados. Volte para 0 depois."
+    limpar="DROP DATABASE IF EXISTS \`$NS_DB_NAME\`;"
+fi
+# root local entra por auth_socket (sudo mysql), sem senha.
+mysql <<SQL
+$limpar
 CREATE DATABASE IF NOT EXISTS \`$NS_DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$NS_DB_USER'@'localhost' IDENTIFIED BY '$senha_sql';
 ALTER USER '$NS_DB_USER'@'localhost' IDENTIFIED BY '$senha_sql';

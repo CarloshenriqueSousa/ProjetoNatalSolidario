@@ -1,11 +1,11 @@
 # Colocar o Natal Solidário no ar (servidor Linux)
 
-Passo a passo para instalar o sistema num servidor **Ubuntu 22.04/24.04 ou Debian 12** com Apache, PHP 8.3 e MariaDB, com HTTPS automático e backup diário. Tudo é feito pelo script `deploy/instalar.sh`.
+Passo a passo para instalar o sistema num servidor **Ubuntu 22.04/24.04** com Apache, PHP 8.3 e MySQL, com HTTPS automático e backup diário. Tudo é feito pelo script `deploy/instalar.sh`.
 
 > Por que Apache com `mod_php` (e não php-fpm): é um serviço a menos para subir e vigiar, e o `.htaccess` do sistema funciona sem ajuste. Para o tamanho deste uso, é o mais simples e estável.
 
 ## 1. Antes de começar
-- Um servidor com Ubuntu ou Debian e acesso de administrador (`sudo`).
+- Um servidor com Ubuntu (o Debian 12 não traz o pacote `mysql-server`) e acesso de administrador (`sudo`).
 - O **domínio** (ex.: `natal.suaescola.com.br`) apontando para o IP do servidor (registro DNS tipo A). Confira com `ping natal.suaescola.com.br`.
 - As **portas 80 e 443** abertas no firewall do servidor/provedor (se usar `ufw`: `sudo ufw allow 80,443/tcp`).
 
@@ -29,7 +29,9 @@ O arquivo fica em `/etc/natal-solidario.env`, fora da pasta do sistema, com perm
 ```bash
 sudo bash deploy/instalar.sh
 ```
-O script instala Apache, PHP 8.3 e MariaDB, cria o banco e o usuário, cria as tabelas (sem dados de demonstração), configura o site, liga o HTTPS (certbot, com renovação automática), agenda o backup e deixa tudo para **subir sozinho quando o servidor reiniciar** (com reinício automático se algum serviço cair). Pode rodar o script de novo quando quiser: ele não apaga nada.
+O script instala Apache, PHP 8.3 e MySQL, cria o banco e o usuário, cria as tabelas (sem dados de demonstração), configura o site, liga o HTTPS (certbot, com renovação automática), agenda o backup e deixa tudo para **subir sozinho quando o servidor reiniciar** (com reinício automático se algum serviço cair). Pode rodar o script de novo quando quiser: ele não apaga nada (a não ser com `NS_LIMPAR_BANCO=1`, abaixo).
+
+**Começar com o banco vazio (`NS_LIMPAR_BANCO`)**: com `NS_LIMPAR_BANCO=1` no `/etc/natal-solidario.env`, o script **APAGA TODOS OS DADOS** do banco (`DROP DATABASE`) e o recria vazio, com as tabelas e o diretor. Não dá para desfazer: faça um backup antes (`sudo bash deploy/backup.sh`). **Volte para `NS_LIMPAR_BANCO=0` logo depois**, senão a próxima execução (por exemplo, numa atualização) apaga tudo de novo. Com `0` (padrão) ou sem a variável, nada é apagado.
 
 Abra `https://SEU-DOMÍNIO` no navegador.
 
@@ -57,7 +59,7 @@ Listar: `sudo ls -lh /var/backups/natal-solidario`
 
 **Restaurar** (troque `DATA` pela data escolhida):
 ```bash
-gunzip -c /var/backups/natal-solidario/db_DATA.sql.gz | sudo mariadb natal_solidario
+gunzip -c /var/backups/natal-solidario/db_DATA.sql.gz | sudo mysql natal_solidario
 sudo tar -xzf /var/backups/natal-solidario/uploads_DATA.tar.gz -C /var/www/natal-solidario/public/uploads
 sudo chown -R www-data:www-data /var/www/natal-solidario/public/uploads
 ```
@@ -65,7 +67,7 @@ Faça um teste de restauração uma vez antes do evento. A cópia do backup para
 
 ## 8. Onde ver erros (logs)
 - Site: `sudo tail -f /var/log/apache2/natal-solidario-error.log`
-- Serviços: `sudo journalctl -u apache2 -u mariadb --since today`
+- Serviços: `sudo journalctl -u apache2 -u mysql --since today`
 - Backup: `sudo tail /var/log/natal-solidario-backup.log`
 - HTTPS: `sudo certbot certificates`
 
