@@ -117,6 +117,14 @@ $assert(Auth::user() === null, 'desligar o recurso encerra a sessão da conta de
 $assert(FamiliasController::sexoLabel('Filho(a)', 'M') === 'Menino' && FamiliasController::sexoLabel('filha', 'F') === 'Menina', 'filhos são menino/menina');
 $assert(FamiliasController::sexoLabel('Responsável', 'F') === 'Feminino' && FamiliasController::sexoLabel('Avô/Avó', 'M') === 'Masculino', 'demais integrantes são masculino/feminino');
 $assert(FamiliasController::sexoLabel('Filho(a)', null) === '—', 'sexo não informado aparece como traço');
+$com = Database::insert('comunidades', ['nome' => 'Vila', 'criado_em' => now()]);
+$esc = Database::insert('escolas', ['nome' => 'EM Vila', 'comunidade_id' => $com, 'criado_em' => now()]);
+$fam = Database::insert('familias', ['escola_id' => $esc, 'responsavel_nome' => 'Ana', 'criado_em' => now()]);
+$assert((int) Database::value('SELECT ativo FROM comunidades WHERE id = :i', [':i' => $com]) === 1
+    && (int) Database::value('SELECT ativo FROM escolas WHERE id = :i', [':i' => $esc]) === 1
+    && (int) Database::value('SELECT ativo FROM familias WHERE id = :i', [':i' => $fam]) === 1, 'comunidades, escolas e famílias nascem ativas');
+Database::update('comunidades', $com, ['ativo' => 0]);
+$assert(!(int) array_column(FamiliasController::comunidades(), 'ativo', 'id')[$com], 'comunidade desativada aparece como desativada');
 
 /* ---- Validade só das cestas básicas ---- */
 $login($admin);

@@ -1,7 +1,7 @@
 <?php $edit = Auth::can('familias', 'editar'); [$sl, $st] = FamiliasController::situacao($fam); ?>
 <div class="page-head">
   <div><a href="<?= url('familias') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Famílias</a>
-    <h1 class="mt-1"><?= e($fam['responsavel_nome']) ?> <?= badge($sl, $st) ?></h1>
+    <h1 class="mt-1"><?= e($fam['responsavel_nome']) ?> <?= badge($sl, $st) ?> <?= $fam['ativo'] ? '' : badge('Desativada', 'muted') ?></h1>
     <p><?= e(implode(' · ', array_filter([$fam['comunidade_nome'] ?? null, $fam['escola_nome'] ?? 'Sem escola']))) ?></p></div>
   <?php if ($edit): ?><div class="page-actions">
     <a class="btn btn-secondary" href="<?= url('familias/form', ['id' => $fam['id']]) ?>"><?= icon('edit') ?> Editar</a>

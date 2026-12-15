@@ -12,7 +12,7 @@
         <div class="field col-12"><label class="req">Escola que indicou a família</label>
           <select name="escola_id" required><option value="">Selecione…</option>
             <?php foreach (array_reduce($escolas, function ($g, $es) { $g[$es['comunidade_nome'] ?? 'Sem comunidade'][] = $es; return $g; }, []) as $com => $lista): ?><optgroup label="<?= e($com) ?>">
-              <?php foreach ($lista as $es): ?><option value="<?= $es['id'] ?>" <?= selected(old('escola_id', $fam['escola_id'] ?? ''), $es['id']) ?>><?= e($es['nome']) ?> — <?= $es['cadastradas'] ?>/<?= $es['cestas_destinadas'] ?> cestas</option><?php endforeach; ?>
+              <?php foreach ($lista as $es): $off = !$es['ativo'] && (int) $es['id'] !== (int) ($fam['escola_id'] ?? 0); ?><option value="<?= $es['id'] ?>" <?= selected(old('escola_id', $fam['escola_id'] ?? ''), $es['id']) ?> <?= $off ? 'disabled' : '' ?>><?= e($es['nome']) ?> — <?= $es['cadastradas'] ?>/<?= $es['cestas_destinadas'] ?> cestas<?= $es['ativo'] ? '' : ' (desativada)' ?></option><?php endforeach; ?>
             </optgroup><?php endforeach; ?>
           </select><span class="hint">As escolas estão agrupadas pela comunidade que atendem.</span><?php if (!$escolas): ?><span class="hint">Cadastre antes as escolas em “Escolas e cestas”.</span><?php endif; ?></div>
       </div>
@@ -44,7 +44,8 @@
       <button class="btn btn-secondary btn-sm" data-add-row><?= icon('plus') ?> Adicionar integrante</button>
       <datalist id="parentescos"><option>Responsável</option><option>Cônjuge</option><option>Filho(a)</option><option>Enteado(a)</option><option>Neto(a)</option><option>Avô/Avó</option><option>Irmão(ã)</option><option>Outro</option></datalist>
     </div>
-    <div class="form-section"><div class="field"><label>Observações</label><textarea name="observacoes" placeholder="Ex.: necessidades especiais ou restrições alimentares…"><?= e(old('observacoes', $fam['observacoes'] ?? '')) ?></textarea></div></div>
+    <div class="form-section"><div class="field"><label>Observações</label><textarea name="observacoes" placeholder="Ex.: necessidades especiais ou restrições alimentares…"><?= e(old('observacoes', $fam['observacoes'] ?? '')) ?></textarea></div>
+      <label class="switch mt-2"><input type="checkbox" name="ativo" value="1" <?= checked(old('ativo', $fam['ativo'] ?? 1)) ?>><span class="track"></span> Família ativa</label></div>
   </div></div>
   <div class="stack">
     <div class="card highlight"><div class="card-body">

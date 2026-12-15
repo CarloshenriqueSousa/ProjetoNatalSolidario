@@ -21,7 +21,7 @@
     <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar nome ou documento…" data-table-search="#tbl-fam" autofocus></div>
     <select name="comunidade_id"><option value="">Todas as comunidades</option><?php foreach ($comunidades as $c): ?><option value="<?= $c['id'] ?>" <?= selected($f['comunidade_id'], $c['id']) ?>><?= e($c['nome']) ?></option><?php endforeach; ?></select>
     <select name="escola_id"><option value="">Todas as escolas</option><?php foreach ($escolas as $es): ?><option value="<?= $es['id'] ?>" <?= selected($f['escola_id'], $es['id']) ?>><?= e($es['nome']) ?></option><?php endforeach; ?></select>
-    <select name="situacao"><option value="">Todas</option><option value="pendente" <?= selected($f['situacao'], 'pendente') ?>>Não entregues</option><option value="entregue" <?= selected($f['situacao'], 'entregue') ?>>Entregues</option></select>
+    <select name="situacao"><option value="">Todas</option><option value="pendente" <?= selected($f['situacao'], 'pendente') ?>>Não entregues</option><option value="entregue" <?= selected($f['situacao'], 'entregue') ?>>Entregues</option><option value="ativas" <?= selected($f['situacao'], 'ativas') ?>>Ativas</option><option value="desativadas" <?= selected($f['situacao'], 'desativadas') ?>>Desativadas</option></select>
   </form>
   <form method="post" action="<?= url('familias/entrega') ?>">
     <?= csrf_field() ?>
@@ -29,7 +29,7 @@
       <table class="table" id="tbl-fam" data-sortable>
         <thead><tr><th data-sort>Responsável</th><th data-sort>Escola</th><th data-sort="num" class="num">Integrantes</th><th>Família veio</th><th>Cesta entregue</th><th data-sort>Situação</th><th></th></tr></thead>
         <tbody>
-        <?php $grupo = false; foreach ($familias as $fm): [$sl, $st] = FamiliasController::situacao($fm); ?>
+        <?php $grupo = false; foreach ($familias as $fm): [$sl, $st] = FamiliasController::situacao($fm); $marca = $edit && $fm['ativo'] ? '' : 'disabled'; ?>
           <?php if ($comunidades && $grupo !== ($fm['comunidade_nome'] ?? '')): $grupo = $fm['comunidade_nome'] ?? ''; ?>
             <tr class="group-row" data-empty><td colspan="7"><?= icon('home', 'icon-sm') ?> <?= e($grupo !== '' ? $grupo : 'Sem comunidade') ?></td></tr>
           <?php endif; ?>
@@ -37,9 +37,9 @@
             <td><a class="cell-title" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?= e($fm['responsavel_nome']) ?></a><div class="cell-sub"><?= e($fm['responsavel_documento'] ?: '') ?> <?= $fm['telefone'] ? '· ' . e($fm['telefone']) : '' ?></div></td>
             <td class="small"><?= e($fm['escola_nome'] ?? '—') ?></td>
             <td class="num" data-value="<?= $fm['integrantes'] ?>"><?= $fm['integrantes'] ?> <span class="muted small">(<?= $fm['dependentes'] ?> dep.)</span></td>
-            <td><input type="hidden" name="ids[]" value="<?= $fm['id'] ?>"><label class="check"><input type="checkbox" name="compareceu[<?= $fm['id'] ?>]" value="1" <?= checked($fm['compareceu']) ?> <?= $edit ? '' : 'disabled' ?> aria-label="Família veio: <?= e($fm['responsavel_nome']) ?>"></label></td>
-            <td><label class="check"><input type="checkbox" name="entregue[<?= $fm['id'] ?>]" value="1" <?= checked($fm['entregue']) ?> <?= $edit ? '' : 'disabled' ?> aria-label="Cesta entregue: <?= e($fm['responsavel_nome']) ?>"></label></td>
-            <td><?= badge($sl, $st) ?><?= $fm['entregue_em'] ? '<div class="xs muted">' . br_datetime($fm['entregue_em']) . '</div>' : '' ?></td>
+            <td><input type="hidden" name="ids[]" value="<?= $fm['id'] ?>"><label class="check"><input type="checkbox" name="compareceu[<?= $fm['id'] ?>]" value="1" <?= checked($fm['compareceu']) ?> <?= $marca ?> aria-label="Família veio: <?= e($fm['responsavel_nome']) ?>"></label></td>
+            <td><label class="check"><input type="checkbox" name="entregue[<?= $fm['id'] ?>]" value="1" <?= checked($fm['entregue']) ?> <?= $marca ?> aria-label="Cesta entregue: <?= e($fm['responsavel_nome']) ?>"></label></td>
+            <td><?= $fm['ativo'] ? badge($sl, $st) : badge('Desativada', 'muted') ?><?= $fm['entregue_em'] ? '<div class="xs muted">' . br_datetime($fm['entregue_em']) . '</div>' : '' ?></td>
             <td class="actions"><a class="btn btn-ghost btn-icon btn-sm" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>" title="Detalhes"><?= icon('chevron-right') ?></a></td>
           </tr>
         <?php endforeach; ?>
