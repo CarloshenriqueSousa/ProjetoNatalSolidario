@@ -58,3 +58,82 @@ jobs:
             exit 1
           fi
           echo "Todos os ${#tests[@]} testes passaram."
+
+  mysql:
+    name: Instalador no MySQL 8
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8
+        # Credenciais descartáveis, só existem neste container de CI.
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-descartavel
+          MYSQL_DATABASE: natal_solidario
+          MYSQL_USER: natal_ci
+          MYSQL_PASSWORD: ci-descartavel
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-descartavel"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      NS_DB_DRIVER: mysql
+      NS_DB_HOST: 127.0.0.1
+      NS_DB_PORT: '3306'
+      NS_DB_NAME: natal_solidario
+      NS_DB_USER: natal_ci
+      NS_DB_PASS: ci-descartavel
+      NS_APP_ENV: production
+      NS_ADMIN_NOME: Diretor CI
+      NS_ADMIN_EMAIL: diretor@ci.invalid
+      NS_ADMIN_SENHA: ci-descartavel-123
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, pdo_mysql, gd, zip, intl, mbstring
+          tools: none
+          coverage: none
+
+      - name: Instalação do zero
+        run: php database/install.php
+
+      - name: Contagem após a 1ª execução
+        id: antes
+        shell: bash
+        run: |
+          set -euo pipefail
+          c=$(php -r 'require "core/bootstrap.php"; echo Database::value("SELECT COUNT(*) FROM configuracoes"), "/", Database::value("SELECT COUNT(*) FROM usuarios");')
+          echo "configuracoes/usuarios: $c"
+          echo "contagem=$c" >> "$GITHUB_OUTPUT"
+
+      - name: Segunda execução (idempotente)
+        run: php database/install.php
+
+      - name: Conferir tabelas, schema_version e duplicação
+        shell: bash
+        env:
+          ANTES: ${{ steps.antes.outputs.contagem }}
+        run: |
+          set -euo pipefail
+          php -r '
+            require "core/bootstrap.php";
+            require "database/Installer.php";
+            $falhas = [];
+            foreach (["usuarios", "turmas", "lotes_rifas", "familias", "financeiro", "auditoria", "configuracoes"] as $t) {
+                if (!Database::value("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", [$t])) $falhas[] = "tabela $t ausente";
+            }
+            $v = Database::value("SELECT valor FROM configuracoes WHERE chave = ?", ["schema_version"]);
+            echo "schema_version gravada: $v / esperada: ", Installer::SCHEMA_VERSION, "\n";
+            if ($v !== Installer::SCHEMA_VERSION) $falhas[] = "schema_version difere";
+            $depois = Database::value("SELECT COUNT(*) FROM configuracoes") . "/" . Database::value("SELECT COUNT(*) FROM usuarios");
+            echo "configuracoes/usuarios antes: ", getenv("ANTES"), " depois: $depois\n";
+            if ($depois !== getenv("ANTES")) $falhas[] = "contagem mudou na 2ª execução";
+            if (Database::value("SELECT COUNT(*) FROM usuarios") != 1) $falhas[] = "esperado 1 usuário (diretor)";
+            if ($falhas) { fwrite(STDERR, implode("\n", $falhas) . "\n"); exit(1); }
+            echo "OK\n";
+          '
