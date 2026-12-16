@@ -89,7 +89,7 @@ $assert($countIn($databasePath, 'SELECT COUNT(*) FROM usuarios') === 0, 'produç
 
 /* ---- CA-A7: desenvolvimento continua com o assistente ---- */
 [$status, $html] = $request('GET', ['r' => 'instalar'], [], ['NS_DB_SQLITE' => $databasePath, 'NS_APP_ENV' => 'development']);
-$assert($status !== 503 && str_contains($html, 'name="demo"'), 'desenvolvimento: assistente abre com a opção de demonstração');
+$assert($status !== 503 && !str_contains($html, 'name="demo"') && !str_contains($html, 'Carregar dados de demonstração') && !str_contains($html, 'Banco:'), 'desenvolvimento: assistente sem dados de demonstração ou indicador de banco');
 
 /* ---- CA-A4: install.php cria o diretor pelas variáveis de ambiente ---- */
 $cli = $testDirectory . '/cli.sqlite';
