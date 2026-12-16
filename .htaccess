@@ -4,6 +4,10 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # HTTPS aqui, antes de reescrever: no public/.htaccess o REQUEST_URI já viria com /public.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
     # Arquivos com ponto (.env, .git, .htaccess) e pastas internas nunca saem pela web.
     RewriteRule ^(\.|(config|core|controllers|models|views|database|storage|vendor|tests|docs)(/|$)) - [F,L]
     # Arquivos soltos da raiz (composer.json, README.md, qualquer .php fora de public/) também não.

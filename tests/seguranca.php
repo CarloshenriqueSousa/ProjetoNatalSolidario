@@ -47,6 +47,7 @@ $assert((bool) preg_match('/<IfModule !mod_rewrite\.c>\s*Require all denied\s*<\
 $assert(str_contains($raiz, 'RewriteRule ^(\\.|(config|core|controllers|models|views|database|storage|vendor|tests|docs)(/|$)) - [F,L]'), '.htaccess da raiz nega arquivos com ponto (.env) e as pastas internas');
 $assert(str_contains($raiz, "RewriteCond %{REQUEST_FILENAME} -f\n    RewriteRule ^[^/]+$ - [F,L]"), '.htaccess da raiz nega arquivos soltos da raiz (composer.json, .php fora de public/)');
 $assert(str_contains($raiz, 'RewriteRule ^(.*)$ public/$1 [L]'), '.htaccess da raiz reescreve o resto para public/');
+$assert(str_contains($raiz, 'RewriteCond %{HTTPS} !=on') && strpos($raiz, 'RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]') < strpos($raiz, 'public/$1'), '.htaccess da raiz força HTTPS antes de reescrever (URL sem /public)');
 // O Apache de verdade roda no job "Apache" da CI (tests/apache.sh), nos dois apontamentos do subdomínio.
 // base_path() guarda o valor na 1ª chamada: cada apontamento roda num PHP novo.
 $links = static function (string $uri) {
