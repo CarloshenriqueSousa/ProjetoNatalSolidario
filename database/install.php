@@ -44,9 +44,9 @@ if (Database::value("SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin'")) {
     exit(0);
 }
 // Senha só por variável de ambiente: argumentos ficam visíveis na lista de processos.
-$nome = trim((string) getenv('NS_ADMIN_NOME'));
-$email = trim((string) getenv('NS_ADMIN_EMAIL'));
-$senha = (string) getenv('NS_ADMIN_SENHA');
+$nome = trim((string) ns_env('NS_ADMIN_NOME'));
+$email = trim((string) ns_env('NS_ADMIN_EMAIL'));
+$senha = (string) ns_env('NS_ADMIN_SENHA');
 if ($nome === '' && $email === '' && $senha === '') {
     echo "ℹ Nenhum administrador cadastrado. Abra o sistema no navegador para criar a conta do diretor.\n";
     exit(0);

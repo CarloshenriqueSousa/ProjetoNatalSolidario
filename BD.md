@@ -38,19 +38,18 @@ existentes.
    Use a senha existente na configuração local ou altere-a conscientemente no
    MySQL. Não é necessário executar `DROP DATABASE` para uma instalação nova.
 
-3. Crie `config/config.local.php` na raiz do projeto. Esse arquivo é ignorado
-   pelo Git; não publique credenciais:
+3. Crie o arquivo `.env` na raiz do projeto (modelo em `.env.example`). Esse
+   arquivo é ignorado pelo Git; não publique credenciais. Em desenvolvimento,
+   inclua `NS_APP_ENV=development`:
 
-   ```php
-   <?php
-   return [
-       'DB_DRIVER' => 'mysql',
-       'DB_HOST'   => '127.0.0.1',
-       'DB_PORT'   => '3306',
-       'DB_NAME'   => 'natal_solidario',
-       'DB_USER'   => 'admin',
-       'DB_PASS'   => 'substitua-pela-senha-configurada-no-mysql',
-   ];
+   ```ini
+   NS_APP_ENV=development
+   NS_DB_DRIVER=mysql
+   NS_DB_HOST=127.0.0.1
+   NS_DB_PORT=3306
+   NS_DB_NAME=natal_solidario
+   NS_DB_USER=admin
+   NS_DB_PASS=substitua-pela-senha-configurada-no-mysql
    ```
 
    O host `127.0.0.1` deve corresponder ao usuário MySQL criado como
@@ -78,16 +77,16 @@ existentes.
 ### XAMPP / Windows
 
 Só para desenvolvimento, com PHP 8.3. Inicie o MySQL no XAMPP, crie o banco e o usuário pelo phpMyAdmin ou pelo
-cliente MySQL com os comandos acima. Depois crie `config/config.local.php` e
+cliente MySQL com os comandos acima. Depois crie o `.env` e
 execute `php database/install.php` usando o PHP CLI instalado no computador.
 
 ## SQLite (sem servidor MySQL)
 
-Crie `config/config.local.php` com:
+Crie o `.env` na raiz com:
 
-```php
-<?php
-return ['DB_DRIVER' => 'sqlite'];
+```ini
+NS_APP_ENV=development
+NS_DB_DRIVER=sqlite
 ```
 
 O SQLite usa `storage/natal_solidario.sqlite`. Para criar o banco com os dados
@@ -108,6 +107,6 @@ instalação inicial, use `CREATE DATABASE IF NOT EXISTS` e o instalador; não
 execute comandos de remoção.
 
 Se a conexão falhar, confira se o serviço está ativo, se host/porta e
-credenciais em `config/config.local.php` correspondem ao usuário MySQL e se o
+credenciais em `.env` (`NS_DB_*`) correspondem ao usuário MySQL e se o
 PHP tem a extensão PDO do driver habilitada (`pdo_mysql` para MySQL ou
 `pdo_sqlite` para SQLite).

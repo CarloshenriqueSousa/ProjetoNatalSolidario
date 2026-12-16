@@ -106,7 +106,7 @@ decidir explicitamente mudar o destino do PR para `dev`.
 ## Boas práticas
 
 - Um PR deve tratar de uma tarefa e ter um título objetivo.
-- Não inclua senhas, `config/config.local.php` ou dados reais de usuários.
+- Não inclua senhas, o arquivo `.env` ou dados reais de usuários.
 - Não faça push direto em `main` ou `dev`; use Pull Requests.
 - Se a branch de destino avançar, atualize sua branch com ela e execute os
   testes novamente antes do merge.

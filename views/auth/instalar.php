@@ -3,7 +3,7 @@
 <?php if ($erro): ?>
   <div class="alert alert-danger"><?= icon('alert') ?><div><b>Não foi possível conectar ao banco de dados</b>
     <span class="small"><?= e($erro) ?></span>
-    <p class="small mt-1">Confira <code>config/config.php</code> (ou crie <code>config/config.local.php</code>). No MySQL, crie antes o banco <code><?= e(DB_NAME) ?></code>. Para testar sem servidor, use <code>'DB_DRIVER' =&gt; 'sqlite'</code>.</p></div></div>
+    <p class="small mt-1">Confira as variáveis <code>NS_DB_*</code> no arquivo <code>.env</code> da raiz do projeto. No MySQL, crie antes o banco <code><?= e(DB_NAME) ?></code>. Para testar sem servidor, use <code>NS_DB_DRIVER=sqlite</code>.</p></div></div>
 <?php else: ?>
 <form method="post" action="<?= url('instalar') ?>">
   <?= csrf_field() ?>

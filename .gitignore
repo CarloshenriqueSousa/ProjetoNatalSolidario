@@ -1,6 +1,10 @@
-config/config.local.php
+config/*.local.php
 storage/*.sqlite*
 storage/*.log
+storage/sessions/*
+!storage/sessions/.gitkeep
+storage/logs/*
+!storage/logs/.gitkeep
 .DS_Store
 public/uploads/*
 !public/uploads/.htaccess
