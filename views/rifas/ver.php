@@ -37,7 +37,7 @@ $situacao = match ($st) {
       <div class="dropdown-menu">
         <?php if ($entregar && $aberto): ?><a href="<?= url('rifas/editar', ['id' => $l['id']]) ?>"><?= icon('edit') ?> Editar lote / prorrogar prazo</a><?php endif; ?>
         <?php if (Auth::can('relatorios')): ?><a href="<?= url('relatorios/exportar', ['tipo' => 'lote_rifa', 'id' => $l['id'], 'formato' => 'pdf']) ?>"><?= icon('download') ?> Comprovante (PDF)</a><?php endif; ?>
-        <button onclick="window.print()"><?= icon('printer') ?> Imprimir</button>
+        <button type="button" data-print><?= icon('printer') ?> Imprimir</button>
         <?php if ($entregar && $aberto): ?><div class="sep"></div><button data-open="#m-cancelar" style="color:var(--danger)"><?= icon('ban') ?> Cancelar lote</button><?php endif; ?>
       </div>
     </div>

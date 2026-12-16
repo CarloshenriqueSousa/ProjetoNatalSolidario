@@ -63,9 +63,3 @@ $numeracao = Settings::get('rifa_usar_numeracao') === '1' || !empty($l['numero_i
     <div class="alert alert-info"><?= icon('info') ?><div class="small"><b>Fórmula padrão</b>Rifas vendidas × valor unitário = valor a receber<?= Settings::get('rifa_perdida_cobrar') === '1' ? '. Rifas perdidas também devem ser pagas.' : '.' ?></div></div>
   </div>
 </form>
-<script>
-document.getElementById('sel-turma').addEventListener('change', function () {
-  var l = this.selectedOptions[0] && this.selectedOptions[0].dataset.lider, i = document.getElementById('inp-lider');
-  if (l && !i.value) i.value = l;
-});
-</script>

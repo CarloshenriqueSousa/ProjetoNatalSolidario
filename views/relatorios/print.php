@@ -40,5 +40,5 @@
     <?php else: ?><div class="empty">Sem registros.</div><?php endif; ?>
   <?php endforeach; ?>
   <div class="foot">Documento gerado automaticamente pelo Sistema de Gerenciamento do <?= e(Settings::get('evento_nome')) ?>.</div>
-  <?php if (!empty($auto)): ?><script>window.print()</script><?php endif; ?>
+  <?php if (!empty($auto)): ?><script src="<?= asset('js/imprimir.js') ?>" data-auto></script><?php endif; ?>
 </body></html>

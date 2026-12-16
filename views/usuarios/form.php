@@ -25,7 +25,7 @@ $organizador = Auth::perfilHabilitado('organizador') || $perfil === 'organizador
           <div class="field col-6"><label class="req">Nome completo</label><input type="text" name="nome" value="<?= e(old('nome', $u['nome'] ?? '')) ?>" required></div>
           <div class="field col-6"><label class="req">E-mail</label><input type="email" name="email" value="<?= e(old('email', $u['email'] ?? '')) ?>" required></div>
           <div class="field col-6"><label>Telefone</label><input type="tel" name="telefone" value="<?= e(old('telefone', $u['telefone'] ?? '')) ?>"></div>
-          <div class="field col-6"><label class="<?= $u ? '' : 'req' ?>"><?= $u ? 'Nova senha' : 'Senha inicial' ?></label><input type="password" name="senha" minlength="6" <?= $u ? 'placeholder="Deixe em branco para manter"' : 'required' ?> autocomplete="new-password"></div>
+          <div class="field col-6"><label class="<?= $u ? '' : 'req' ?>"><?= $u ? 'Nova senha' : 'Senha inicial' ?></label><input type="password" name="senha" minlength="<?= Auth::SENHA_MIN ?>" <?= $u ? 'placeholder="Deixe em branco para manter"' : 'required' ?> autocomplete="new-password"></div>
         </div>
       </div>
 
@@ -52,22 +52,6 @@ $organizador = Auth::perfilHabilitado('organizador') || $perfil === 'organizador
           <span class="hint">As turmas vinculadas ao 3º ano (em Turmas) já entram sozinhas. Marque aqui só salas extras. A conta vê, somente leitura, o estoque, as rifas e as metas dessas salas.</span></div>
         <?php endif; ?>
       </div>
-      <script>
-      // Mostra só as turmas permitidas para o perfil escolhido (o servidor valida o mesmo).
-      document.addEventListener('DOMContentLoaded', function () {
-        var sel = document.querySelector('select[name="turma_id"]');
-        var sync = function () {
-          var p = (document.querySelector('input[name="perfil"]:checked') || {}).value;
-          sel.querySelectorAll('option[data-terceiro]').forEach(function (o) {
-            var ok = p === 'turma' ? o.dataset.terceiro === '0' : (p === 'coleta' || p === 'organizador') ? o.dataset.terceiro === '1' : true;
-            o.hidden = o.disabled = !ok;
-            if (!ok && o.selected) sel.value = '';
-          });
-        };
-        document.querySelectorAll('input[name="perfil"]').forEach(function (r) { r.addEventListener('change', sync); });
-        sync();
-      });
-      </script>
       <?php else: ?>
         <input type="hidden" name="perfil" value="admin">
         <div class="alert alert-info"><?= icon('shield') ?><div>Esta é a conta única do <b>Administrador (Diretor)</b>, com acesso total ao sistema.</div></div>
