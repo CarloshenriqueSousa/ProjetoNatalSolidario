@@ -7,7 +7,8 @@ const BASE = process.argv[2];
 const SQLCMD = process.argv[3];
 const U = (r, q = '') => `${BASE}/index.php?r=${r}${q}`;
 const sql = (q) => execSync(SQLCMD, { input: q }).toString().trim();
-const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+// Datas no fuso do sistema (now()/today() em core/helpers.php usam America/Sao_Paulo); toISOString() seria UTC e viraria o dia às 21h.
+const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 let pass = 0, fail = 0; const falhas = [];
 const ok = (cond, msg, extra = '') => { if (cond) { pass++; console.log('PASS', msg); } else { fail++; falhas.push(msg + (extra ? ' — ' + extra : '')); console.log('FAIL', msg, extra); } };
@@ -48,6 +49,8 @@ async function enviar(page, rota, valores, indice = 0) {
       }
     }
     if (faltando.length) return { erro: 'campos inexistentes no formulário: ' + faltando.join(', ') };
+    // Como o usuário ao escolher uma opção: o app.js reavalia os campos condicionais (data-show-when) no evento change.
+    f.dispatchEvent(new Event('change', { bubbles: true }));
     f.setAttribute('data-e2e', '1');
     return {};
   }, [rota, valores, indice]);
@@ -183,7 +186,7 @@ async function rastrear(page, nome, inicio, max = 120) {
   // ---------- Patrocínio ----------
   await step('patrocínio', async () => {
     await admin.goto(U('patrocinio'));
-    const t = await enviar(admin, 'patrocinio/salvar', { nome: 'Patrocinador E2E', contato_nome: 'Fulano' });
+    const t = await enviar(admin, 'patrocinio/salvar', { destino: 'evento', nome: 'Patrocinador E2E', contato_nome: 'Fulano' });
     const pid = sql("SELECT id FROM patrocinadores WHERE nome = 'Patrocinador E2E'");
     ok(!!pid, 'cadastra patrocinador', t);
     await admin.goto(U('patrocinio/ver', `&id=${pid}`));
@@ -199,7 +202,7 @@ async function rastrear(page, nome, inicio, max = 120) {
   await step('famílias', async () => {
     const antes = Number(sql("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE categoria = 'cesta'"));
     await admin.goto(U('familias/escolas'));
-    const t = await enviar(admin, 'familias/salvar-escola', { nome: 'Escola E2E', cestas_destinadas: '2' });
+    const t = await enviar(admin, 'familias/salvar-escola', { nome: 'Escola E2E', cestas_destinadas: '2', ativo: 1 });
     const eid = sql("SELECT id FROM escolas WHERE nome = 'Escola E2E'");
     const depois = Number(sql("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE categoria = 'cesta'"));
     ok(eid && antes - depois === 2, 'escola com 2 cestas dá baixa de 2 no estoque', `${antes}→${depois} | ${t}`);
@@ -220,7 +223,7 @@ async function rastrear(page, nome, inicio, max = 120) {
     await enviar(admin, 'familias/excluir', { id: f2 });
     ok(sql(`SELECT COUNT(*) FROM familias WHERE id = ${f2}`) === '0' && sql(`SELECT COUNT(*) FROM familia_integrantes WHERE familia_id = ${f2}`) === '0', 'excluir família apaga também os integrantes');
     await admin.goto(U('familias/escolas'));
-    const t3 = await enviar(admin, 'familias/salvar-escola', { id: eid, nome: 'Escola E2E', cestas_destinadas: '0' });
+    const t3 = await enviar(admin, 'familias/salvar-escola', { id: eid, nome: 'Escola E2E', cestas_destinadas: '0', ativo: 1 });
     ok(/já entregou/i.test(t3), 'não deixa reduzir cestas abaixo do já entregue', t3);
   });
 
@@ -291,7 +294,7 @@ async function rastrear(page, nome, inicio, max = 120) {
 
   // ---------- Histórico ----------
   await step('auditoria', async () => {
-    const n = Number(sql("SELECT COUNT(*) FROM auditoria WHERE criado_em >= CURRENT_DATE"));
+    const n = Number(sql(`SELECT COUNT(*) FROM auditoria WHERE criado_em >= '${day(0)}'`));
     ok(n >= 15, `ações de hoje registradas no histórico (${n})`);
   });
 
