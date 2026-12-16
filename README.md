@@ -10,6 +10,8 @@ Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CS
 
 Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é na Hostinger** (veja [Colocar no ar](#-colocar-no-ar)), com `NS_APP_ENV=production`. As opções abaixo são só para desenvolvimento.
 
+**Passo a passo no Windows** (instalar o PHP, clonar, `.env`, SQLite ou MySQL, servidor, testes e e2e), conferido numa cópia limpa: Parte 2 do guia **[docs/guia-hostinger.pdf](docs/guia-hostinger.pdf)**.
+
 **Configuração:** tudo vem do arquivo `.env` na raiz do projeto (copie o [.env.example](.env.example); ele nunca vai para o Git). Sem `.env`, o sistema assume produção. A instalação é sempre pela linha de comando (`php database/install.php`), que cria as tabelas e a conta do diretor a partir de `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL` e `NS_ADMIN_SENHA` (10+ caracteres) do `.env`; não há instalação pelo navegador. **Para desenvolver na sua máquina, o `.env` precisa ter `NS_APP_ENV=development`**, além do banco (`NS_DB_*`).
 
 ### Opção A: XAMPP (MySQL) com PHP 8.3
@@ -66,7 +68,7 @@ A instalação começa vazia (só o diretor, as configurações e as regras de p
 
 ## 🌐 Colocar no ar
 
-O passo a passo para instalar na Hostinger, só pelo painel (hPanel), está no guia em PDF **[docs/guia-hostinger.pdf](docs/guia-hostinger.pdf)**, escrito para quem não é de TI. O resumo fica no [DEPLOY.md](DEPLOY.md). Para editar o guia, mude [docs/guia-hostinger.html](docs/guia-hostinger.html) e gere o PDF de novo com `php docs/gerar-pdf.php`.
+O passo a passo para instalar na Hostinger, só pelo painel (hPanel), está na Parte 1 do guia em PDF **[docs/guia-hostinger.pdf](docs/guia-hostinger.pdf)**, escrita para quem não é de TI; a Parte 2 mostra como rodar localmente. O resumo fica no [DEPLOY.md](DEPLOY.md). Para editar o guia, mude [docs/guia-hostinger.html](docs/guia-hostinger.html) e gere o PDF de novo com `php docs/gerar-pdf.php`.
 
 ---
 
