@@ -162,8 +162,7 @@ jobs:
           test -e storage/backups/db_2000-01-02_000000.sql.gz
           ls storage/backups/*.tmp 2>/dev/null && { echo "sobrou .tmp"; exit 1; } || true
           zip=$(ls storage/backups/uploads_*.zip)
-          php -r '$z = new ZipArchive(); $z->open($argv[1]); exit($z->numFiles === 1 && $z->getFromName("ci/foto.txt") === "arquivo de teste
-" ? 0 : 1);' "$zip"
+          php -r '$z = new ZipArchive(); $z->open($argv[1]); exit($z->numFiles === 1 && $z->getFromName("ci/foto.txt") === "arquivo de teste\n" ? 0 : 1);' "$zip"
           db=$(ls -t storage/backups/db_*.sql.gz | head -1)
 
           mysql -h127.0.0.1 -uroot -pci-root-descartavel -e 'CREATE DATABASE restaurado CHARACTER SET utf8mb4'
