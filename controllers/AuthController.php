@@ -1,6 +1,6 @@
 <?php
 /**
- * Login, logout, recuperação de senha e assistente de instalação.
+ * Login, logout, recuperação de senha e aviso de sistema não instalado.
  */
 class AuthController extends Controller
 {
@@ -28,8 +28,7 @@ class AuthController extends Controller
             flash('error', 'E-mail ou senha incorretos, ou conta desativada.');
             redirect('login');
         }
-        $demo = APP_ENV !== 'production' && Database::value("SELECT COUNT(*) FROM usuarios WHERE email = 'admin@natal.local'");
-        View::render('auth/login', ['title' => 'Entrar', 'demo' => $demo], 'layouts/auth');
+        View::render('auth/login', ['title' => 'Entrar'], 'layouts/auth');
     }
 
     public function logout(): void
@@ -145,44 +144,10 @@ class AuthController extends Controller
         View::render('auth/perfil', ['title' => 'Minha conta']);
     }
 
-    /** Assistente de instalação (primeiro acesso). */
+    /** Chamado pelo public/index.php sem banco ou sem diretor: a instalação é só pela CLI (database/install.php), em qualquer ambiente. */
     public function instalar(): void
     {
-        require_once ROOT_PATH . '/database/Installer.php';
-        $erro = null;
-        try {
-            Database::pdo();
-        } catch (Throwable $e) {
-            $erro = $e->getMessage();
-        }
-        if (!$erro && Database::isInstalled() && Database::value("SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin'")) {
-            redirect('login');
-        }
-        // Em produção o diretor é criado pela CLI: o primeiro visitante não pode virar diretor.
-        if (APP_ENV === 'production') {
-            http_response_code(503);
-            View::render('errors/nao-instalado', [], '');
-            return;
-        }
-        if (!$erro && is_post()) {
-            csrf_verify();
-            $nome = (string) input('nome');
-            $email = (string) input('email');
-            $senha = (string) ($_POST['senha'] ?? '');
-            if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($senha) < 6) {
-                flash('error', 'Preencha nome, um e-mail válido e uma senha com pelo menos 6 caracteres.');
-                remember_input();
-                redirect('instalar');
-            }
-            Installer::createSchema();
-            Installer::seedDefaults();
-            if (!Database::value('SELECT COUNT(*) FROM usuarios WHERE LOWER(email) = LOWER(:e)', [':e' => $email])) {
-                Installer::createAdmin($nome, $email, $senha);
-            }
-            if (input('escola')) Settings::set('escola_nome', input('escola'));
-            flash('success', 'Instalação concluída! Entre com a conta do diretor.');
-            redirect('login');
-        }
-        View::render('auth/instalar', ['title' => 'Instalação', 'erro' => $erro], 'layouts/auth');
+        http_response_code(503);
+        View::render('errors/nao-instalado', [], '');
     }
 }

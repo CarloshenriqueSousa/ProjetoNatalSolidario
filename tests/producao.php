@@ -1,5 +1,5 @@
 <?php
-/** Testes de produção (APP_DEBUG, cookie Secure, instalação pela CLI, assistente e demo bloqueados, .env). Uso: php tests/producao.php */
+/** Testes de produção (APP_DEBUG, cookie Secure, instalação só pela CLI, sem assistente web nem demonstração, .env). Uso: php tests/producao.php */
 if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
     fwrite(STDERR, "pdo_sqlite is required to run these tests.\n");
     exit(2);
@@ -74,22 +74,19 @@ foreach (['https://x/' => '1', 'http://x/' => '0', '' => '0'] as $appUrl => $exp
     $assert($out === $expected, "APP_URL='$appUrl' sem HTTPS: cookie secure=" . ($expected === '1' ? 'true' : 'false'));
 }
 
-/* ---- CA-A3: produção sem admin responde 503 e não cria nada ---- */
-$prod = ['NS_DB_SQLITE' => $databasePath, 'NS_APP_ENV' => 'production'];
+/* ---- CA-A3/CA3.4: sem admin, responde 503 e não cria nada, em produção E em desenvolvimento (não há assistente web) ---- */
 $cases = [
     'rota padrão (GET)' => ['GET', [], []],
     '?r=instalar (GET)' => ['GET', ['r' => 'instalar'], []],
     '?r=instalar (POST)' => ['POST', ['r' => 'instalar'], ['nome' => 'Invasor', 'email' => 'invasor@teste.local', 'senha' => 'senha-forte-123', 'demo' => '1']],
 ];
-foreach ($cases as $label => [$method, $get, $post]) {
-    [$status, $html] = $request($method, $get, $post, $prod);
-    $assert($status === 503 && str_contains($html, 'Sistema não instalado') && !str_contains($html, '<form'), "produção sem admin: $label responde 503 sem formulário");
+foreach (['production', 'development'] as $appEnv) {
+    foreach ($cases as $label => [$method, $get, $post]) {
+        [$status, $html] = $request($method, $get, $post, ['NS_DB_SQLITE' => $databasePath, 'NS_APP_ENV' => $appEnv]);
+        $assert($status === 503 && str_contains($html, 'Sistema não instalado') && !str_contains($html, '<form'), "$appEnv sem admin: $label responde 503 sem formulário");
+    }
+    $assert($countIn($databasePath, 'SELECT COUNT(*) FROM usuarios') === 0, "$appEnv sem admin: tabela usuarios continua vazia");
 }
-$assert($countIn($databasePath, 'SELECT COUNT(*) FROM usuarios') === 0, 'produção sem admin: tabela usuarios continua vazia');
-
-/* ---- CA-A7: desenvolvimento continua com o assistente ---- */
-[$status, $html] = $request('GET', ['r' => 'instalar'], [], ['NS_DB_SQLITE' => $databasePath, 'NS_APP_ENV' => 'development']);
-$assert($status !== 503 && !str_contains($html, 'name="demo"') && !str_contains($html, 'Carregar dados de demonstração') && !str_contains($html, 'Banco:'), 'desenvolvimento: assistente sem dados de demonstração ou indicador de banco');
 
 /* ---- CA-A4: install.php cria o diretor pelas variáveis de ambiente ---- */
 $cli = $testDirectory . '/cli.sqlite';
@@ -107,18 +104,33 @@ foreach (['senha curta' => ['NS_ADMIN_SENHA' => 'curta123'], 'e-mail inválido' 
     $assert($exit !== 0 && $countIn($path, 'SELECT COUNT(*) FROM usuarios') === 0, "install.php com $label sai com erro e não cria admin");
 }
 
-/* ---- CA-A5: --demo recusado em produção ---- */
+/* ---- CA-A5: não existe demonstração: install.php --demo não cria nenhuma conta @natal.local, em nenhum ambiente ---- */
 $demoDb = $testDirectory . '/demo.sqlite';
-$php(['database/install.php'], ['NS_DB_SQLITE' => $demoDb]);
-[$exit] = $php(['database/install.php', '--demo'], ['NS_DB_SQLITE' => $demoDb, 'NS_APP_ENV' => 'production']);
-$assert($exit === 1 && $countIn($demoDb, "SELECT COUNT(*) FROM usuarios WHERE email LIKE '%@natal.local'") === 0, 'produção + --demo: exit 1 e nenhuma conta @natal.local');
+foreach (['production', 'development'] as $appEnv) {
+    $php(['database/install.php', '--demo'], ['NS_DB_SQLITE' => $demoDb, 'NS_APP_ENV' => $appEnv]);
+    $assert($countIn($demoDb, "SELECT COUNT(*) FROM usuarios WHERE email LIKE '%@natal.local'") === 0 && $countIn($demoDb, 'SELECT COUNT(*) FROM turmas') === 0, "$appEnv + --demo: nenhuma conta @natal.local nem turma criada");
+}
 
-/* ---- CA-A6: painel de contas demo escondido em produção ---- */
-$php(['database/install.php', '--demo'], ['NS_DB_SQLITE' => $demoDb, 'NS_APP_ENV' => 'development']);
-[, $html] = $request('GET', ['r' => 'login'], [], ['NS_DB_SQLITE' => $demoDb, 'NS_APP_ENV' => 'production']);
-$assert(str_contains($html, 'name="senha"') && !str_contains($html, 'admin123') && !str_contains($html, 'data-demo'), 'produção: login sem admin123 nem data-demo');
-[, $html] = $request('GET', ['r' => 'login'], [], ['NS_DB_SQLITE' => $demoDb, 'NS_APP_ENV' => 'development']);
-$assert(str_contains($html, 'data-demo'), 'desenvolvimento: login mostra as contas de demonstração');
+/* ---- CA-A6/CA3.2: o login não tem painel de contas em nenhum ambiente ---- */
+foreach (['production', 'development'] as $appEnv) {
+    [, $html] = $request('GET', ['r' => 'login'], [], ['NS_DB_SQLITE' => $cli, 'NS_APP_ENV' => $appEnv]);
+    $assert(str_contains($html, 'name="senha"') && !str_contains($html, 'admin123') && !str_contains($html, 'data-demo') && !str_contains($html, 'demonstra'), "$appEnv: login sem painel de contas de demonstração");
+}
+
+/* ---- CA3.3: instalação nova pela CLI começa vazia, com a escola do .env e o ano corrente ---- */
+$novo = $testDirectory . '/novo.sqlite';
+[$exit] = $php(['database/install.php'], ['NS_DB_SQLITE' => $novo, 'NS_ESCOLA_NOME' => 'Escola Teste Nova', 'NS_ADMIN_NOME' => 'Diretor Novo', 'NS_ADMIN_EMAIL' => 'novo@teste.local', 'NS_ADMIN_SENHA' => 'senha-forte-456']);
+$assert($exit === 0, 'instalação nova: install.php sai com 0');
+foreach (['turmas', 'produtos', 'lotes_rifas', 'familias', 'financeiro', 'metas'] as $tabela) {
+    $assert($countIn($novo, "SELECT COUNT(*) FROM $tabela") === 0, "instalação nova: 0 registros em $tabela");
+}
+$assert($countIn($novo, 'SELECT COUNT(*) FROM usuarios') === 1 && $countIn($novo, "SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin' AND email = 'novo@teste.local'") === 1, 'instalação nova: 1 usuário, o diretor do .env');
+$assert($countIn($novo, 'SELECT COUNT(*) FROM pontuacao_regras') === 9, 'instalação nova: as 9 regras de pontuação');
+$cfg = (new PDO('sqlite:' . $novo))->query("SELECT chave, valor FROM configuracoes WHERE chave IN ('escola_nome', 'evento_ano')")->fetchAll(PDO::FETCH_KEY_PAIR);
+$assert(($cfg['escola_nome'] ?? null) === 'Escola Teste Nova' && ($cfg['evento_ano'] ?? null) === date('Y'), 'instalação nova: escola_nome = NS_ESCOLA_NOME e evento_ano = ano corrente');
+$semEscola = $testDirectory . '/sem-escola.sqlite';
+$php(['database/install.php'], ['NS_DB_SQLITE' => $semEscola, 'NS_ESCOLA_NOME' => '']);
+$assert((string) (new PDO('sqlite:' . $semEscola))->query("SELECT valor FROM configuracoes WHERE chave = 'escola_nome'")->fetchColumn() === 'Escola', 'sem NS_ESCOLA_NOME: escola_nome = "Escola"');
 
 /* ---- PR 2: configuração pelo .env, numa cópia do sistema (nunca grava .env na raiz do repositório) ---- */
 $app = $testDirectory . '/app';

@@ -378,13 +378,4 @@
     e.preventDefault();
     $$(`input[type=radio][value="${b.dataset.checkAll}"]`, b.closest('table')).forEach((r) => { r.checked = true; });
   });
-
-  /* ---------- Contas de demonstração no login ---------- */
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-demo]');
-    if (!b) return;
-    const [em, pw] = b.dataset.demo.split('|');
-    $('#email').value = em; $('#senha').value = pw;
-    $('#senha').closest('form').requestSubmit();
-  });
 })();

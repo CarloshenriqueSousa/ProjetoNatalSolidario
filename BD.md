@@ -62,14 +62,7 @@ existentes.
    php database/install.php
    ```
 
-   Para incluir contas e registros de demonstração em um ambiente de teste:
-
-   ```bash
-   php database/install.php --demo
-   ```
-
-   Com `NS_APP_ENV=production`, `--demo` é recusado (código 1). Em produção, o
-   diretor é criado pela linha de comando quando `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL`
+   O diretor é criado pela linha de comando quando `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL`
    e `NS_ADMIN_SENHA` (10+ caracteres) estão definidas e ainda não há diretor. O instalador cria o esquema
    definido em `database/schema.php`; não é preciso importar um arquivo SQL
    manualmente.
@@ -89,15 +82,13 @@ NS_APP_ENV=development
 NS_DB_DRIVER=sqlite
 ```
 
-O SQLite usa `storage/natal_solidario.sqlite`. Para criar o banco com os dados
-de demonstração:
+O SQLite usa `storage/natal_solidario.sqlite`. Para criar o banco:
 
 ```bash
-php database/install.php --fresh --demo
+php database/install.php
 ```
 
-`--fresh` só funciona com SQLite e apaga o arquivo local do banco antes de
-recriá-lo. **Não use essa opção se quiser preservar os dados.**
+Para recomeçar do zero, apague esse arquivo e rode o instalador de novo.
 
 ## Atenção antes de recriar um banco
 
