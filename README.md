@@ -8,7 +8,7 @@ Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CS
 
 ## 🚀 Como rodar
 
-Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é num servidor Linux, sem Docker** (siga o [DEPLOY.md](DEPLOY.md)), com `NS_APP_ENV=production`. As opções abaixo são só para desenvolvimento.
+Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é na Hostinger** (veja [Colocar no ar](#-colocar-no-ar)), com `NS_APP_ENV=production`. As opções abaixo são só para desenvolvimento.
 
 **Configuração:** tudo vem do arquivo `.env` na raiz do projeto (copie o [.env.example](.env.example); ele nunca vai para o Git). Sem `.env`, o sistema assume produção. A instalação é sempre pela linha de comando (`php database/install.php`), que cria as tabelas e a conta do diretor a partir de `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL` e `NS_ADMIN_SENHA` (10+ caracteres) do `.env`; não há instalação pelo navegador. **Para desenvolver na sua máquina, o `.env` precisa ter `NS_APP_ENV=development`**, além do banco (`NS_DB_*`).
 
@@ -61,6 +61,12 @@ A instalação começa vazia (só o diretor, as configurações e as regras de p
 3. Crie o `.env` na raiz do projeto com `NS_APP_ENV=development`, `NS_DB_HOST=127.0.0.1`, `NS_DB_NAME=natal_solidario`, `NS_DB_USER=natal_app` e `NS_DB_PASS` com a mesma senha. Inclua também a conta do diretor (`NS_ADMIN_*`) e rode `php database/install.php`. O `.env` é ignorado pelo Git.
 4. Garanta que o Apache possa gravar em `public/uploads` (em Debian/Ubuntu, normalmente o usuário é `www-data`): como administrador, rode `chown -R www-data:www-data public/uploads` e `chmod 775 public/uploads`.
 5. Acesse `http://localhost/natal-solidario/public/` (ajuste o endereço conforme a pasta configurada no Apache) e entre com a conta do diretor.
+
+---
+
+## 🌐 Colocar no ar
+
+O passo a passo para instalar na Hostinger, só pelo painel (hPanel), está no guia em PDF **[docs/guia-hostinger.pdf](docs/guia-hostinger.pdf)**, escrito para quem não é de TI. O resumo fica no [DEPLOY.md](DEPLOY.md). Para editar o guia, mude [docs/guia-hostinger.html](docs/guia-hostinger.html) e gere o PDF de novo com `php docs/gerar-pdf.php`.
 
 ---
 
