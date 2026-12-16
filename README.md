@@ -17,7 +17,7 @@ Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PH
 2. No phpMyAdmin, crie o banco: `CREATE DATABASE natal_solidario CHARACTER SET utf8mb4;`
 3. Crie o `.env` na raiz com `NS_APP_ENV=development` e os dados do seu MySQL (`NS_DB_HOST=127.0.0.1`, `NS_DB_USER=root`, `NS_DB_PASS=...`).
 4. Acesse `http://localhost/natal-solidario/public/`.
-5. Na primeira vez, o **assistente de instalação** cria as tabelas e a conta do diretor. Marque *"Carregar dados de demonstração"* para testar com dados prontos.
+5. Na primeira vez, o **assistente de instalação** cria as tabelas e a conta do diretor. Para testar com dados prontos, use `php database/install.php --demo` (Opção B).
 
 ### Opção B: linha de comando
 ```bash
@@ -42,6 +42,27 @@ Crie o `.env` na raiz com `NS_APP_ENV=development` e `NS_DB_DRIVER=sqlite` e rod
 ```bash
 php database/install.php --fresh --demo
 ```
+
+### Opção D: Linux com LAMP (Apache + PHP 8.3 + MySQL)
+1. Copie o projeto para `/var/www/html/natal-solidario` (ou outra pasta servida pelo Apache).
+2. Crie um banco e um usuário MySQL dedicado:
+   ```bash
+   sudo mysql
+   ```
+   No prompt do MySQL, execute (substitua a senha por uma senha local forte):
+   ```sql
+   CREATE DATABASE natal_solidario CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'natal_app'@'127.0.0.1' IDENTIFIED BY 'SENHA_FORTE';
+   GRANT ALL PRIVILEGES ON natal_solidario.* TO 'natal_app'@'127.0.0.1';
+   EXIT;
+   ```
+3. Crie o `.env` na raiz do projeto com `NS_APP_ENV=development`, `NS_DB_HOST=127.0.0.1`, `NS_DB_NAME=natal_solidario`, `NS_DB_USER=natal_app` e `NS_DB_PASS` com a mesma senha. O `.env` é ignorado pelo Git.
+4. Garanta que o Apache possa gravar em `public/uploads` (em Debian/Ubuntu, normalmente o usuário é `www-data`):
+   ```bash
+   sudo chown -R www-data:www-data public/uploads
+   sudo chmod 775 public/uploads
+   ```
+5. Acesse `http://localhost/natal-solidario/public/` (ajuste o endereço conforme a pasta configurada no Apache). No primeiro acesso, use o assistente para criar as tabelas e a conta do diretor. Não carregue dados de demonstração se for usar dados reais.
 
 ### Contas de demonstração (com `--demo`, só para desenvolvimento)
 | Perfil | E-mail | Senha |
