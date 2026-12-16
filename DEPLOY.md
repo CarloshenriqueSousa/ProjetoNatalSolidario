@@ -1,6 +1,6 @@
 # Colocar o Natal Solidário no ar (Hostinger, pelo hPanel)
 
-O passo a passo completo, com imagens, está no guia **`docs/guia-hostinger.pdf`**. Este é o resumo. Não é preciso terminal: tudo é feito pelo hPanel.
+O passo a passo completo, para quem não é de TI, está no guia **[docs/guia-hostinger.pdf](docs/guia-hostinger.pdf)** (fonte editável: `docs/guia-hostinger.html`; gere o PDF de novo com `php docs/gerar-pdf.php`). Este é o resumo. Não é preciso terminal: tudo é feito pelo hPanel.
 
 1. **Subdomínio e PHP**: crie o subdomínio apontando para `public_html/natal-app/public` e escolha o **PHP 8.3**.
 2. **Banco**: em *Bancos de dados MySQL*, crie o banco e o usuário (com o prefixo `uXXXXXXX_`) e uma senha forte.

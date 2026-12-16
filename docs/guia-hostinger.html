@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Natal Solidário: guia de instalação na Hostinger</title>
+<!-- Fonte do guia. O PDF (docs/guia-hostinger.pdf) é gerado daqui com: php docs/gerar-pdf.php -->
+<style>
+@page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1f2430; }
+h1 { font-size: 22pt; color: #b3203a; margin: 0 0 6pt; }
+h2 { font-size: 15pt; color: #b3203a; border-bottom: 1.5pt solid #e7c3ca; padding-bottom: 3pt; margin: 22pt 0 8pt; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 12pt 0 4pt; page-break-after: avoid; }
+p { margin: 0 0 7pt; }
+ol, ul { margin: 0 0 8pt; padding-left: 18pt; }
+li { margin-bottom: 4pt; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; background: #f2f3f6; padding: 0 2pt; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; background: #f2f3f6; border: 0.75pt solid #d8dbe2; padding: 6pt 8pt; white-space: pre-wrap; page-break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; page-break-inside: auto; }
+th, td { border: 0.75pt solid #cfd3db; padding: 4pt 5pt; vertical-align: top; text-align: left; font-size: 9.5pt; }
+th { background: #f4e3e6; }
+tr { page-break-inside: avoid; }
+a { color: #1d5fbf; text-decoration: none; }
+.capa { text-align: center; padding-top: 40mm; }
+.capa p { font-size: 12pt; color: #555c6b; }
+.quebra { page-break-after: always; }
+.sumario ol { font-size: 11pt; }
+.sumario li { margin-bottom: 3pt; }
+.box { border: 1pt solid; border-left-width: 5pt; padding: 6pt 9pt; margin: 8pt 0 10pt; page-break-inside: avoid; }
+.box p:last-child, .box ul:last-child { margin-bottom: 0; }
+.box b.titulo { display: block; margin-bottom: 3pt; }
+.atencao { border-color: #d9534f; background: #fdf0ef; }
+.atencao b.titulo { color: #b52b27; }
+.confira { border-color: #2f8f4e; background: #eef8f1; }
+.confira b.titulo { color: #1f6b38; }
+.print { border: 1pt dashed #9aa1ae; color: #6b7280; text-align: center; padding: 14pt 8pt; margin: 6pt 0 10pt; font-size: 9pt; page-break-inside: avoid; }
+.hpanel { color: #8a5a00; background: #fff4d6; padding: 0 3pt; font-size: 9pt; font-weight: bold; }
+.caminho { font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="capa">
+  <h1>Natal Solidário</h1>
+  <p>Guia para colocar o sistema no ar na Hostinger, só pelo painel (hPanel)</p>
+  <p style="font-size:10pt">Para quem não é de TI: cada passo diz onde clicar e o que deve aparecer.</p>
+  <div class="box confira" style="text-align:left; margin-top:30mm">
+    <b class="titulo">Como ler este guia</b>
+    <p>Siga os passos na ordem, sem pular. As caixas <b>Atenção</b> avisam o que pode dar errado; as caixas <b>Confira</b> dizem o que você deve ver antes de seguir.</p>
+    <p>Onde aparece <span class="hpanel">Conferir no hPanel</span>, o nome do menu ou do botão pode estar um pouco diferente na sua tela, porque a Hostinger muda o painel de vez em quando. Procure algo parecido.</p>
+    <p>Nos exemplos, troque os marcadores pelos seus dados: <code>uXXXXXXX</code> (o código da sua conta, que aparece no nome do banco), <code>&lt;dominio&gt;</code> (o domínio da escola, por exemplo <code>escola.com.br</code>) e <code>SUA-SENHA</code>.</p>
+  </div>
+</div>
+<div class="quebra"></div>
+
+<div class="sumario">
+<h2 style="margin-top:0">Sumário</h2>
+<ol>
+  <li><a href="#p1">Antes de começar</a></li>
+  <li><a href="#p2">Baixar o sistema</a></li>
+  <li><a href="#p3">Criar o banco MySQL</a></li>
+  <li><a href="#p4">Enviar o código</a></li>
+  <li><a href="#p5">Criar o subdomínio</a></li>
+  <li><a href="#p6">Escolher o PHP 8.3</a></li>
+  <li><a href="#p7">Criar o arquivo .env</a></li>
+  <li><a href="#p8">Ativar o SSL (cadeado)</a></li>
+  <li><a href="#p9">Instalar</a></li>
+  <li><a href="#p10">Primeiro acesso do diretor</a></li>
+  <li><a href="#p11">Verificar a instalação</a></li>
+  <li><a href="#p12">Conferências de segurança</a></li>
+  <li><a href="#p13">Backup</a></li>
+  <li><a href="#p14">Atualizar o sistema</a></li>
+  <li><a href="#p15">Restaurar um backup</a></li>
+  <li><a href="#p16">No dia a dia</a></li>
+  <li><a href="#p17">Fim do evento e LGPD</a></li>
+  <li><a href="#p18">Problemas comuns</a></li>
+</ol>
+</div>
+<div class="quebra"></div>
+
+<!-- 1 -->
+<h2 id="p1">1. Antes de começar</h2>
+<h3>O que é preciso</h3>
+<ul>
+  <li>Um <b>plano de hospedagem da Hostinger</b> com <b>PHP 8.3</b> e <b>banco MySQL</b> (os planos de hospedagem de sites têm os dois).</li>
+  <li>Um <b>domínio já ligado à Hostinger</b> (por exemplo, o site da escola). O sistema vai ficar num endereço dentro dele.</li>
+  <li>Uma <b>conta de e-mail do domínio</b> (por exemplo <code>nao-responda@&lt;dominio&gt;</code>), criada em hPanel → <span class="caminho">E-mails</span>. Ela é o remetente do e-mail de "Esqueci a senha". <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Um computador com navegador e um lugar para guardar senhas (um caderno guardado ou um gerenciador de senhas).</li>
+</ul>
+<h3>O que é o subdomínio</h3>
+<p>O sistema não fica no endereço principal da escola. Ele ganha um endereço próprio, chamado <b>subdomínio</b>, que é o nome do domínio com uma palavra na frente. Neste guia usamos <code>natal</code>, então o endereço do sistema será <code>https://natal.&lt;dominio&gt;</code>.</p>
+<h3>Tempo estimado</h3>
+<p>Cerca de <b>1 a 2 horas</b>. O certificado de segurança (passo 8) e o subdomínio novo podem levar mais um tempo para funcionar (de alguns minutos a algumas horas).</p>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Durante o guia você vai anotar senhas. Não mande essas senhas por WhatsApp ou e-mail, e não tire print delas.</p></div>
+
+<!-- 2 -->
+<h2 id="p2">2. Baixar o sistema</h2>
+<ol>
+  <li>Abra a página do projeto no GitHub: <code>https://github.com/CarloshenriqueSousa/ProjetoNatalSolidario</code>.</li>
+  <li>Confira que, no seletor de branch (no alto, à esquerda), está escrito <b>main</b>.</li>
+  <li>Clique no botão verde <b>Code</b> e depois em <b>Download ZIP</b>.</li>
+  <li>Guarde o arquivo <code>ProjetoNatalSolidario-main.zip</code> no computador. <b>Não abra nem descompacte</b>: ele vai inteiro para a Hostinger.</li>
+</ol>
+<div class="print">[print do GitHub: botão Code aberto, com Download ZIP]</div>
+<div class="box confira"><b class="titulo">Confira</b><p>Na lista de pastas da página do GitHub aparece a pasta <code>vendor</code>. Ela traz as bibliotecas de que o sistema precisa (PDF e Excel), então não precisa de Composer nem de instalar mais nada.</p></div>
+
+<!-- 3 -->
+<h2 id="p3">3. Criar o banco MySQL</h2>
+<ol>
+  <li>Entre no hPanel e abra <span class="caminho">Bancos de dados → Gerenciamento</span> (pode aparecer como "Bancos de dados MySQL"). <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Em "Criar um novo banco de dados MySQL", preencha:
+    <ul>
+      <li><b>Nome do banco</b>: escreva <code>natal</code>. O hPanel já coloca na frente o prefixo da conta, e o nome completo fica parecido com <code>uXXXXXXX_natal</code>.</li>
+      <li><b>Usuário</b>: escreva <code>natal</code>. Também fica com o prefixo: <code>uXXXXXXX_natal</code>.</li>
+      <li><b>Senha</b>: use o botão do próprio hPanel que <b>gera uma senha forte</b>.</li>
+    </ul>
+  </li>
+  <li>Clique em <b>Criar</b>.</li>
+</ol>
+<div class="print">[print do hPanel: formulário de criar banco MySQL]</div>
+<div class="box confira"><b class="titulo">Confira</b><p>O banco aparece na lista do hPanel. Anote os <b>três dados</b>, exatamente como aparecem (com o prefixo): o nome do banco, o nome do usuário e a senha. O servidor do banco é sempre <code>localhost</code>.</p></div>
+
+<!-- 4 -->
+<h2 id="p4">4. Enviar o código</h2>
+<ol>
+  <li>No hPanel, abra <span class="caminho">Arquivos → Gerenciador de Arquivos</span> do seu domínio.</li>
+  <li>Entre na pasta <code>public_html</code>.</li>
+  <li>Crie uma pasta nova (botão de "nova pasta") com o nome <code>natal-app</code> e entre nela.</li>
+  <li>Use o botão de <b>enviar</b> (upload) e mande o arquivo <code>ProjetoNatalSolidario-main.zip</code>. Espere a barra chegar ao fim.</li>
+  <li>Clique com o botão direito no ZIP e escolha <b>Extrair</b>. Deixe extrair dentro de <code>natal-app</code>. <span class="hpanel">Conferir no hPanel</span></li>
+  <li>O ZIP do GitHub cria uma pasta chamada <code>ProjetoNatalSolidario-main</code>. Entre nela, <b>selecione tudo</b> e use <b>Mover</b> para <code>public_html/natal-app</code>.</li>
+  <li>Volte para <code>natal-app</code> e apague a pasta <code>ProjetoNatalSolidario-main</code> (agora vazia) e o arquivo <code>ProjetoNatalSolidario-main.zip</code>.</li>
+</ol>
+<div class="box confira"><b class="titulo">Confira</b>
+<p>Dentro de <code>public_html/natal-app/</code> deve aparecer direto (sem uma subpasta a mais) esta lista, entre outros:</p>
+<pre>config/   controllers/   core/   database/   docs/   models/
+public/   storage/   tests/   vendor/   views/
+.env.example   .htaccess   README.md   DEPLOY.md</pre>
+<p>Se você só vê uma pasta <code>ProjetoNatalSolidario-main</code>, o passo 6 ainda não foi feito.</p></div>
+<div class="print">[print do hPanel: Gerenciador de Arquivos mostrando o conteúdo de natal-app]</div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Os arquivos que começam com ponto (<code>.htaccess</code>, <code>.env.example</code>) podem ficar escondidos. Para vê-los, ligue a opção de <b>mostrar arquivos ocultos</b> nas configurações do Gerenciador de Arquivos. <span class="hpanel">Conferir no hPanel</span> O <code>.htaccess</code> é o arquivo que protege o sistema: ele tem de estar em <code>natal-app</code>.</p></div>
+
+<!-- 5 -->
+<h2 id="p5">5. Criar o subdomínio</h2>
+<ol>
+  <li>No hPanel, abra <span class="caminho">Domínios → Subdomínios</span>. <span class="hpanel">Conferir no hPanel</span></li>
+  <li>No nome do subdomínio, escreva <code>natal</code> (o endereço fica <code>natal.&lt;dominio&gt;</code>).</li>
+  <li>Marque a opção de <b>pasta personalizada</b> e escreva a pasta: <code>public_html/natal-app/public</code>.</li>
+  <li>Clique em <b>Criar</b>.</li>
+</ol>
+<div class="print">[print do hPanel: criar subdomínio com a pasta personalizada natal-app/public]</div>
+<div class="box confira"><b class="titulo">Confira</b><p>Na lista de subdomínios aparece <code>natal.&lt;dominio&gt;</code> com a pasta <code>public_html/natal-app/public</code>, terminando em <b>/public</b>.</p></div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Se o hPanel não deixar escolher essa pasta, <b>pare aqui e peça ajuda</b>. Não aponte o subdomínio para <code>natal-app</code> sem o <code>/public</code>: isso deixaria arquivos internos do sistema mais expostos.</p></div>
+
+<!-- 6 -->
+<h2 id="p6">6. Escolher o PHP 8.3</h2>
+<ol>
+  <li>No hPanel, abra <span class="caminho">Avançado → Configuração do PHP</span> do domínio. <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Na aba da <b>versão do PHP</b>, escolha <b>PHP 8.3</b> e salve.</li>
+  <li>Na aba das <b>extensões do PHP</b>, deixe marcadas: <code>pdo_mysql</code>, <code>gd</code>, <code>zip</code>, <code>intl</code>, <code>mbstring</code> e <code>fileinfo</code> (a <code>zlib</code> também é usada e costuma vir ligada). Salve.</li>
+</ol>
+<div class="print">[print do hPanel: Configuração do PHP com a versão 8.3]</div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>A versão do PHP vale para o domínio inteiro. Se o subdomínio tiver uma configuração separada no seu painel, escolha 8.3 nele também. <span class="hpanel">Conferir no hPanel</span> No passo 11 o sistema confere a versão e as extensões sozinho.</p></div>
+
+<!-- 7 -->
+<h2 id="p7">7. Criar o arquivo .env</h2>
+<p>O <code>.env</code> é o arquivo com as configurações e senhas do sistema. Ele fica só na Hostinger.</p>
+<ol>
+  <li>No Gerenciador de Arquivos, entre em <code>public_html/natal-app/</code>.</li>
+  <li>Clique com o botão direito em <code>.env.example</code>, escolha <b>Copiar</b> e cole na mesma pasta com o nome <code>.env</code> (ou copie e depois use <b>Renomear</b>). <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Clique com o botão direito no <code>.env</code> e escolha <b>Editar</b>.</li>
+  <li>Troque as linhas abaixo, uma por uma. Não mude o nome antes do <code>=</code>, só o que vem depois dele. As linhas que começam com <code>#</code> são explicações e podem ficar.</li>
+</ol>
+<table>
+  <tr><th style="width:36%">Linha</th><th>O que escrever</th></tr>
+  <tr><td><code>NS_APP_URL=</code></td><td>O endereço do sistema, com <b>https</b>: <code>https://natal.&lt;dominio&gt;</code></td></tr>
+  <tr><td><code>NS_DB_NAME=</code></td><td>O nome do banco do passo 3, com o prefixo: <code>uXXXXXXX_natal</code></td></tr>
+  <tr><td><code>NS_DB_USER=</code></td><td>O usuário do banco do passo 3, com o prefixo: <code>uXXXXXXX_natal</code></td></tr>
+  <tr><td><code>NS_DB_PASS=</code></td><td>A senha do banco do passo 3.</td></tr>
+  <tr><td><code>NS_ADMIN_NOME=</code></td><td>O nome do diretor, entre aspas: <code>"Maria da Silva"</code></td></tr>
+  <tr><td><code>NS_ADMIN_EMAIL=</code></td><td>O e-mail com que o diretor vai entrar no sistema.</td></tr>
+  <tr><td><code>NS_ADMIN_SENHA=</code></td><td>Uma senha inicial do diretor, com <b>10 ou mais caracteres</b>. Ela é usada só uma vez (passo 10).</td></tr>
+  <tr><td><code>NS_ESCOLA_NOME=</code></td><td>O nome da escola, entre aspas: <code>"Escola Exemplo"</code></td></tr>
+  <tr><td><code>NS_MAIL_FROM=</code></td><td>O e-mail do domínio criado no passo 1, por exemplo <code>nao-responda@&lt;dominio&gt;</code>. É o remetente do "Esqueci a senha".</td></tr>
+</table>
+<p>As outras linhas já vêm certas e ficam como estão: <code>NS_APP_ENV=production</code>, <code>NS_APP_DEBUG=false</code>, <code>NS_DB_DRIVER=mysql</code>, <code>NS_DB_HOST=localhost</code> e <code>NS_DB_PORT=3306</code>. A linha <code>NS_BACKUP_DIR</code> fica com o <code>#</code> na frente.</p>
+<p>Exemplo de como fica (com marcadores no lugar dos dados reais):</p>
+<pre>NS_APP_ENV=production
+NS_APP_DEBUG=false
+NS_APP_URL=https://natal.&lt;dominio&gt;
+NS_DB_DRIVER=mysql
+NS_DB_HOST=localhost
+NS_DB_PORT=3306
+NS_DB_NAME=uXXXXXXX_natal
+NS_DB_USER=uXXXXXXX_natal
+NS_DB_PASS=SUA-SENHA
+NS_ADMIN_NOME="Nome do Diretor"
+NS_ADMIN_EMAIL=diretor@&lt;dominio&gt;
+NS_ADMIN_SENHA=SUA-SENHA
+NS_ESCOLA_NOME="Nome da Escola"
+NS_MAIL_FROM=nao-responda@&lt;dominio&gt;</pre>
+<ol start="5">
+  <li>Salve o arquivo.</li>
+  <li>Clique com o botão direito no <code>.env</code>, escolha <b>Permissões</b> e deixe <b>600</b> (só o dono lê e grava; grupo e outros sem nada marcado). Salve. <span class="hpanel">Conferir no hPanel</span></li>
+</ol>
+<div class="print">[print do hPanel: janela de Permissões do .env com 600]</div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Nunca envie o <code>.env</code> para ninguém, nem para o GitHub. Ele tem a senha do banco. Se o <code>.env</code> sumir da lista depois de salvo, ligue "mostrar arquivos ocultos" (passo 4).</p></div>
+
+<!-- 8 -->
+<h2 id="p8">8. Ativar o SSL (cadeado)</h2>
+<ol>
+  <li>No hPanel, abra <span class="caminho">Segurança → SSL</span>. <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Encontre <code>natal.&lt;dominio&gt;</code> na lista e clique em <b>Instalar</b> (ou Ativar) o certificado gratuito.</li>
+  <li>Espere o status ficar <b>Ativo</b>. Pode levar de alguns minutos a algumas horas.</li>
+</ol>
+<div class="print">[print do hPanel: SSL do subdomínio com status Ativo]</div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Deixe a <b>CDN da Hostinger desligada</b> para o subdomínio (hPanel → Desempenho → CDN). <span class="hpanel">Conferir no hPanel</span> O sistema bloqueia o login depois de muitas tentativas erradas, contando por IP (o endereço de internet de quem acessa). Com a CDN ligada, todo mundo pode aparecer com o mesmo IP, e o erro de uma pessoa bloquearia o login de todas.</p></div>
+
+<!-- 9 -->
+<h2 id="p9">9. Instalar</h2>
+<p>A instalação cria as tabelas no banco e a conta do diretor. Ela é feita por uma <b>tarefa agendada</b> (cron) do hPanel, que roda o arquivo <code>database/install.php</code>.</p>
+<ol>
+  <li>No hPanel, abra <span class="caminho">Avançado → Tarefas Cron</span>. <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Escolha o tipo <b>PHP</b>.</li>
+  <li>No campo do comando, escreva o caminho do arquivo: <code>public_html/natal-app/database/install.php</code>. <span class="hpanel">Conferir no hPanel</span> se o campo começa na pasta do site; se ele começar em <code>/home/uXXXXXXX/</code>, escreva <code>domains/&lt;dominio&gt;/public_html/natal-app/database/install.php</code>.</li>
+  <li>Em quando rodar, escolha <b>a cada minuto</b> (todos os campos com <code>*</code>) e salve.</li>
+  <li>Espere <b>2 minutos</b>.</li>
+  <li>No Gerenciador de Arquivos, abra <code>public_html/natal-app/storage/logs/install.log</code> (botão direito → Editar ou Ver).</li>
+</ol>
+<div class="print">[print do hPanel: Tarefas Cron com a tarefa PHP do install.php]</div>
+<div class="box confira"><b class="titulo">Confira</b>
+<p>O <code>install.log</code> deve ter estas duas linhas (a data e a hora mudam):</p>
+<pre>2026-12-16 10:01:02 OK Estrutura do banco criada (mysql).
+2026-12-16 10:01:02 OK Conta do diretor criada.</pre>
+<p>Nas execuções seguintes aparece só "Estrutura do banco criada"; isso é normal.</p></div>
+<ol start="7">
+  <li><b>Apague a tarefa</b> do install.php em Tarefas Cron. Ela só precisa rodar uma vez.</li>
+</ol>
+<h3>Se aparecer ERRO no install.log</h3>
+<table>
+  <tr><th style="width:48%">Mensagem</th><th>O que fazer</th></tr>
+  <tr><td><code>ERRO Falha ao criar/atualizar o banco: ...</code></td><td>O nome do banco, o usuário ou a senha no <code>.env</code> não batem com o passo 3. Corrija o <code>.env</code> e espere a próxima execução.</td></tr>
+  <tr><td><code>ERRO NS_ADMIN_NOME, NS_ADMIN_EMAIL (e-mail válido) e NS_ADMIN_SENHA (10+ caracteres) são obrigatórios para criar o diretor.</code></td><td>Confira as três linhas do diretor no <code>.env</code>: nome preenchido, e-mail válido e senha com 10 ou mais caracteres.</td></tr>
+  <tr><td><code>AVISO Nenhum administrador cadastrado. ...</code></td><td>As linhas do diretor estão vazias no <code>.env</code>. Preencha e espere a próxima execução.</td></tr>
+</table>
+<div class="box atencao"><b class="titulo">Atenção: e se o install.log nem aparecer?</b>
+<p>A tarefa PHP pode estar usando outra versão do PHP. Crie a tarefa no formato <b>Personalizado</b>, com o caminho completo do PHP 8.3 e do arquivo:</p>
+<pre>/opt/alt/php83/usr/bin/php /home/uXXXXXXX/domains/&lt;dominio&gt;/public_html/natal-app/database/install.php</pre>
+<p><span class="hpanel">Conferir no hPanel</span> o caminho <code>/opt/alt/php83/usr/bin/php</code> e a pasta da conta. Para saber qual PHP a tarefa está usando, crie do mesmo jeito uma tarefa para <code>database/verificar.php</code> (passo 11): a primeira linha do <code>storage/logs/verificar.log</code> mostra a versão e o caminho do PHP que rodou.</p></div>
+
+<!-- 10 -->
+<h2 id="p10">10. Primeiro acesso do diretor</h2>
+<ol>
+  <li>Abra <code>https://natal.&lt;dominio&gt;</code> no navegador.</li>
+  <li>Entre com o e-mail de <code>NS_ADMIN_EMAIL</code> e a senha de <code>NS_ADMIN_SENHA</code>.</li>
+  <li>Abra <b>Minha conta</b> e troque a senha por uma nova, só do diretor.</li>
+  <li>Volte ao Gerenciador de Arquivos, edite o <code>.env</code> e <b>apague o valor da senha inicial</b>, deixando a linha assim: <code>NS_ADMIN_SENHA=</code>. Salve.</li>
+  <li>No sistema, abra <b>Configurações</b> e preencha o nome do evento, o ano, a escola, a cor principal e a logo da escola. Salve.</li>
+</ol>
+<div class="print">[print do sistema: tela de login e tela Minha conta]</div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Enquanto a senha inicial estiver no <code>.env</code>, a verificação do passo 11 mostra ERRO.</p></div>
+
+<!-- 11 -->
+<h2 id="p11">11. Verificar a instalação</h2>
+<ol>
+  <li>Em <span class="caminho">Avançado → Tarefas Cron</span>, crie uma tarefa <b>PHP</b> com o arquivo <code>public_html/natal-app/database/verificar.php</code> (mesma regra de caminho do passo 9).</li>
+  <li>Em quando rodar, escolha <b>uma vez por dia</b>, por exemplo às <b>6h</b> (minuto <code>0</code>, hora <code>6</code>, os outros campos com <code>*</code>). Para ver o resultado logo, deixe primeiro "a cada minuto", espere 2 minutos e depois mude para diária. <span class="hpanel">Conferir no hPanel</span> o fuso horário das tarefas.</li>
+  <li>Abra <code>storage/logs/verificar.log</code>. Cada item aparece numa linha com <b>OK</b>, <b>AVISO</b> ou <b>ERRO</b>, e a última linha diz <code>OK tudo certo</code> ou quantos itens têm ERRO.</li>
+</ol>
+<div class="box confira"><b class="titulo">Confira</b><p>A última linha do dia é <code>OK tudo certo</code>. Antes do primeiro backup (passo 13) aparece <code>AVISO nenhum backup do banco ainda (rode database/backup.php)</code>; isso é esperado e some depois do primeiro backup.</p></div>
+<h3>O que fazer com cada ERRO</h3>
+<table>
+  <tr><th style="width:50%">Mensagem no verificar.log</th><th>O que fazer</th></tr>
+  <tr><td><code>ERRO PHP 8.x.x (precisa de 8.3 ou mais) em ...</code></td><td>A tarefa usou um PHP antigo. Refaça o passo 6 ou use o formato Personalizado do passo 9.</td></tr>
+  <tr><td><code>ERRO extensão ...</code> (pdo_mysql, gd, zip, intl, mbstring, fileinfo, zlib)</td><td>Ligue a extensão citada no passo 6.</td></tr>
+  <tr><td><code>ERRO .env não existe na raiz do projeto</code></td><td>O <code>.env</code> tem de estar em <code>public_html/natal-app/</code>, com esse nome exato (passo 7).</td></tr>
+  <tr><td><code>ERRO .env com permissão ... (use 600 ou 640: outros usuários não podem ler)</code></td><td>Mude a permissão do <code>.env</code> para 600 (passo 7).</td></tr>
+  <tr><td><code>ERRO .htaccess da raiz bloqueia a web (Require all denied)</code></td><td>Falta o <code>.htaccess</code> em <code>natal-app</code>. Extraia o ZIP de novo (passo 4) e confira com os arquivos ocultos visíveis.</td></tr>
+  <tr><td><code>ERRO public/.htaccess libera a pasta pública (Require all granted)</code></td><td>Falta o <code>.htaccess</code> em <code>natal-app/public</code>. Mesmo caminho do item acima.</td></tr>
+  <tr><td><code>ERRO conexão com o banco: ...</code></td><td>Confira <code>NS_DB_NAME</code>, <code>NS_DB_USER</code> e <code>NS_DB_PASS</code> no <code>.env</code> (passo 3 e 7).</td></tr>
+  <tr><td><code>ERRO schema_version ... (esperada ...; rode database/install.php)</code></td><td>Rode o instalador de novo (passo 9). Acontece depois de atualizar.</td></tr>
+  <tr><td><code>ERRO existe um diretor ativo</code></td><td>A conta do diretor não foi criada. Veja o <code>install.log</code> (passo 9).</td></tr>
+  <tr><td><code>ERRO pasta storage/sessions gravável</code> (ou <code>storage/logs</code>, <code>public/uploads</code>, <code>pasta de backups ... gravável</code>)</td><td>No Gerenciador de Arquivos, confira que a pasta existe. Se existir, peça ajuda.</td></tr>
+  <tr><td><code>ERRO APP_URL começa com https:// (...)</code></td><td>Em <code>NS_APP_URL</code>, use <code>https://</code> (passo 7).</td></tr>
+  <tr><td><code>ERRO APP_ENV=production (...)</code></td><td>Deixe <code>NS_APP_ENV=production</code> no <code>.env</code>.</td></tr>
+  <tr><td><code>ERRO APP_DEBUG=false</code></td><td>Deixe <code>NS_APP_DEBUG=false</code> no <code>.env</code>.</td></tr>
+  <tr><td><code>ERRO apague a senha inicial do .env (deixe NS_ADMIN_SENHA=)</code></td><td>Faça o passo 10, item 4.</td></tr>
+  <tr><td><code>ERRO último backup do banco em ... (precisa ter menos de 2 dias)</code></td><td>A tarefa de backup não está rodando. Veja o passo 13 e o <code>backup.log</code>.</td></tr>
+</table>
+
+<!-- 12 -->
+<h2 id="p12">12. Conferências de segurança</h2>
+<p>Abra cada endereço abaixo no navegador (troque <code>&lt;dominio&gt;</code> pelo seu):</p>
+<table>
+  <tr><th style="width:58%">Endereço</th><th>O que deve acontecer</th></tr>
+  <tr><td><code>https://&lt;dominio&gt;/natal-app/.env</code></td><td>Página de erro <b>403 (Proibido)</b>.</td></tr>
+  <tr><td><code>https://&lt;dominio&gt;/natal-app/storage/</code></td><td>Página de erro <b>403 (Proibido)</b>.</td></tr>
+  <tr><td><code>https://&lt;dominio&gt;/natal-app/database/install.php</code></td><td>Página de erro <b>403 (Proibido)</b>.</td></tr>
+  <tr><td><code>http://natal.&lt;dominio&gt;</code> (sem o "s")</td><td>O navegador vai sozinho para <code>https://natal.&lt;dominio&gt;</code>, com o cadeado.</td></tr>
+</table>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Se algum desses endereços <b>abrir</b> (mostrar o conteúdo de um arquivo ou uma lista de arquivos), <b>pare</b>, não cadastre dados de ninguém e avise quem cuida do sistema.</p></div>
+
+<!-- 13 -->
+<h2 id="p13">13. Backup</h2>
+<ol>
+  <li>Em <span class="caminho">Avançado → Tarefas Cron</span>, crie uma tarefa <b>PHP</b> com o arquivo <code>public_html/natal-app/database/backup.php</code> (mesma regra de caminho do passo 9).</li>
+  <li>Em quando rodar, escolha <b>uma vez por dia</b>, de madrugada, por exemplo às <b>3h</b> (minuto <code>0</code>, hora <code>3</code>, os outros campos com <code>*</code>). Salve. Esta tarefa <b>fica</b> para sempre.</li>
+  <li>No dia seguinte, abra <code>storage/logs/backup.log</code> e confira a linha <code>OK backup concluído em ...</code>.</li>
+</ol>
+<h3>Onde ficam e por quanto tempo</h3>
+<ul>
+  <li>Os backups ficam em <code>public_html/natal-app/storage/backups/</code> (essa pasta não abre pela internet).</li>
+  <li>Cada dia gera <code>db_AAAA-MM-DD_HHMMSS.sql.gz</code> (o banco) e, quando já houver fotos ou logos enviadas, <code>uploads_AAAA-MM-DD_HHMMSS.zip</code>.</li>
+  <li>Eles ficam <b>14 dias</b>. Os mais antigos são apagados sozinhos.</li>
+</ul>
+<h3>Rotina semanal: baixar uma cópia</h3>
+<p>Uma vez por semana, no Gerenciador de Arquivos, abra <code>storage/backups</code>, clique com o botão direito no <code>db_...sql.gz</code> e no <code>uploads_...zip</code> mais recentes e escolha <b>Baixar</b>. Guarde num computador ou drive da escola, com acesso só da direção. Se a conta da Hostinger tiver algum problema, essa cópia é a que salva o evento.</p>
+<div class="box confira"><b class="titulo">Segunda proteção</b><p>A Hostinger também faz backups da conta inteira, em hPanel → <span class="caminho">Arquivos → Backups</span>. <span class="hpanel">Conferir no hPanel</span> quantos dias o seu plano guarda. Eles não substituem a cópia semanal fora da Hostinger.</p></div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Os backups têm os dados das famílias. Trate a cópia baixada como um documento sigiloso.</p></div>
+
+<!-- 14 -->
+<h2 id="p14">14. Atualizar o sistema</h2>
+<p>Quando quem desenvolve avisar que há uma versão nova:</p>
+<ol>
+  <li><b>Faça um backup antes.</b> Mude a tarefa do <code>backup.php</code> para "a cada minuto", espere 2 minutos, confira o <code>backup.log</code> e volte a tarefa para diária. (Ou atualize logo depois do backup diário.)</li>
+  <li>Baixe o ZIP novo da branch <code>main</code> (passo 2).</li>
+  <li>No Gerenciador de Arquivos, envie o ZIP para <code>public_html/natal-app/</code> e extraia ali.</li>
+  <li>Entre em <code>ProjetoNatalSolidario-main</code>, selecione tudo e use <b>Mover</b> para <code>public_html/natal-app</code>. Quando o hPanel perguntar, escolha <b>substituir</b> os arquivos. <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Apague a pasta <code>ProjetoNatalSolidario-main</code> vazia e o ZIP.</li>
+  <li>Rode o instalador pelo cron <b>uma vez</b> (passo 9): ele aplica as mudanças do banco sem apagar nada. Confira o <code>install.log</code> e apague a tarefa.</li>
+  <li>Confira o <code>verificar.log</code> (passo 11) e abra o sistema.</li>
+</ol>
+<div class="box atencao"><b class="titulo">Atenção</b><p><b>Não apague</b> o <code>.env</code>, a pasta <code>storage/</code> nem a pasta <code>public/uploads/</code>. Elas guardam a configuração, os backups e as imagens enviadas, e o ZIP novo não traz nada disso. Não apague a pasta <code>natal-app</code> para "começar limpo".</p></div>
+
+<!-- 15 -->
+<h2 id="p15">15. Restaurar um backup</h2>
+<p><b>Quando usar:</b> quando dados importantes foram perdidos ou apagados por engano, ou quando o sistema ficou com um erro grave logo depois de uma atualização. Tudo o que foi cadastrado depois do backup escolhido se perde, então combine antes com a direção.</p>
+<h3>Banco de dados</h3>
+<ol>
+  <li>Se possível, faça um backup do estado atual antes (passo 14, item 1).</li>
+  <li>No Gerenciador de Arquivos, baixe o <code>db_...sql.gz</code> da data que você quer, de <code>storage/backups</code>, para o computador.</li>
+  <li>No hPanel, abra <span class="caminho">Bancos de dados → phpMyAdmin</span> e entre no banco <code>uXXXXXXX_natal</code>. <span class="hpanel">Conferir no hPanel</span></li>
+  <li>Clique na aba <b>Importar</b>, escolha o arquivo <code>db_...sql.gz</code> (não precisa descompactar) e clique em <b>Importar</b> (ou Executar).</li>
+  <li>Espere a mensagem de que a importação terminou com sucesso. O arquivo recria as tabelas com os dados daquele dia.</li>
+</ol>
+<div class="print">[print do hPanel: phpMyAdmin, aba Importar]</div>
+<h3>Imagens enviadas (uploads)</h3>
+<ol>
+  <li>No Gerenciador de Arquivos, copie o <code>uploads_...zip</code> da mesma data para <code>public_html/natal-app/public/uploads/</code>.</li>
+  <li>Extraia ali dentro e apague o zip depois.</li>
+</ol>
+<div class="box confira"><b class="titulo">Confira</b><p>Entre no sistema e veja se os dados e as imagens daquela data aparecem. Depois rode o <code>verificar.php</code> (passo 11).</p></div>
+
+<!-- 16 -->
+<h2 id="p16">16. No dia a dia</h2>
+<h3>Perfis de acesso</h3>
+<table>
+  <tr><th style="width:30%">Perfil</th><th>O que pode</th></tr>
+  <tr><td><b>Administrador (Diretor)</b></td><td>Tudo. É uma conta só (a criada na instalação). Cria sub-administradores, escolhe o que cada um acessa e quem entrega e recebe rifas.</td></tr>
+  <tr><td><b>Sub-Administrador</b></td><td>Só os módulos que o diretor liberar, em nível <b>Visualizar</b> ou <b>Editar</b>. Só o diretor cria sub-administradores.</td></tr>
+  <tr><td><b>Responsável de Coleta</b></td><td>Registra e confere os produtos <b>da sua turma</b> (turma de 3º ano).</td></tr>
+  <tr><td><b>Turma (somente leitura)</b></td><td>Vê os produtos e as rifas da própria turma. É para turmas de 1º e 2º ano.</td></tr>
+  <tr><td><b>Turma do 3º ano (organização)</b></td><td>Vê as turmas que acompanha. Só existe se o diretor ligar "Usar contas das turmas de 3º ano (organização)" em Configurações.</td></tr>
+</table>
+<h3>Criar um usuário</h3>
+<ol>
+  <li>Abra <b>Usuários</b> e clique para criar um novo.</li>
+  <li>Preencha nome, e-mail, perfil, turma (quando o perfil pede) e uma senha inicial com 10 ou mais caracteres.</li>
+  <li>Para um sub-administrador, marque os módulos e o nível (Visualizar ou Editar).</li>
+  <li>Para quem mexe com rifas, o diretor marca <b>Pode entregar lotes às turmas</b> e/ou <b>Pode receber devoluções e prestações</b>.</li>
+  <li>Salve e passe o e-mail e a senha inicial para a pessoa, pessoalmente. Peça para ela trocar a senha em <b>Minha conta</b>.</li>
+</ol>
+<p>Para tirar o acesso de alguém, use o botão de <b>desativar</b> na lista de Usuários: a pessoa não consegue mais entrar, e o histórico dela continua guardado.</p>
+<h3>Quem esqueceu a senha</h3>
+<p>Na tela de login, a pessoa clica em <b>Esqueceu a senha?</b> e recebe um link por e-mail (vale 1 hora). Se o e-mail não chegar, o <b>diretor</b> abre <b>Usuários</b>, gera o <b>link de redefinição de senha</b> da pessoa e entrega o link a ela.</p>
+<h3>Histórico</h3>
+<p>Tudo o que é feito no sistema (logins, cadastros, acertos de rifas, exclusões) fica registrado em <b>Histórico</b>, com quem fez e quando. O diretor vê sempre; um sub-administrador só se tiver esse módulo liberado.</p>
+
+<!-- 17 -->
+<h2 id="p17">17. Fim do evento e LGPD</h2>
+<p>O cadastro das famílias tem dados pessoais (nome do responsável, documento, telefone, endereço e integrantes). A LGPD pede que esses dados sejam vistos só por quem precisa e apagados quando não forem mais necessários.</p>
+<h3>Quem pode ver os dados das famílias</h3>
+<ul>
+  <li>O <b>diretor</b>.</li>
+  <li>Os <b>sub-administradores</b> com o módulo <b>Famílias</b> liberado (Visualizar ou Editar). Libere só para quem trabalha na entrega.</li>
+  <li>Os perfis de turma e de coleta <b>não</b> veem as famílias.</li>
+</ul>
+<h3>Exportar o que for preciso</h3>
+<p>Em <b>Relatórios → Famílias e entregas</b> é possível baixar a lista em PDF, Excel ou CSV. Exporte só o que a escola precisa guardar (por exemplo, a prestação de contas do evento) e guarde o arquivo com acesso restrito. Toda exportação fica registrada no Histórico.</p>
+<h3>Apagar os dados pessoais no prazo combinado</h3>
+<p>Combine com a escola um prazo (por exemplo, 30 dias depois do evento). O sistema <b>não tem exclusão em lote</b>: é preciso fazer família por família, em <b>Famílias</b>.</p>
+<ul>
+  <li><b>Família que não recebeu a cesta:</b> abra a família e clique em <b>Excluir</b>.</li>
+  <li><b>Família que já recebeu a cesta:</b> o sistema não deixa excluir. Abra a família, clique em editar, troque o nome do responsável por algo como "Removido", apague documento, telefone, endereço, observações e os integrantes, e salve.</li>
+</ul>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Mesmo depois disso, os dados continuam por até <b>14 dias</b> nos backups (passo 13), nas cópias semanais que você baixou e nos backups da própria Hostinger. Apague também as cópias baixadas que não forem mais necessárias. O Histórico guarda o nome do responsável nas linhas de exclusão de família.</p></div>
+
+<!-- 18 -->
+<h2 id="p18">18. Problemas comuns</h2>
+<table>
+  <tr><th style="width:32%">O que acontece</th><th>O que fazer</th></tr>
+  <tr><td>Aparece a página <b>"Sistema não instalado"</b></td><td>O instalador não rodou ou o <code>.env</code> está errado. Abra <code>storage/logs/install.log</code> e siga a tabela do passo 9.</td></tr>
+  <tr><td><b>Erro 500</b> (página em branco ou "erro interno")</td><td>Abra <code>storage/logs/php-error.log</code> no Gerenciador de Arquivos e mande as últimas linhas para quem cuida do sistema. Confira também o <code>verificar.log</code>.</td></tr>
+  <tr><td><b>"Esqueci a senha" não chega</b></td><td>Confira <code>NS_MAIL_FROM</code> no <code>.env</code> (tem de ser um e-mail do domínio que existe) e a caixa de spam. Enquanto isso, o diretor gera o link em <b>Usuários</b> (passo 16).</td></tr>
+  <tr><td><b>Site sem cadeado</b> ou aviso de "não seguro"</td><td>O SSL do subdomínio não está Ativo. Veja o passo 8.</td></tr>
+  <tr><td><b>Ninguém consegue entrar</b>, mesmo com a senha certa</td><td>O login fica bloqueado por 15 minutos depois de muitas tentativas erradas do mesmo IP. Espere e tente de novo. Se acontecer sempre, confira se a CDN está desligada (passo 8).</td></tr>
+  <tr><td><b>A tarefa de cron não roda</b> (o log não muda)</td><td>Confira o caminho do arquivo na tarefa (passo 9). Veja a primeira linha do <code>verificar.log</code>: ela mostra a versão e o caminho do PHP usado. Se não for 8.3, use o formato Personalizado do passo 9.</td></tr>
+</table>
+<p style="margin-top:14pt; color:#6b7280; font-size:9pt">Fonte deste guia: <code>docs/guia-hostinger.html</code>. Para gerar o PDF de novo: <code>php docs/gerar-pdf.php</code>.</p>
+
+</body>
+</html>
