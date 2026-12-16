@@ -197,3 +197,58 @@ jobs:
           # Nenhuma senha (do banco ou do diretor) aparece nos logs.
           if grep -rn 'ci-descartavel' storage/logs/; then echo "senha no log"; exit 1; fi
           echo "logs sem senha"
+
+  # O php -S não lê .htaccess: aqui o Apache de verdade serve o sistema nos dois apontamentos do subdomínio.
+  apache:
+    name: Apache (.htaccess na raiz e em public/)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Apache com PHP 8.3
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q apache2 libapache2-mod-php8.3 php8.3-sqlite3 php8.3-gd php8.3-zip php8.3-intl php8.3-mbstring ssl-cert
+          sudo a2enmod -q rewrite headers ssl php8.3
+          php -v | head -1
+
+      # raiz: DocumentRoot no projeto; public: DocumentRoot em public/. Cada um em http e em https (certificado snakeoil).
+      - name: Configurar os VirtualHosts
+        run: |
+          sudo cp -a . /var/www/natal
+          sudo rm -rf /var/www/natal/.git
+          printf 'NS_APP_ENV=production\nNS_APP_DEBUG=false\nNS_APP_URL=https://natal.ci.test\nNS_DB_DRIVER=sqlite\nNS_ADMIN_NOME="Diretor CI"\nNS_ADMIN_EMAIL=diretor@ci.invalid\nNS_ADMIN_SENHA=ci-descartavel-123\n' | sudo tee /var/www/natal/.env > /dev/null
+          sudo chown -R www-data:www-data /var/www/natal
+          sudo chmod 600 /var/www/natal/.env
+          sudo -u www-data php /var/www/natal/database/install.php
+          ssl='SSLEngine on
+            SSLCertificateFile /etc/ssl/certs/ssl-cert-snakeoil.pem
+            SSLCertificateKeyFile /etc/ssl/private/ssl-cert-snakeoil.key'
+          {
+            echo 'Listen 8081'; echo 'Listen 8082'; echo 'Listen 8443'; echo 'Listen 8444'
+            echo '<Directory /var/www/natal>'; echo '  AllowOverride All'; echo '  Require all granted'; echo '</Directory>'
+            echo "<VirtualHost *:8081>
+              DocumentRoot /var/www/natal
+            </VirtualHost>
+            <VirtualHost *:8443>
+              DocumentRoot /var/www/natal
+              $ssl
+            </VirtualHost>
+            <VirtualHost *:8082>
+              DocumentRoot /var/www/natal/public
+            </VirtualHost>
+            <VirtualHost *:8444>
+              DocumentRoot /var/www/natal/public
+              $ssl
+            </VirtualHost>"
+          } | sudo tee /etc/apache2/sites-available/natal.conf > /dev/null
+          sudo a2ensite -q natal
+          sudo apache2ctl configtest
+          sudo systemctl restart apache2
+
+      - name: Testar com curl nos dois apontamentos
+        run: bash tests/apache.sh
+
+      - name: Log de erros do Apache
+        if: always()
+        run: sudo tail -n 50 /var/log/apache2/error.log

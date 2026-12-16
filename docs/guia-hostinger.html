@@ -165,7 +165,7 @@ public/   storage/   tests/   vendor/   views/
 </ol>
 <div class="print">[print do hPanel: criar subdomínio com a pasta personalizada natal-app/public]</div>
 <div class="box confira"><b class="titulo">Confira</b><p>Na lista de subdomínios aparece <code>natal.&lt;dominio&gt;</code> com a pasta <code>public_html/natal-app/public</code>, terminando em <b>/public</b>.</p></div>
-<div class="box atencao"><b class="titulo">Atenção</b><p>Se o hPanel não deixar escolher essa pasta, <b>pare aqui e peça ajuda</b>. Não aponte o subdomínio para <code>natal-app</code> sem o <code>/public</code>: isso deixaria arquivos internos do sistema mais expostos.</p></div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>O jeito recomendado é a pasta terminando em <code>/public</code>. Se o hPanel não deixar escolher essa pasta, ou se o subdomínio já foi criado apontando para <code>public_html/natal-app</code> (sem o <code>/public</code>), o sistema também funciona: o <code>.htaccess</code> de <code>natal-app</code> leva tudo para a pasta <code>public</code> e bloqueia o <code>.env</code> e as pastas internas. Nesse caso confira que o <code>.htaccess</code> está em <code>natal-app</code> (arquivos ocultos visíveis, passo 4).</p></div>
 
 <!-- 6 -->
 <h2 id="p6">6. Escolher o PHP 8.3</h2>
@@ -290,7 +290,7 @@ NS_MAIL_FROM=nao-responda@&lt;dominio&gt;</pre>
   <tr><td><code>ERRO extensão ...</code> (pdo_mysql, gd, zip, intl, mbstring, fileinfo, zlib)</td><td>Ligue a extensão citada no passo 6.</td></tr>
   <tr><td><code>ERRO .env não existe na raiz do projeto</code></td><td>O <code>.env</code> tem de estar em <code>public_html/natal-app/</code>, com esse nome exato (passo 7).</td></tr>
   <tr><td><code>ERRO .env com permissão ... (use 600 ou 640: outros usuários não podem ler)</code></td><td>Mude a permissão do <code>.env</code> para 600 (passo 7).</td></tr>
-  <tr><td><code>ERRO .htaccess da raiz bloqueia a web (Require all denied)</code></td><td>Falta o <code>.htaccess</code> em <code>natal-app</code>. Extraia o ZIP de novo (passo 4) e confira com os arquivos ocultos visíveis.</td></tr>
+  <tr><td><code>ERRO .htaccess da raiz protege o código e leva para public/</code></td><td>Falta o <code>.htaccess</code> em <code>natal-app</code>. Extraia o ZIP de novo (passo 4) e confira com os arquivos ocultos visíveis.</td></tr>
   <tr><td><code>ERRO public/.htaccess libera a pasta pública (Require all granted)</code></td><td>Falta o <code>.htaccess</code> em <code>natal-app/public</code>. Mesmo caminho do item acima.</td></tr>
   <tr><td><code>ERRO conexão com o banco: ...</code></td><td>Confira <code>NS_DB_NAME</code>, <code>NS_DB_USER</code> e <code>NS_DB_PASS</code> no <code>.env</code> (passo 3 e 7).</td></tr>
   <tr><td><code>ERRO schema_version ... (esperada ...; rode database/install.php)</code></td><td>Rode o instalador de novo (passo 9). Acontece depois de atualizar.</td></tr>

@@ -36,7 +36,7 @@ if (!is_file($env)) {
 }
 
 $contem = static fn (string $arquivo, string $texto): bool => is_file($arquivo) && str_contains((string) file_get_contents($arquivo), $texto);
-$item($contem(ROOT_PATH . '/.htaccess', 'Require all denied'), '.htaccess da raiz bloqueia a web (Require all denied)');
+$item($contem(ROOT_PATH . '/.htaccess', 'RewriteRule ^(.*)$ public/$1 [L]') && $contem(ROOT_PATH . '/.htaccess', 'storage|vendor'), '.htaccess da raiz protege o código e leva para public/');
 $item($contem(ROOT_PATH . '/public/.htaccess', 'Require all granted'), 'public/.htaccess libera a pasta pública (Require all granted)');
 
 $diretor = false;

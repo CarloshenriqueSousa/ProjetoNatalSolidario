@@ -1,4 +1,4 @@
-# Pasta pública: o .htaccess da raiz nega tudo, aqui só esta pasta é liberada.
+# Pasta pública: única pasta servida, seja o subdomínio em natal-app/public ou em natal-app (a raiz reescreve para cá).
 Require all granted
 Options -Indexes
 DirectoryIndex index.php

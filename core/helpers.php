@@ -17,6 +17,11 @@ function base_path(): string
         $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/index.php');
         // dirname('/index.php') devolve '\' no Windows; normaliza para não gerar URLs "/\/".
         $base = rtrim(str_replace('\\', '/', dirname($script)), '/') . '/';
+        // Subdomínio na raiz do projeto: o .htaccess reescreve /x para /public/x, então a URL pública não leva o /public.
+        $uri = isset($_SERVER['REQUEST_URI']) ? (string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) : null;
+        if ($uri !== null && str_ends_with($base, '/public/') && !str_starts_with($uri, $base)) {
+            $base = substr($base, 0, -strlen('public/'));
+        }
     }
     return $base;
 }
