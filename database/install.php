@@ -24,8 +24,8 @@ if ($nome === '' && $email === '' && $senha === '') {
     echo "ℹ Nenhum administrador cadastrado. Preencha NS_ADMIN_NOME, NS_ADMIN_EMAIL e NS_ADMIN_SENHA no .env e rode o instalador de novo.\n";
     exit(0);
 }
-if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($senha) < 10) {
-    fwrite(STDERR, "NS_ADMIN_NOME, NS_ADMIN_EMAIL (e-mail válido) e NS_ADMIN_SENHA (10+ caracteres) são obrigatórios para criar o diretor.\n");
+if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($senha) < Auth::SENHA_MIN) {
+    fwrite(STDERR, "NS_ADMIN_NOME, NS_ADMIN_EMAIL (e-mail válido) e NS_ADMIN_SENHA (" . Auth::SENHA_MIN . "+ caracteres) são obrigatórios para criar o diretor.\n");
     exit(1);
 }
 Installer::createAdmin($nome, $email, $senha);

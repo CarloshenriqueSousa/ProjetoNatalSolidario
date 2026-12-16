@@ -66,15 +66,3 @@
     <?php $n = 'itens[__i__]'; $p = []; $cat = null; require __DIR__ . '/_campos.php'; ?>
   </div>
 </template>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  var box = document.querySelector('[data-rows]');
-  var sum = function () {
-    var rows = box.querySelectorAll('[data-row]'), q = 0, n = 0;
-    rows.forEach(function (r) { var v = +(r.querySelector('[name$="[quantidade]"]').value || 0); if (v > 0) { q += v; n++; } });
-    document.querySelector('[data-sum-items]').textContent = n;
-    document.querySelector('[data-sum-qty]').textContent = q.toLocaleString('pt-BR');
-  };
-  box.addEventListener('input', sum); box.addEventListener('rowschange', sum); sum();
-});
-</script>

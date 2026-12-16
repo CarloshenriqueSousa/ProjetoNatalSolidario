@@ -36,7 +36,7 @@ $eventoNome = Settings::get('evento_nome', 'Natal Solidário');
 <?= favicon_tag() ?>
 <link rel="stylesheet" href="<?= asset('css/app.css') ?>">
 <?= theme_style() ?>
-<script>try{var t=localStorage.getItem('ns-theme');if(t){document.documentElement.dataset.theme=t}else if(matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.dataset.theme='dark'}}catch(e){}</script>
+<script src="<?= asset('js/tema.js') ?>"></script>
 </head>
 <body>
 <?php require __DIR__ . '/icons.php'; ?>

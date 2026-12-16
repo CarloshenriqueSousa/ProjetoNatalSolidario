@@ -45,14 +45,14 @@ $link = fn(array $o) => url('familias/fichas', ['id' => $fam['id']] + $o + array
 <body>
 <div class="barra">
   <h1>Fichas e pulseiras · <?= e($fam['responsavel_nome']) ?><?= $codigo ? ' · ' . e($codigo) : '' ?></h1>
-  <form method="get">
+  <form method="get" data-autosubmit>
     <input type="hidden" name="r" value="familias/fichas"><input type="hidden" name="id" value="<?= (int) $fam['id'] ?>">
-    <label>Formato <select name="formato" onchange="this.form.submit()"><option value="pulseira" <?= selected($opc['formato'], 'pulseira') ?>>Pulseira</option><option value="ficha" <?= selected($opc['formato'], 'ficha') ?>>Ficha (cartão)</option></select></label>
-    <label>Imprimir <select name="quais" onchange="this.form.submit()"><option value="integrantes" <?= selected($opc['quais'], 'integrantes') ?>>Uma por integrante (<?= count($integrantes) ?>)</option><option value="familia" <?= selected($opc['quais'], 'familia') ?>>Uma só da família</option></select></label>
-    <label><input type="hidden" name="parentesco" value="0"><input type="checkbox" name="parentesco" value="1" <?= $opc['parentesco'] ? 'checked' : '' ?> onchange="this.form.submit()"> Mostrar parentesco</label>
+    <label>Formato <select name="formato"><option value="pulseira" <?= selected($opc['formato'], 'pulseira') ?>>Pulseira</option><option value="ficha" <?= selected($opc['formato'], 'ficha') ?>>Ficha (cartão)</option></select></label>
+    <label>Imprimir <select name="quais"><option value="integrantes" <?= selected($opc['quais'], 'integrantes') ?>>Uma por integrante (<?= count($integrantes) ?>)</option><option value="familia" <?= selected($opc['quais'], 'familia') ?>>Uma só da família</option></select></label>
+    <label><input type="hidden" name="parentesco" value="0"><input type="checkbox" name="parentesco" value="1" <?= $opc['parentesco'] ? 'checked' : '' ?>> Mostrar parentesco</label>
   </form>
   <div class="acoes">
-    <button class="btn primary" onclick="window.print()">Imprimir</button>
+    <button class="btn primary" data-print>Imprimir</button>
     <a class="btn" href="<?= url('familias/ver', ['id' => $fam['id']]) ?>">Ver família</a>
     <?php if ($novo): ?><a class="btn" href="<?= url('familias/form') ?>">Cadastrar outra família</a><?php endif; ?>
   </div>
@@ -71,5 +71,5 @@ $link = fn(array $o) => url('familias/fichas', ['id' => $fam['id']] + $o + array
   <?php endif; ?>
 <?php endforeach; ?>
 </div>
-<?php if ($auto): ?><script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script><?php endif; ?>
+<script src="<?= asset('js/imprimir.js') ?>"<?= $auto ? ' data-auto' : '' ?>></script>
 </body></html>

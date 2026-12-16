@@ -3,7 +3,7 @@
   <div><a href="<?= url('estoque/registros') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Registros</a>
     <h1 class="mt-1 mono"><?= e($lote['codigo']) ?></h1>
     <p><?= e($c[0]) ?> · <?= e($lote['turma_nome']) ?> · registrado por <?= e($lote['usuario_nome'] ?? '—') ?> em <?= br_datetime($lote['criado_em']) ?></p></div>
-  <div class="page-actions"><button class="btn btn-secondary" onclick="window.print()"><?= icon('printer') ?> Imprimir</button></div>
+  <div class="page-actions"><button class="btn btn-secondary" type="button" data-print><?= icon('printer') ?> Imprimir</button></div>
 </div>
 <?php if ($lote['observacoes']): ?><div class="alert alert-info mb-3"><?= icon('info') ?><div><?= nl2br(e($lote['observacoes'])) ?></div></div><?php endif; ?>
 <div class="card">

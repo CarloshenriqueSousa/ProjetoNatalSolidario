@@ -86,8 +86,8 @@ class UsuariosController extends Controller
         if ($perfil === 'subadmin' && !Auth::isAdmin()) $errors[] = 'Somente o diretor pode criar sub-administradores.';
         if (in_array($perfil, ['coleta', 'turma'], true) && !input_int('turma_id')) $errors[] = 'Vincule o usuário a uma turma.';
         $senha = (string) ($_POST['senha'] ?? '');
-        if (!$id && strlen($senha) < 6) $errors[] = 'Defina uma senha inicial com pelo menos 6 caracteres.';
-        if ($senha !== '' && strlen($senha) < 6) $errors[] = 'A senha deve ter pelo menos 6 caracteres.';
+        if (!$id && strlen($senha) < Auth::SENHA_MIN) $errors[] = 'Defina uma senha inicial com pelo menos ' . Auth::SENHA_MIN . ' caracteres.';
+        elseif ($senha !== '' && strlen($senha) < Auth::SENHA_MIN) $errors[] = 'A senha deve ter pelo menos ' . Auth::SENHA_MIN . ' caracteres.';
         $telefone = input_phone($errors);
         if (Database::value('SELECT COUNT(*) FROM usuarios WHERE LOWER(email) = LOWER(:e) AND id <> :id', [':e' => input('email'), ':id' => $id])) {
             $errors[] = 'Já existe um usuário com esse e-mail.';

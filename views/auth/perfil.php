@@ -7,8 +7,8 @@
       <?= csrf_field() ?>
       <div class="card-body form-grid">
         <div class="field col-12"><label class="req">Senha atual</label><input type="password" name="senha_atual" required></div>
-        <div class="field col-6"><label class="req">Nova senha</label><input type="password" name="senha" minlength="6" required></div>
-        <div class="field col-6"><label class="req">Confirmar nova senha</label><input type="password" name="senha_confirmacao" minlength="6" required></div>
+        <div class="field col-6"><label class="req">Nova senha</label><input type="password" name="senha" minlength="<?= Auth::SENHA_MIN ?>" required></div>
+        <div class="field col-6"><label class="req">Confirmar nova senha</label><input type="password" name="senha_confirmacao" minlength="<?= Auth::SENHA_MIN ?>" required></div>
       </div>
       <div class="card-foot"><button class="btn btn-primary"><?= icon('check') ?> Salvar senha</button></div>
     </form>
