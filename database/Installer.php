@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '8';
+    public const SCHEMA_VERSION = '9';
 
     public static function createSchema(): void
     {

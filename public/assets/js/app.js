@@ -180,6 +180,9 @@
     );
   });
 
+  /* ---------- Botões de imprimir (sem onclick inline: a CSP o bloquearia) ---------- */
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-print]')) window.print(); });
+
   /* ---------- Auto-submit de filtros ---------- */
   $$('[data-autosubmit]').forEach((f) => {
     $$('select, input[type=date], input[type=checkbox]', f).forEach((i) => i.addEventListener('change', () => f.submit()));
@@ -378,4 +381,56 @@
     e.preventDefault();
     $$(`input[type=radio][value="${b.dataset.checkAll}"]`, b.closest('table')).forEach((r) => { r.checked = true; });
   });
+
+  /* ---------- Scripts de página (vieram das views: a CSP não permite script inline) ---------- */
+  // Estoque/novo: total de itens e de unidades do lote.
+  const sumItems = $('[data-sum-items]'), sumBox = $('[data-rows]');
+  if (sumItems && sumBox) {
+    const sum = () => {
+      let q = 0, n = 0;
+      $$('[data-row]', sumBox).forEach((r) => { const v = +(r.querySelector('[name$="[quantidade]"]').value || 0); if (v > 0) { q += v; n++; } });
+      sumItems.textContent = n;
+      $('[data-sum-qty]').textContent = q.toLocaleString('pt-BR');
+    };
+    sumBox.addEventListener('input', sum); sumBox.addEventListener('rowschange', sum); sum();
+  }
+  // Famílias/form: espelha o nome do responsável na linha "Responsável" dos integrantes (criada se não existir). O servidor garante o mesmo ao salvar.
+  const respNome = $('[data-responsavel]'), intBox = $('[data-rows="#tpl-int"]');
+  if (respNome && intBox) {
+    const linha = () => $$('[data-row]', intBox).find((r) => (r.querySelector('[data-parentesco]').value || '').trim().toLowerCase() === 'responsável');
+    respNome.addEventListener('input', () => {
+      let r = linha();
+      if (!r && respNome.value.trim() === '') return;
+      if (!r) {
+        intBox.querySelector('[data-add-row]').click();
+        const rows = $$('[data-row]', intBox);
+        r = rows[rows.length - 1];
+        r.querySelector('[data-parentesco]').value = 'Responsável';
+        respNome.focus(); // a linha nova puxa o foco; quem digita continua no campo do responsável
+      }
+      r.querySelector('[name$="[nome]"]').value = respNome.value;
+    });
+  }
+  // Rifas/form: sugere o líder da turma escolhida.
+  const selTurma = $('#sel-turma'), inpLider = $('#inp-lider');
+  if (selTurma && inpLider) {
+    selTurma.addEventListener('change', () => {
+      const l = selTurma.selectedOptions[0] && selTurma.selectedOptions[0].dataset.lider;
+      if (l && !inpLider.value) inpLider.value = l;
+    });
+  }
+  // Usuários/form: mostra só as turmas permitidas para o perfil escolhido (o servidor valida o mesmo).
+  const selTurmaUsu = $('select[name="turma_id"]');
+  if (selTurmaUsu && $('option[data-terceiro]', selTurmaUsu)) {
+    const sync = () => {
+      const p = ($('input[name="perfil"]:checked') || {}).value;
+      $$('option[data-terceiro]', selTurmaUsu).forEach((o) => {
+        const ok = p === 'turma' ? o.dataset.terceiro === '0' : (p === 'coleta' || p === 'organizador') ? o.dataset.terceiro === '1' : true;
+        o.hidden = o.disabled = !ok;
+        if (!ok && o.selected) selTurmaUsu.value = '';
+      });
+    };
+    $$('input[name="perfil"]').forEach((r) => r.addEventListener('change', sync));
+    sync();
+  }
 })();

@@ -1,3 +1,2 @@
-# Protege as pastas internas quando o projeto está dentro do htdocs (XAMPP)
-RedirectMatch 403 ^/?.*/(config|core|controllers|models|views|database|storage|vendor)/
-DirectoryIndex index.php
+# Protege .env, storage/ e o código quando o projeto fica dentro do public_html (public/.htaccess libera só a pasta pública).
+Require all denied

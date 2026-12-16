@@ -3,7 +3,7 @@
   <div><a href="<?= url('relatorios') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Relatórios</a>
     <h1 class="mt-1"><?= e($r['titulo']) ?></h1><p><?= e($r['subtitulo']) ?> · gerado em <?= date('d/m/Y H:i') ?></p></div>
   <div class="page-actions">
-    <button class="btn btn-secondary" onclick="window.print()"><?= icon('printer') ?> Imprimir</button>
+    <button class="btn btn-secondary" type="button" data-print><?= icon('printer') ?> Imprimir</button>
     <a class="btn btn-secondary" href="<?= url('relatorios/exportar', $q + ['formato' => 'csv']) ?>"><?= icon('download') ?> CSV</a>
     <a class="btn btn-secondary" href="<?= url('relatorios/exportar', $q + ['formato' => 'xlsx']) ?>"><?= icon('download') ?> Excel</a>
     <a class="btn btn-primary" href="<?= url('relatorios/exportar', $q + ['formato' => 'pdf']) ?>"><?= icon('download') ?> PDF</a>

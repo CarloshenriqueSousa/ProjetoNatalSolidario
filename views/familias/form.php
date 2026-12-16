@@ -61,28 +61,6 @@
     </div></div>
   </div>
 </form>
-<script>
-// Espelha o nome do responsável na linha "Responsável" dos integrantes (criada se não existir). O servidor garante o mesmo ao salvar.
-document.addEventListener('DOMContentLoaded', function () {
-  var nome = document.querySelector('[data-responsavel]'), box = document.querySelector('[data-rows="#tpl-int"]');
-  if (!nome || !box) return;
-  var linha = function () {
-    return Array.from(box.querySelectorAll('[data-row]')).find(function (r) { return (r.querySelector('[data-parentesco]').value || '').trim().toLowerCase() === 'responsável'; });
-  };
-  nome.addEventListener('input', function () {
-    var r = linha();
-    if (!r && nome.value.trim() === '') return;
-    if (!r) {
-      box.querySelector('[data-add-row]').click();
-      var rows = box.querySelectorAll('[data-row]');
-      r = rows[rows.length - 1];
-      r.querySelector('[data-parentesco]').value = 'Responsável';
-      nome.focus(); // a linha nova puxa o foco; quem digita continua no campo do responsável
-    }
-    r.querySelector('[name$="[nome]"]').value = nome.value;
-  });
-});
-</script>
 <template id="tpl-int">
   <div class="lote-row" data-row>
     <button class="remove-row" data-remove-row><?= icon('x', 'icon-sm') ?></button>

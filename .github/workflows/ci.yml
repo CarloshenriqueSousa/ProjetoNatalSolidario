@@ -124,7 +124,7 @@ jobs:
             require "core/bootstrap.php";
             require "database/Installer.php";
             $falhas = [];
-            foreach (["usuarios", "turmas", "lotes_rifas", "familias", "financeiro", "auditoria", "configuracoes"] as $t) {
+            foreach (["usuarios", "turmas", "lotes_rifas", "familias", "financeiro", "auditoria", "configuracoes", "login_tentativas"] as $t) {
                 if (!Database::value("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", [$t])) $falhas[] = "tabela $t ausente";
             }
             $v = Database::value("SELECT valor FROM configuracoes WHERE chave = ?", ["schema_version"]);

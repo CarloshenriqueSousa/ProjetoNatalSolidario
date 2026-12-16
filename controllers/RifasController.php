@@ -212,6 +212,7 @@ class RifasController extends Controller
     /** Pagamento do valor que a turma ficou devendo (pela tela do lote ou pelo Financeiro). */
     public function pagar(): void
     {
+        Auth::requireLogin();
         $this->post();
         if (!Rifa::podePagar()) Auth::deny('Somente quem recebe rifas ou edita o financeiro pode registrar pagamentos de pendência.');
         $l = $this->lote();
@@ -337,15 +338,28 @@ class RifasController extends Controller
             flash('error', $l['status'] !== 'pendente' ? 'Somente lotes com pendência podem ser encerrados pelo diretor.' : 'Informe a justificativa.');
             back();
         }
-        $calc = Rifa::calcularLote($l);
-        $deficitCents = -min(0, Financeiro::toCents($calc['diferenca']));
-        Database::update('lotes_rifas', (int) $l['id'], [
-            'status' => 'encerrado', 'resolucao_divergencia' => $deficitCents > 0 ? 'perdoada' : 'ressalvada',
-            'conferido_por' => Auth::id(), 'conferido_em' => now(), 'atualizado_em' => now(),
-        ]);
-        $detalhes = Rifa::resumoAcerto($calc) . ($deficitCents > 0 ? ' · valor perdoado: ' . money(money_from_cents($deficitCents)) : '') . ' · ' . $justificativa;
-        Rifa::historico((int) $l['id'], 'Encerrado pelo diretor', 'pendente', 'encerrado', $detalhes);
-        Audit::log('rifas', 'encerrou_com_pendencia', (int) $l['id'], $detalhes);
+        try {
+            // Relê o status com o lote travado (como o cancelar): um clique duplo não grava o histórico duas vezes.
+            Database::transaction(function () use ($l, $justificativa): void {
+                $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
+                $atual = Database::one('SELECT * FROM lotes_rifas WHERE id = :id' . $lock, [':id' => $l['id']]);
+                if (!$atual || $atual['status'] !== 'pendente') {
+                    throw new DomainException('Somente lotes com pendência podem ser encerrados pelo diretor.');
+                }
+                $calc = Rifa::calcularLote($atual);
+                $deficitCents = -min(0, Financeiro::toCents($calc['diferenca']));
+                Database::update('lotes_rifas', (int) $l['id'], [
+                    'status' => 'encerrado', 'resolucao_divergencia' => $deficitCents > 0 ? 'perdoada' : 'ressalvada',
+                    'conferido_por' => Auth::id(), 'conferido_em' => now(), 'atualizado_em' => now(),
+                ]);
+                $detalhes = Rifa::resumoAcerto($calc) . ($deficitCents > 0 ? ' · valor perdoado: ' . money(money_from_cents($deficitCents)) : '') . ' · ' . $justificativa;
+                Rifa::historico((int) $l['id'], 'Encerrado pelo diretor', 'pendente', 'encerrado', $detalhes);
+                Audit::log('rifas', 'encerrou_com_pendencia', (int) $l['id'], $detalhes);
+            });
+        } catch (DomainException $e) {
+            flash('error', $e->getMessage());
+            back();
+        }
         flash('success', 'Lote encerrado. A decisão ficou registrada no histórico.');
         redirect('rifas/ver', ['id' => $l['id']]);
     }

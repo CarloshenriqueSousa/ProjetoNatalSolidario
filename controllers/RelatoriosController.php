@@ -155,13 +155,15 @@ class RelatoriosController extends Controller
         header('Content-Disposition: attachment; filename="' . $nome . '.csv"');
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF"); // BOM para o Excel reconhecer UTF-8
-        fputcsv($out, [$r['titulo']], ';', '"', '');
-        fputcsv($out, [$r['subtitulo']], ';', '"', '');
-        foreach ($r['resumo'] as $kv) fputcsv($out, $kv, ';', '"', '');
+        // Texto digitado (nome de família, patrocinador...) que começa com = + - @ tab ou CR viraria fórmula no Excel.
+        $txt = static fn($v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
+        fputcsv($out, [$txt($r['titulo'])], ';', '"', '');
+        fputcsv($out, [$txt($r['subtitulo'])], ';', '"', '');
+        foreach ($r['resumo'] as $kv) fputcsv($out, array_map($txt, $kv), ';', '"', '');
         foreach ($r['secoes'] as $s) {
             fputcsv($out, [], ';', '"', '');
-            fputcsv($out, [$s['titulo']], ';', '"', '');
-            fputcsv($out, array_column($s['colunas'], 0), ';', '"', '');
+            fputcsv($out, [$txt($s['titulo'])], ';', '"', '');
+            fputcsv($out, array_map($txt, array_column($s['colunas'], 0)), ';', '"', '');
             $lines = $s['linhas'];
             if (!empty($s['total'])) $lines[] = $s['total'];
             foreach ($lines as $l) {
@@ -171,7 +173,8 @@ class RelatoriosController extends Controller
                     $vals[] = match ($t) {
                         'money', 'pct' => is_numeric($v) ? number_format((float) $v, 2, ',', '') : (string) $v,
                         'date' => $v ? br_date((string) $v) : '',
-                        default => (string) ($v ?? ''),
+                        'int' => (string) ($v ?? ''),
+                        default => $txt($v ?? ''),
                     };
                 }
                 fputcsv($out, $vals, ';', '"', '');

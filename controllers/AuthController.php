@@ -12,23 +12,32 @@ class AuthController extends Controller
             csrf_verify();
             $email = (string) input('email', '');
             $senha = (string) ($_POST['senha'] ?? '');
-            // Limite simples de tentativas por sessão (anti força bruta)
-            $_SESSION['_tries'] = $_SESSION['_tries'] ?? [];
-            $_SESSION['_tries'] = array_filter($_SESSION['_tries'], fn($t) => $t > time() - 300);
-            if (count($_SESSION['_tries']) >= 8) {
+            // Limite de tentativas no banco, por IP+e-mail e por IP: descartar o cookie não zera a contagem.
+            $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+            $chave = mb_substr(mb_strtolower(trim($email)), 0, 190);
+            if (self::loginBloqueado($ip, $chave)) {
                 flash('error', 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
                 redirect('login');
             }
             if (Auth::attempt($email, $senha)) {
-                unset($_SESSION['_tries']);
+                Database::run('DELETE FROM login_tentativas WHERE ip = :ip AND email = :e', [':ip' => $ip, ':e' => $chave]);
                 redirect('dashboard');
             }
-            $_SESSION['_tries'][] = time();
+            Database::insert('login_tentativas', ['ip' => $ip, 'email' => $chave, 'criado_em' => now()]);
             remember_input();
             flash('error', 'E-mail ou senha incorretos, ou conta desativada.');
             redirect('login');
         }
         View::render('auth/login', ['title' => 'Entrar'], 'layouts/auth');
+    }
+
+    /** Mais de 8 erros por IP+e-mail ou 30 por IP nos últimos 15 minutos. Apaga os registros com mais de 1 dia. */
+    private static function loginBloqueado(string $ip, string $email): bool
+    {
+        Database::run('DELETE FROM login_tentativas WHERE criado_em < :d', [':d' => date('Y-m-d H:i:s', time() - 86400)]);
+        $desde = date('Y-m-d H:i:s', time() - 900);
+        return Database::value('SELECT COUNT(*) FROM login_tentativas WHERE ip = :ip AND email = :e AND criado_em >= :d', [':ip' => $ip, ':e' => $email, ':d' => $desde]) >= 8
+            || Database::value('SELECT COUNT(*) FROM login_tentativas WHERE ip = :ip AND criado_em >= :d', [':ip' => $ip, ':d' => $desde]) >= 30;
     }
 
     public function logout(): void
@@ -61,10 +70,12 @@ class AuthController extends Controller
             if ($u) {
                 $link = self::criarToken((int) $u['id']);
                 $sent = false;
-                if (function_exists('mail') && ini_get('sendmail_path')) {
+                $headers = self::cabecalhosEmail();
+                // Sem NS_MAIL_FROM não envia: sem remetente do domínio o e-mail cai no spam; a direção gera o link.
+                if ($headers !== null && function_exists('mail') && ini_get('sendmail_path')) {
                     $sent = @mail($u['email'], 'Redefinição de senha — ' . Settings::get('evento_nome'),
                         "Olá, {$u['nome']}.\n\nPara criar uma nova senha acesse:\n$link\n\nO link expira em 1 hora.",
-                        "Content-Type: text/plain; charset=utf-8");
+                        $headers);
                 }
                 Audit::log('auth', 'solicitou_reset', (int) $u['id'], $sent ? 'E-mail enviado' : 'Aguardando a direção enviar o link');
             }
@@ -73,6 +84,14 @@ class AuthController extends Controller
             redirect('login');
         }
         View::render('auth/esqueci', ['title' => 'Recuperar senha'], 'layouts/auth');
+    }
+
+    /** Cabeçalhos do e-mail de redefinição, com From: NS_MAIL_FROM; null quando ele falta ou não é um e-mail válido. */
+    public static function cabecalhosEmail(): ?string
+    {
+        $from = trim((string) ns_env('NS_MAIL_FROM'));
+        if (!filter_var($from, FILTER_VALIDATE_EMAIL)) return null;
+        return "From: $from\r\nContent-Type: text/plain; charset=utf-8";
     }
 
     public static function criarToken(int $userId): string
@@ -109,8 +128,8 @@ class AuthController extends Controller
         if (is_post()) {
             csrf_verify();
             $s = (string) ($_POST['senha'] ?? '');
-            if (strlen($s) < 6 || $s !== ($_POST['senha_confirmacao'] ?? '')) {
-                flash('error', 'A senha deve ter ao menos 6 caracteres e as duas senhas devem ser iguais.');
+            if (strlen($s) < Auth::SENHA_MIN || $s !== ($_POST['senha_confirmacao'] ?? '')) {
+                flash('error', 'A senha deve ter ao menos ' . Auth::SENHA_MIN . ' caracteres e as duas senhas devem ser iguais.');
                 redirect('redefinir-senha', ['token' => $token]);
             }
             Database::update('usuarios', (int) $reset['usuario_id'], ['senha_hash' => password_hash($s, PASSWORD_DEFAULT), 'atualizado_em' => now()]);
@@ -132,8 +151,8 @@ class AuthController extends Controller
             $nova = (string) ($_POST['senha'] ?? '');
             if (!password_verify((string) ($_POST['senha_atual'] ?? ''), $u['senha_hash'])) {
                 flash('error', 'A senha atual está incorreta.');
-            } elseif (strlen($nova) < 6 || $nova !== ($_POST['senha_confirmacao'] ?? '')) {
-                flash('error', 'A nova senha deve ter ao menos 6 caracteres e ser confirmada corretamente.');
+            } elseif (strlen($nova) < Auth::SENHA_MIN || $nova !== ($_POST['senha_confirmacao'] ?? '')) {
+                flash('error', 'A nova senha deve ter ao menos ' . Auth::SENHA_MIN . ' caracteres e ser confirmada corretamente.');
             } else {
                 Database::update('usuarios', Auth::id(), ['senha_hash' => password_hash($nova, PASSWORD_DEFAULT), 'atualizado_em' => now()]);
                 Audit::log('auth', 'alterou_senha', Auth::id());

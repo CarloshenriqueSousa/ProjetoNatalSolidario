@@ -11,6 +11,9 @@
  */
 class Auth
 {
+    /** Tamanho mínimo de senha em todo o sistema (redefinição, perfil, usuários e instalador). */
+    public const SENHA_MIN = 10;
+
     /** Módulos do sistema: chave => [rótulo, ícone] */
     public const MODULES = [
         'dashboard'     => ['Dashboard', 'grid'],

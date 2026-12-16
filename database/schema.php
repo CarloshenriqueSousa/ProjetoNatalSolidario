@@ -70,6 +70,13 @@ function schema_statements(string $driver): array
         ip VARCHAR(64) NULL,
         criado_em DATETIME NOT NULL";
 
+    // Logins errados por IP e e-mail (limite contra força bruta; vale mesmo sem cookie de sessão).
+    $tables['login_tentativas'] = "
+        id $PK,
+        ip VARCHAR(64) NOT NULL,
+        email VARCHAR(190) NOT NULL,
+        criado_em DATETIME NOT NULL";
+
     $tables['auditoria'] = "
         id $PK,
         usuario_id INT NULL,
@@ -386,6 +393,7 @@ function schema_statements(string $driver): array
         'idx_notif_lidas'      => 'notificacoes_lidas(usuario_id, notificacao_id)',
         'idx_lotes_est_turma'  => 'lotes_estoque(turma_id, categoria)',
         'idx_audit_data'       => 'auditoria(criado_em)',
+        'idx_login_tent'       => 'login_tentativas(ip, criado_em)',
         'idx_ponthist'         => 'pontuacao_historico(data, turma_id)',
     ];
     foreach ($indexes as $name => $def) {
