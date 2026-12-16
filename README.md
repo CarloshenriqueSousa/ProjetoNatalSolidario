@@ -8,20 +8,20 @@ Construído em **PHP puro (MVC)**, **PDO com prepared statements**, **HTML5 + CS
 
 ## 🚀 Como rodar
 
-Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é num servidor Linux, sem Docker** (siga o [DEPLOY.md](DEPLOY.md)), com `NS_APP_ENV=production`, que bloqueia o assistente web e os dados de demonstração. As opções abaixo são só para desenvolvimento.
+Requer **PHP 8.3 ou superior** (o `vendor/` commitado exige 8.3). O XAMPP com PHP 8.2 não é mais suportado: nele todas as páginas dão erro 500. **Produção é num servidor Linux, sem Docker** (siga o [DEPLOY.md](DEPLOY.md)), com `NS_APP_ENV=production`. As opções abaixo são só para desenvolvimento.
 
-**Configuração:** tudo vem do arquivo `.env` na raiz do projeto (copie o [.env.example](.env.example); ele nunca vai para o Git). Sem `.env`, o sistema assume produção e o assistente de instalação fica bloqueado. **Para desenvolver na sua máquina, o `.env` precisa ter `NS_APP_ENV=development`**, além do banco (`NS_DB_*`).
+**Configuração:** tudo vem do arquivo `.env` na raiz do projeto (copie o [.env.example](.env.example); ele nunca vai para o Git). Sem `.env`, o sistema assume produção. A instalação é sempre pela linha de comando (`php database/install.php`), que cria as tabelas e a conta do diretor a partir de `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL` e `NS_ADMIN_SENHA` (10+ caracteres) do `.env`; não há instalação pelo navegador. **Para desenvolver na sua máquina, o `.env` precisa ter `NS_APP_ENV=development`**, além do banco (`NS_DB_*`).
 
 ### Opção A: XAMPP (MySQL) com PHP 8.3
 1. Copie a pasta do projeto para `C:\xampp\htdocs\natal-solidario`.
 2. No phpMyAdmin, crie o banco: `CREATE DATABASE natal_solidario CHARACTER SET utf8mb4;`
-3. Crie o `.env` na raiz com `NS_APP_ENV=development` e os dados do seu MySQL (`NS_DB_HOST=127.0.0.1`, `NS_DB_USER=root`, `NS_DB_PASS=...`).
-4. Acesse `http://localhost/natal-solidario/public/`.
-5. Na primeira vez, o **assistente de instalação** cria as tabelas e a conta do diretor. Para testar com dados prontos, use `php database/install.php --demo` (Opção B).
+3. Crie o `.env` na raiz com `NS_APP_ENV=development`, os dados do seu MySQL (`NS_DB_HOST=127.0.0.1`, `NS_DB_USER=root`, `NS_DB_PASS=...`) e a conta do diretor (`NS_ADMIN_*`).
+4. Rode `php database/install.php`.
+5. Acesse `http://localhost/natal-solidario/public/`.
 
 ### Opção B: linha de comando
 ```bash
-php database/install.php --demo
+php database/install.php
 ```
 
 ```bash
@@ -38,10 +38,12 @@ php tests/ajustes_diretor.php
 ```
 
 ### Opção C: SQLite (sem MySQL)
-Crie o `.env` na raiz com `NS_APP_ENV=development` e `NS_DB_DRIVER=sqlite` e rode:
+Crie o `.env` na raiz com `NS_APP_ENV=development`, `NS_DB_DRIVER=sqlite` e a conta do diretor (`NS_ADMIN_*`) e rode:
 ```bash
-php database/install.php --fresh --demo
+php database/install.php
 ```
+
+A instalação começa vazia (só o diretor, as configurações e as regras de pontuação). Para ter dados ao desenvolver, cadastre turmas, usuários e doações pela própria interface.
 
 ### Opção D: Linux com LAMP (Apache + PHP 8.3 + MySQL)
 1. Copie o projeto para `/var/www/html/natal-solidario` (ou outra pasta servida pelo Apache).
@@ -56,23 +58,13 @@ php database/install.php --fresh --demo
    GRANT ALL PRIVILEGES ON natal_solidario.* TO 'natal_app'@'127.0.0.1';
    EXIT;
    ```
-3. Crie o `.env` na raiz do projeto com `NS_APP_ENV=development`, `NS_DB_HOST=127.0.0.1`, `NS_DB_NAME=natal_solidario`, `NS_DB_USER=natal_app` e `NS_DB_PASS` com a mesma senha. O `.env` é ignorado pelo Git.
+3. Crie o `.env` na raiz do projeto com `NS_APP_ENV=development`, `NS_DB_HOST=127.0.0.1`, `NS_DB_NAME=natal_solidario`, `NS_DB_USER=natal_app` e `NS_DB_PASS` com a mesma senha. Inclua também a conta do diretor (`NS_ADMIN_*`) e rode `php database/install.php`. O `.env` é ignorado pelo Git.
 4. Garanta que o Apache possa gravar em `public/uploads` (em Debian/Ubuntu, normalmente o usuário é `www-data`):
    ```bash
    sudo chown -R www-data:www-data public/uploads
    sudo chmod 775 public/uploads
    ```
-5. Acesse `http://localhost/natal-solidario/public/` (ajuste o endereço conforme a pasta configurada no Apache). No primeiro acesso, use o assistente para criar as tabelas e a conta do diretor. Não carregue dados de demonstração se for usar dados reais.
-
-### Contas de demonstração (com `--demo`, só para desenvolvimento)
-| Perfil | E-mail | Senha |
-|---|---|---|
-| Administrador (Diretor) | `admin@natal.local` | `admin123` |
-| Sub-Administrador | `subadmin@natal.local` | `subadmin123` |
-| Responsável de Coleta 3º A | `coleta.3a@natal.local` | `coleta123` |
-| Turma 3º A (leitura) | `turma.3a@natal.local` | `turma123` |
-
-> A demonstração é só para desenvolvimento: com `NS_APP_ENV=production`, `--demo` é recusado e o painel de contas não aparece no login.
+5. Acesse `http://localhost/natal-solidario/public/` (ajuste o endereço conforme a pasta configurada no Apache) e entre com a conta do diretor.
 
 ---
 

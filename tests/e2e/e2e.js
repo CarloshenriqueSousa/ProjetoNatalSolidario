@@ -1,4 +1,5 @@
 // Teste ponta a ponta do Natal Solidário. Uso: node e2e.js <baseURL> <sql-cmd>
+// O banco vem de tests/e2e/fixture.php: as contas abaixo são as que ele cria.
 // <sql-cmd> recebe uma consulta SQL por stdin e imprime o resultado em TSV (sem cabeçalho).
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -70,16 +71,16 @@ async function rastrear(page, nome, inicio, max = 120) {
 
 (async () => {
   const browser = await chromium.launch();
-  const admin = await novaSessao(browser, 'admin@natal.local', 'admin123');
+  const admin = await novaSessao(browser, 'diretor@e2e.test', 'e2e-diretor-senha');
   ok(admin.url().includes('dashboard'), 'login do diretor');
 
   // ---------- Navegação por perfil ----------
   await step('rastreio admin', () => rastrear(admin, 'Diretor', U('dashboard'), 150));
-  const sub = await novaSessao(browser, 'subadmin@natal.local', 'subadmin123');
+  const sub = await novaSessao(browser, 'subadmin@e2e.test', 'e2e-subadmin-senha');
   await step('rastreio subadmin', () => rastrear(sub, 'Sub-administrador', U('dashboard')));
-  const coletaDemo = await novaSessao(browser, 'coleta.3a@natal.local', 'coleta123');
+  const coletaDemo = await novaSessao(browser, 'coleta.3a@e2e.test', 'e2e-coleta-senha');
   await step('rastreio coleta', () => rastrear(coletaDemo, 'Responsável de coleta', U('dashboard')));
-  const turmaDemo = await novaSessao(browser, 'turma.3a@natal.local', 'turma123');
+  const turmaDemo = await novaSessao(browser, 'turma.3a@e2e.test', 'e2e-turma-senha');
   await step('rastreio turma', () => rastrear(turmaDemo, 'Turma (leitura)', U('dashboard')));
 
   // ---------- Permissões ----------
@@ -99,7 +100,7 @@ async function rastrear(page, nome, inicio, max = 120) {
   });
 
   // ---------- Turma e usuário ----------
-  let turmaId; const coletaEmail = 'coleta.e2e@natal.local';
+  let turmaId; const coletaEmail = 'coleta.e2e@e2e.test';
   await step('cadastro de turma', async () => {
     await admin.goto(U('turmas'));
     const t = await enviar(admin, 'turmas/salvar', { nome: 'Turma E2E', serie: '3º ano', curso: 'Teste', turno: 'Manhã', lider_nome: 'Líder E2E' });
@@ -108,12 +109,12 @@ async function rastrear(page, nome, inicio, max = 120) {
   });
   await step('cadastro de usuário', async () => {
     await admin.goto(U('usuarios/form'));
-    const t = await enviar(admin, 'usuarios/salvar', { nome: 'Coleta E2E', email: coletaEmail, perfil: 'coleta', turma_id: turmaId, senha: 'coleta123' });
+    const t = await enviar(admin, 'usuarios/salvar', { nome: 'Coleta E2E', email: coletaEmail, perfil: 'coleta', turma_id: turmaId, senha: 'e2e-nova-coleta' });
     ok(sql(`SELECT COUNT(*) FROM usuarios WHERE email = '${coletaEmail}' AND turma_id = ${turmaId}`) === '1', 'cadastra responsável de coleta vinculado à turma', t);
   });
 
   // ---------- Estoque pela conta da coleta ----------
-  const coleta = await novaSessao(browser, coletaEmail, 'coleta123');
+  const coleta = await novaSessao(browser, coletaEmail, 'e2e-nova-coleta');
   ok(coleta.url().includes('dashboard'), 'login do novo responsável de coleta');
   await step('registro de doação', async () => {
     await coleta.goto(U('estoque/novo'));
@@ -269,7 +270,7 @@ async function rastrear(page, nome, inicio, max = 120) {
     await enviar(anon, 'redefinir-senha', { senha: 'novaSenha1', senha_confirmacao: 'novaSenha1' });
     const nova = await novaSessao(browser, coletaEmail, 'novaSenha1');
     ok(nova.url().includes('dashboard'), 'login com a senha nova funciona');
-    const velha = await novaSessao(browser, coletaEmail, 'coleta123');
+    const velha = await novaSessao(browser, coletaEmail, 'e2e-nova-coleta');
     ok(velha.url().includes('login'), 'senha antiga deixa de funcionar');
   });
 

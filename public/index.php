@@ -13,7 +13,6 @@ $routes = [
     'esqueci-senha'         => ['AuthController', 'esqueci'],
     'redefinir-senha'       => ['AuthController', 'redefinir'],
     'perfil'                => ['AuthController', 'perfil'],
-    'instalar'              => ['AuthController', 'instalar'],
 
     'dashboard'             => ['DashboardController', 'index'],
     'dashboard/personalizar'=> ['DashboardController', 'personalizar'],
@@ -107,7 +106,7 @@ $routes = [
 ];
 
 try {
-    // Assistente de instalação na primeira execução
+    // Sem banco ou sem diretor: aviso de não instalado (a instalação é pela CLI)
     if (!Database::isInstalled() || !Database::value("SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin'")) {
         (new AuthController())->instalar();
         exit;
