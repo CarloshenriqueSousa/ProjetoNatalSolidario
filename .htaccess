@@ -1,2 +1,19 @@
-# Protege .env, storage/ e o código quando o projeto fica dentro do public_html (public/.htaccess libera só a pasta pública).
-Require all denied
+# Raiz do projeto. Funciona com o subdomínio apontando para natal-app/public (recomendado) ou para natal-app:
+# toda requisição que chega aqui é reescrita para public/, e o public/.htaccess cuida de HTTPS e cabeçalhos.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Arquivos com ponto (.env, .git, .htaccess) e pastas internas nunca saem pela web.
+    RewriteRule ^(\.|(config|core|controllers|models|views|database|storage|vendor|tests|docs)(/|$)) - [F,L]
+    # Arquivos soltos da raiz (composer.json, README.md, qualquer .php fora de public/) também não.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^[^/]+$ - [F,L]
+    # Todo o resto vai para public/. O public/.htaccess tem RewriteEngine próprio, então não há loop.
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Sem mod_rewrite não há como servir pela raiz com segurança: nega tudo (public/.htaccess libera a própria pasta).
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

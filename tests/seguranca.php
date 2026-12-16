@@ -42,7 +42,23 @@ $assert(str_starts_with($link, 'http://natal.escola.local/public/index.php?') &&
 
 /* ---- CA4.1 e CA4.2: .htaccess (não há Apache na CI: confere o conteúdo) ---- */
 $raiz = file_get_contents(ROOT_PATH . '/.htaccess');
-$assert((bool) preg_match('/^\s*Require all denied\s*$/m', $raiz) && !str_contains($raiz, 'granted'), '.htaccess da raiz nega tudo (Require all denied)');
+$assert(!str_contains($raiz, 'granted'), '.htaccess da raiz não libera nada por conta própria');
+$assert((bool) preg_match('/<IfModule !mod_rewrite\.c>\s*Require all denied\s*<\/IfModule>/', $raiz), '.htaccess da raiz nega tudo quando não há mod_rewrite');
+$assert(str_contains($raiz, 'RewriteRule ^(\\.|(config|core|controllers|models|views|database|storage|vendor|tests|docs)(/|$)) - [F,L]'), '.htaccess da raiz nega arquivos com ponto (.env) e as pastas internas');
+$assert(str_contains($raiz, "RewriteCond %{REQUEST_FILENAME} -f\n    RewriteRule ^[^/]+$ - [F,L]"), '.htaccess da raiz nega arquivos soltos da raiz (composer.json, .php fora de public/)');
+$assert(str_contains($raiz, 'RewriteRule ^(.*)$ public/$1 [L]'), '.htaccess da raiz reescreve o resto para public/');
+// O Apache de verdade roda no job "Apache" da CI (tests/apache.sh), nos dois apontamentos do subdomínio.
+// base_path() guarda o valor na 1ª chamada: cada apontamento roda num PHP novo.
+$links = static function (string $uri) {
+    $code = 'define("ROOT_PATH", getcwd()); $_SERVER["SCRIPT_NAME"] = "/public/index.php"; $_SERVER["REQUEST_URI"] = $argv[1]; require "core/helpers.php"; echo url("login"), " ", strtok(asset("x.css"), "?");';
+    $proc = proc_open([PHP_BINARY, '-r', $code, $uri], [1 => ['pipe', 'w']], $pipes, ROOT_PATH);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    proc_close($proc);
+    return $out;
+};
+$assert($links('/index.php?r=login') === '/index.php?r=login /assets/x.css', 'subdomínio na raiz (reescrito para public/): links e assets sem /public');
+$assert($links('/public/index.php?r=login') === '/public/index.php?r=login /public/assets/x.css', 'acesso por /public/ (XAMPP em subpasta) mantém o /public nos links');
 $assert(!is_file(ROOT_PATH . '/index.php'), 'não há index.php na raiz do projeto');
 $pub = (string) @file_get_contents(ROOT_PATH . '/public/.htaccess');
 $assert((bool) preg_match('/^\s*Require all granted\s*$/m', $pub), 'public/.htaccess libera a pasta pública');
