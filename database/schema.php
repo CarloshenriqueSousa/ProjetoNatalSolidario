@@ -4,7 +4,6 @@
  * Gera DDL compatível com MySQL/MariaDB e SQLite a partir de uma única definição.
  *
  * Use: php database/install.php           (cria as tabelas)
- *      php database/install.php --demo    (cria as tabelas + dados de demonstração)
  */
 
 function schema_statements(string $driver): array

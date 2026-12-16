@@ -44,7 +44,7 @@ $defaults = [
     'APP_NAME'    => 'Natal Solidário',
     'APP_TIMEZONE'=> 'America/Sao_Paulo',
     'APP_DEBUG'   => false,
-    // 'production' bloqueia o assistente web de instalação e os dados de demonstração.
+    // 'production' ou 'development'.
     'APP_ENV'     => 'production',
     // Endereço público do sistema, usado nos links de redefinição de senha (ex.: https://natal.escola.com.br/public).
     // Se ficar vazio, usa o nome do servidor configurado no Apache/PHP — nunca o Host enviado pelo navegador.

@@ -44,8 +44,9 @@ class Settings
     /** Valores padrão de todas as regras configuráveis. */
     public const DEFAULTS = [
         'evento_nome'               => 'Natal Solidário',
-        'evento_ano'                => '2026',
-        'escola_nome'               => 'Liceu',
+        // Ano e escola reais são gravados pelo instalador (date('Y') e NS_ESCOLA_NOME).
+        'evento_ano'                => '',
+        'escola_nome'               => 'Escola',
         // Rifas
         'rifa_valor'                => '5.00',
         'rifa_qtd_padrao'           => '100',
@@ -96,6 +97,7 @@ class Settings
             } catch (Throwable $e) {
                 // banco ainda não instalado
             }
+            if (self::$cache['evento_ano'] === '') self::$cache['evento_ano'] = date('Y');
         }
         return self::$cache;
     }
