@@ -1,6 +1,6 @@
 <?php
 /**
- * Gera docs/guia-hostinger.pdf a partir de docs/guia-hostinger.html, com o Dompdf do vendor/:
+ * Gera docs/guia-hostinger.pdf (guia local e Hostinger) a partir de docs/guia-hostinger.html, com o Dompdf do vendor/:
  *
  *   php docs/gerar-pdf.php
  */

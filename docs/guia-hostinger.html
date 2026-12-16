@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Natal Solidário: guia de instalação na Hostinger</title>
+<title>Natal Solidário: guia para rodar localmente e na Hostinger</title>
 <!-- Fonte do guia. O PDF (docs/guia-hostinger.pdf) é gerado daqui com: php docs/gerar-pdf.php -->
 <style>
 @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
@@ -41,8 +41,8 @@ a { color: #1d5fbf; text-decoration: none; }
 
 <div class="capa">
   <h1>Natal Solidário</h1>
-  <p>Guia para colocar o sistema no ar na Hostinger, só pelo painel (hPanel)</p>
-  <p style="font-size:10pt">Para quem não é de TI: cada passo diz onde clicar e o que deve aparecer.</p>
+  <p>Guia para rodar o sistema localmente e na Hostinger</p>
+  <p style="font-size:10pt"><b>Parte 1 (Hostinger):</b> colocar no ar só pelo painel (hPanel), para quem não é de TI: cada passo diz onde clicar e o que deve aparecer.<br><b>Parte 2 (local):</b> rodar no próprio computador (Windows), para quem vai desenvolver ou testar.</p>
   <div class="box confira" style="text-align:left; margin-top:30mm">
     <b class="titulo">Como ler este guia</b>
     <p>Siga os passos na ordem, sem pular. As caixas <b>Atenção</b> avisam o que pode dar errado; as caixas <b>Confira</b> dizem o que você deve ver antes de seguir.</p>
@@ -54,6 +54,7 @@ a { color: #1d5fbf; text-decoration: none; }
 
 <div class="sumario">
 <h2 style="margin-top:0">Sumário</h2>
+<p><b>Parte 1: Hostinger</b></p>
 <ol>
   <li><a href="#p1">Antes de começar</a></li>
   <li><a href="#p2">Baixar o sistema</a></li>
@@ -74,8 +75,23 @@ a { color: #1d5fbf; text-decoration: none; }
   <li><a href="#p17">Fim do evento e LGPD</a></li>
   <li><a href="#p18">Problemas comuns</a></li>
 </ol>
+<p><b>Parte 2: Rodar localmente (Windows)</b></p>
+<ul style="list-style:none">
+  <li><a href="#l1">L1. O que instalar</a></li>
+  <li><a href="#l2">L2. Baixar o código</a></li>
+  <li><a href="#l3">L3. Criar o arquivo .env</a></li>
+  <li><a href="#l4">L4. Escolher o banco: SQLite ou MySQL</a></li>
+  <li><a href="#l5">L5. Instalar</a></li>
+  <li><a href="#l6">L6. Subir o servidor</a></li>
+  <li><a href="#l7">L7. Primeiro acesso</a></li>
+  <li><a href="#l8">L8. Rodar os testes</a></li>
+  <li><a href="#l9">L9. Teste de ponta a ponta (navegador)</a></li>
+  <li><a href="#l10">L10. Problemas comuns no local</a></li>
+</ul>
 </div>
 <div class="quebra"></div>
+
+<h1 style="font-size:17pt; margin-top:0">Parte 1: Hostinger</h1>
 
 <!-- 1 -->
 <h2 id="p1">1. Antes de começar</h2>
@@ -405,6 +421,178 @@ NS_MAIL_FROM=nao-responda@&lt;dominio&gt;</pre>
   <tr><td><b>Ninguém consegue entrar</b>, mesmo com a senha certa</td><td>O login fica bloqueado por 15 minutos depois de muitas tentativas erradas do mesmo IP. Espere e tente de novo. Se acontecer sempre, confira se a CDN está desligada (passo 8).</td></tr>
   <tr><td><b>A tarefa de cron não roda</b> (o log não muda)</td><td>Confira o caminho do arquivo na tarefa (passo 9). Veja a primeira linha do <code>verificar.log</code>: ela mostra a versão e o caminho do PHP usado. Se não for 8.3, use o formato Personalizado do passo 9.</td></tr>
 </table>
+<div class="quebra"></div>
+<h1 style="font-size:17pt; margin-top:0">Parte 2: Rodar localmente (Windows)</h1>
+<p>Esta parte é para quem vai <b>desenvolver ou testar</b> o sistema no próprio computador. Aqui se usa o terminal: os comandos são do <b>PowerShell</b> e, quando muda, vem também o do <b>Prompt de Comando (cmd)</b>. Na Hostinger (Parte 1) não se usa terminal.</p>
+<div class="box confira"><b class="titulo">Como ler esta parte</b>
+<p>Os comandos foram rodados numa cópia limpa do projeto (Windows 11, PHP 8.3), do <code>git clone</code> até o login. Onde aparece <span class="hpanel">Conferir</span>, o passo não pôde ser testado do zero (por exemplo, a instalação do PHP ou do XAMPP): siga e confira na sua tela.</p>
+<p>Uma instalação local é <b>só para teste</b>: não use dados reais de famílias nela.</p></div>
+
+<!-- L1 -->
+<h2 id="l1">L1. O que instalar</h2>
+<table>
+  <tr><th style="width:26%">Programa</th><th>Para quê e como</th></tr>
+  <tr><td><b>Git</b></td><td>Baixar o código. Instale o Git for Windows (<code>winget install Git.Git</code>). <span class="hpanel">Conferir</span></td></tr>
+  <tr><td><b>PHP 8.3</b> (obrigatório)</td><td>Rodar o sistema. Instale com <code>winget install PHP.PHP.8.3</code> e feche e abra o terminal. <span class="hpanel">Conferir</span> O PHP 8.2 não serve: o <code>vendor/</code> exige 8.3 ou mais novo.</td></tr>
+  <tr><td><b>Composer</b></td><td><b>Não é preciso.</b> A pasta <code>vendor/</code> (Dompdf e PhpSpreadsheet) já vem no repositório. Não rode <code>composer install</code> nem <code>composer update</code>: isso mudaria as bibliotecas que vão para a Hostinger.</td></tr>
+  <tr><td><b>MySQL</b> (opcional)</td><td>Só se quiser testar com MySQL, como na Hostinger. O mais simples é o <b>XAMPP</b>, usando só o MySQL dele (passo L4). Sem MySQL, use SQLite, que já vem no PHP.</td></tr>
+  <tr><td><b>Node.js</b> (opcional)</td><td>Só para o teste de ponta a ponta (passo L9).</td></tr>
+</table>
+<h3>Ligar as extensões do PHP</h3>
+<p>O PHP do winget pode vir sem o arquivo <code>php.ini</code>. Descubra a pasta do PHP e veja se há um <code>php.ini</code> carregado:</p>
+<pre>php --ini</pre>
+<p>Se aparecer <code>Loaded Configuration File: (none)</code>, entre na pasta mostrada em "Configuration File (php.ini) Path", copie o <code>php.ini-development</code> com o nome <code>php.ini</code> e, no Bloco de Notas, tire o <code>;</code> do começo destas linhas <span class="hpanel">Conferir</span>:</p>
+<pre>extension_dir = "ext"
+extension=fileinfo
+extension=gd
+extension=intl
+extension=mbstring
+extension=openssl
+extension=pdo_mysql
+extension=pdo_sqlite
+extension=sqlite3
+extension=zip</pre>
+<div class="box confira"><b class="titulo">Confira</b>
+<pre>php -v
+php -m</pre>
+<p>O <code>php -v</code> começa com <code>PHP 8.3</code>. A lista do <code>php -m</code> tem <code>gd</code>, <code>intl</code>, <code>mbstring</code>, <code>pdo_mysql</code>, <code>pdo_sqlite</code> e <code>zip</code>.</p></div>
+
+<!-- L2 -->
+<h2 id="l2">L2. Baixar o código</h2>
+<p>Escolha uma pasta (por exemplo <code>D:\projetos</code>), abra o PowerShell nela e rode:</p>
+<pre>git clone https://github.com/CarloshenriqueSousa/ProjetoNatalSolidario.git
+cd ProjetoNatalSolidario
+git switch dev</pre>
+<p>A branch <code>dev</code> é onde o desenvolvimento acontece; a <code>main</code> é a versão que vai para a Hostinger. Os comandos são iguais no cmd.</p>
+<div class="box confira"><b class="titulo">Confira</b><p>A pasta tem <code>config</code>, <code>database</code>, <code>public</code>, <code>tests</code>, <code>vendor</code> e o arquivo <code>.env.example</code>.</p></div>
+
+<!-- L3 -->
+<h2 id="l3">L3. Criar o arquivo .env</h2>
+<p>Copie o modelo e abra no Bloco de Notas:</p>
+<table>
+  <tr><th style="width:50%">PowerShell</th><th>cmd</th></tr>
+  <tr><td><code>Copy-Item .env.example .env</code><br><code>notepad .env</code></td><td><code>copy .env.example .env</code><br><code>notepad .env</code></td></tr>
+</table>
+<p>Troque estas linhas (as outras podem ficar como estão):</p>
+<pre>NS_APP_ENV=development
+NS_APP_DEBUG=true
+NS_APP_URL=http://localhost:8000
+
+NS_DB_DRIVER=sqlite
+
+NS_ADMIN_NOME="Diretor Local"
+NS_ADMIN_EMAIL=diretor@local.test
+NS_ADMIN_SENHA=SUA-SENHA</pre>
+<ul>
+  <li><code>NS_APP_URL</code> tem de ser o endereço local com <b>http</b>. Se ficar o <code>https://</code> do modelo, o login pode voltar sempre para a tela de entrada.</li>
+  <li><code>NS_APP_DEBUG=true</code> mostra os erros na tela. Só no local.</li>
+  <li><code>NS_ADMIN_SENHA</code>: uma senha de teste com <b>10 ou mais caracteres</b>. O e-mail pode ser inventado.</li>
+  <li>Com <code>NS_DB_DRIVER=sqlite</code>, as linhas <code>NS_DB_HOST</code>, <code>NS_DB_NAME</code>, <code>NS_DB_USER</code> e <code>NS_DB_PASS</code> são ignoradas.</li>
+</ul>
+<div class="box atencao"><b class="titulo">Atenção</b><p>O <code>.env</code> não vai para o Git (está no <code>.gitignore</code>). Não copie senhas da Hostinger para o <code>.env</code> local.</p></div>
+
+<!-- L4 -->
+<h2 id="l4">L4. Escolher o banco: SQLite ou MySQL</h2>
+<h3>SQLite (recomendado para começar)</h3>
+<p>Não precisa instalar nada. O banco é um arquivo, <code>storage\natal_solidario.sqlite</code>, criado pelo instalador no passo L5. Para começar do zero, apague esse arquivo e instale de novo.</p>
+<h3>MySQL do XAMPP (igual à Hostinger)</h3>
+<p>Use o XAMPP <b>só pelo MySQL</b>; o sistema continua rodando com o PHP 8.3 do passo L1, porque o PHP do XAMPP pode ser 8.2. <span class="hpanel">Conferir</span></p>
+<ol>
+  <li>Instale o XAMPP, abra o <b>XAMPP Control Panel</b> e clique em <b>Start</b> no MySQL. <span class="hpanel">Conferir</span></li>
+  <li>Crie o banco (no XAMPP o usuário <code>root</code> vem sem senha):
+<pre>&amp; C:\xampp\mysql\bin\mysql.exe -u root -e "CREATE DATABASE natal_solidario CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"</pre>
+  No cmd, sem o <code>&amp;</code> do começo. Também dá para criar pelo phpMyAdmin (<code>http://localhost/phpmyadmin</code>, com o Apache do XAMPP ligado). <span class="hpanel">Conferir</span></li>
+  <li>No <code>.env</code>, use:
+<pre>NS_DB_DRIVER=mysql
+NS_DB_HOST=127.0.0.1
+NS_DB_PORT=3306
+NS_DB_NAME=natal_solidario
+NS_DB_USER=root
+NS_DB_PASS=</pre></li>
+</ol>
+<p>O instalador no MySQL 8 é testado a cada PR pela CI do GitHub; o MySQL do XAMPP (MariaDB) não foi conferido nesta máquina.</p>
+
+<!-- L5 -->
+<h2 id="l5">L5. Instalar</h2>
+<p>Na pasta do projeto:</p>
+<pre>php database/install.php</pre>
+<div class="box confira"><b class="titulo">Confira</b>
+<p>A saída é (com <code>mysql</code> no lugar de <code>sqlite</code>, se for o caso):</p>
+<pre>✔ Estrutura do banco criada (sqlite).
+✔ Conta do diretor criada.</pre>
+<p>O mesmo fica em <code>storage\logs\install.log</code>. Rodar de novo não apaga nada: aparece só a primeira linha. Rode de novo sempre que baixar uma versão nova do código (ele atualiza as tabelas). Se aparecer ERRO, veja a tabela do passo 9 da Parte 1: as mensagens são as mesmas.</p></div>
+
+<!-- L6 -->
+<h2 id="l6">L6. Subir o servidor</h2>
+<p>Com o servidor embutido do PHP (igual no PowerShell e no cmd):</p>
+<pre>php -S localhost:8000 -t public</pre>
+<p>Deixe esse terminal aberto enquanto usa o sistema; para parar, aperte <b>Ctrl+C</b>. O <code>-t public</code> é obrigatório: só a pasta <code>public</code> pode ser servida.</p>
+<p><b>Com o Apache do XAMPP:</b> só funciona se o PHP do XAMPP for 8.3 ou mais novo (veja em <code>http://localhost/dashboard/phpinfo.php</code>). Nesse caso, copie o projeto para <code>C:\xampp\htdocs\natal-solidario</code>, use <code>NS_APP_URL=http://localhost/natal-solidario/public</code> e acesse esse endereço. <span class="hpanel">Conferir</span></p>
+
+<!-- L7 -->
+<h2 id="l7">L7. Primeiro acesso</h2>
+<ol>
+  <li>Abra <code>http://localhost:8000</code> no navegador. Aparece a tela <b>Entrar</b>.</li>
+  <li>Entre com <code>NS_ADMIN_EMAIL</code> e <code>NS_ADMIN_SENHA</code> do <code>.env</code>.</li>
+</ol>
+<div class="box confira"><b class="titulo">Confira</b><p>Depois do login abre o <b>Dashboard</b> (endereço <code>http://localhost:8000/index.php?r=dashboard</code>). A instalação começa vazia: só o diretor, as configurações e as regras de pontuação. Cadastre turmas, usuários e doações pela própria interface.</p></div>
+
+<!-- L8 -->
+<h2 id="l8">L8. Rodar os testes</h2>
+<p>Os testes ficam em <code>tests\*.php</code>, usam um banco SQLite temporário próprio (não mexem no seu banco) e terminam com uma linha <code>N passed, 0 failed</code>. São os mesmos que a CI roda em cada PR.</p>
+<div class="box atencao"><b class="titulo">Atenção</b><p>Os testes leem o <code>.env</code> da raiz. Com o <code>.env</code> local, <code>tests\producao.php</code> e <code>tests\seguranca.php</code> falham (por causa de <code>NS_ESCOLA_NOME</code> e <code>NS_APP_URL</code>). Por isso os comandos abaixo tiram o <code>.env</code> da pasta durante os testes e o devolvem no fim.</p></div>
+<p><b>PowerShell:</b></p>
+<pre>Move-Item .env ..\natal-local.env
+Get-ChildItem tests\*.php | ForEach-Object {
+  php $_.FullName | Select-Object -Last 1
+  if ($LASTEXITCODE -ne 0) { "FALHOU: $($_.Name)" }
+}
+Move-Item ..\natal-local.env .env</pre>
+<p><b>cmd:</b></p>
+<pre>move .env ..\natal-local.env
+for %f in (tests\*.php) do php %f || echo FALHOU: %f
+move ..\natal-local.env .env</pre>
+<p>Para ver um teste só, com todas as linhas: <code>php tests\financeiro.php</code>. Linhas <code>PHP Warning</code> no meio podem aparecer e não são falha; o que vale é o <code>0 failed</code>.</p>
+<div class="box confira"><b class="titulo">Confira</b><p>Os 9 arquivos terminam com <code>0 failed</code> e não aparece nenhum <code>FALHOU</code>.</p></div>
+
+<!-- L9 -->
+<h2 id="l9">L9. Teste de ponta a ponta (navegador)</h2>
+<p>O <code>tests\e2e\e2e.js</code> abre um Chromium de verdade e percorre o sistema com os 4 perfis. Ele usa um banco SQLite próprio, criado pelo <code>tests\e2e\fixture.php</code>, e um servidor numa porta separada (8090). Precisa do Node.js e do Playwright.</p>
+<p><b>1. Instalar o Playwright fora do projeto</b> (uma vez só; assim nada novo entra no repositório):</p>
+<pre>mkdir ..\natal-e2e
+cd ..\natal-e2e
+npm init -y
+npm i playwright
+npx playwright install chromium
+cd ..\ProjetoNatalSolidario</pre>
+<p>O último comando baixa o Chromium do Playwright (cerca de 150 MB). <span class="hpanel">Conferir</span> Nesta máquina o download não terminou; o teste foi conferido com o Microsoft Edge no lugar do Chromium.</p>
+<p><b>2. Criar o banco do e2e</b> (o arquivo não pode existir; para repetir, apague antes):</p>
+<pre>Remove-Item "$env:TEMP\ns-e2e.sqlite*" -ErrorAction SilentlyContinue
+php tests/e2e/fixture.php "$env:TEMP\ns-e2e.sqlite"</pre>
+<p><b>3. Subir o servidor do e2e</b>, num segundo terminal do PowerShell, na pasta do projeto:</p>
+<pre>$env:NS_DB_DRIVER = "sqlite"
+$env:NS_DB_SQLITE = "$env:TEMP\ns-e2e.sqlite"
+$env:NS_APP_URL = "http://127.0.0.1:8090"
+php -S 127.0.0.1:8090 -t public</pre>
+<p><b>4. Rodar o teste</b>, no primeiro terminal:</p>
+<pre>$env:NODE_PATH = (Resolve-Path ..\natal-e2e\node_modules).Path
+node tests/e2e/e2e.js http://127.0.0.1:8090 "php tests/e2e/sqlite_query.php $env:TEMP\ns-e2e.sqlite"</pre>
+<div class="box confira"><b class="titulo">Confira</b><p>Cada verificação aparece como <code>PASS</code> ou <code>FAIL</code>, e a última linha é <code>N passed, 0 failed</code>. Depois pare o servidor do e2e com <b>Ctrl+C</b>.</p></div>
+<div class="box atencao"><b class="titulo">Atenção</b><p>O e2e cria e apaga dados. Use sempre o banco do <code>fixture.php</code>, nunca o seu <code>storage\natal_solidario.sqlite</code> nem um MySQL com dados.</p></div>
+
+<!-- L10 -->
+<h2 id="l10">L10. Problemas comuns no local</h2>
+<table>
+  <tr><th style="width:36%">O que acontece</th><th>O que fazer</th></tr>
+  <tr><td><code>php</code> não é reconhecido</td><td>Feche e abra o terminal depois de instalar o PHP. Se continuar, o PHP não está no PATH: reinstale pelo winget. <span class="hpanel">Conferir</span></td></tr>
+  <tr><td><code>could not find driver</code> ou falta extensão</td><td>Ligue as extensões no <code>php.ini</code> (passo L1) e confira com <code>php -m</code>.</td></tr>
+  <tr><td>Erro de versão do PHP vindo de <code>vendor/composer/platform_check.php</code></td><td>O PHP em uso é mais velho que 8.3 (por exemplo, o do XAMPP). Confira com <code>php -v</code>.</td></tr>
+  <tr><td>Página "Sistema não instalado"</td><td>Rode <code>php database/install.php</code> (passo L5) e veja a saída.</td></tr>
+  <tr><td>O login volta sempre para a tela Entrar</td><td>Confira a senha e o <code>NS_APP_URL</code> do <code>.env</code>: tem de ser <code>http://localhost:8000</code> (com o mesmo endereço e porta que você abriu no navegador).</td></tr>
+  <tr><td><code>Failed to listen on localhost:8000</code></td><td>A porta está em uso. Use outra (<code>php -S localhost:8080 -t public</code>) e mude o <code>NS_APP_URL</code> para a mesma porta.</td></tr>
+  <tr><td><code>producao.php</code> ou <code>seguranca.php</code> falham</td><td>O <code>.env</code> estava na pasta durante os testes. Use os comandos do passo L8.</td></tr>
+</table>
+
 <p style="margin-top:14pt; color:#6b7280; font-size:9pt">Fonte deste guia: <code>docs/guia-hostinger.html</code>. Para gerar o PDF de novo: <code>php docs/gerar-pdf.php</code>.</p>
 
 </body>
