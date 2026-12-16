@@ -1,79 +1,25 @@
-# Colocar o Natal Solidário no ar (servidor Linux)
+# Colocar o Natal Solidário no ar (Hostinger, pelo hPanel)
 
-Passo a passo para instalar o sistema num servidor **Ubuntu 22.04/24.04** com Apache, PHP 8.3 e MySQL, com HTTPS automático e backup diário. Tudo é feito pelo script `deploy/instalar.sh`.
+O passo a passo completo, com imagens, está no guia **`docs/guia-hostinger.pdf`**. Este é o resumo. Não é preciso terminal: tudo é feito pelo hPanel.
 
-> Por que Apache com `mod_php` (e não php-fpm): é um serviço a menos para subir e vigiar, e o `.htaccess` do sistema funciona sem ajuste. Para o tamanho deste uso, é o mais simples e estável.
+1. **Subdomínio e PHP**: crie o subdomínio apontando para `public_html/natal-app/public` e escolha o **PHP 8.3**.
+2. **Banco**: em *Bancos de dados MySQL*, crie o banco e o usuário (com o prefixo `uXXXXXXX_`) e uma senha forte.
+3. **Código**: envie o ZIP do sistema pelo **Gerenciador de Arquivos** e extraia em `public_html/natal-app/`. O `.htaccess` da raiz bloqueia tudo que não for `public/`.
+4. **Configuração**: copie `.env.example` para `.env` (na raiz, ao lado do `.htaccess`), preencha e deixe a permissão em **600**.
+5. **Tarefas de cron** (hPanel → *Avançado* → *Tarefas Cron*), com o PHP 8.3 (`/opt/alt/php83/usr/bin/php`, a confirmar no hPanel) e o caminho completo do arquivo:
 
-## 1. Antes de começar
-- Um servidor com Ubuntu (o Debian 12 não traz o pacote `mysql-server`) e acesso de administrador (`sudo`).
-- O **domínio** (ex.: `natal.suaescola.com.br`) apontando para o IP do servidor (registro DNS tipo A). Confira com `ping natal.suaescola.com.br`.
-- As **portas 80 e 443** abertas no firewall do servidor/provedor (se usar `ufw`: `sudo ufw allow 80,443/tcp`).
+   | Tarefa | Arquivo | Quando |
+   |---|---|---|
+   | Instalar / atualizar o banco | `database/install.php` | uma vez, depois de instalar ou atualizar; depois apague a tarefa |
+   | Verificar a instalação | `database/verificar.php` | uma vez depois de instalar ou atualizar (pode ficar diária) |
+   | Backup | `database/backup.php` | todo dia, de madrugada |
 
-## 2. Baixar o sistema
-```bash
-sudo apt-get update && sudo apt-get install -y git
-sudo git clone https://github.com/CarloshenriqueSousa/ProjetoNatalSolidario.git /var/www/natal-solidario
-cd /var/www/natal-solidario
-```
+   Nenhum deles recebe argumentos: tudo vem do `.env`. O resultado fica em `storage/logs/install.log`, `verificar.log` e `backup.log` (abra pelo Gerenciador de Arquivos). Pela web, os três respondem 404.
+6. **Primeiro acesso**: entre com `NS_ADMIN_EMAIL` e `NS_ADMIN_SENHA`, troque a senha em *Minha conta* e **apague a senha do `.env`** (deixe `NS_ADMIN_SENHA=`). O `verificar.php` acusa ERRO enquanto ela estiver lá.
+7. **SSL**: ative no hPanel. O `verificar.php` exige `NS_APP_URL` com `https://`.
 
-## 3. Preencher a configuração
-```bash
-sudo install -m 600 .env.example /etc/natal-solidario.env
-sudo nano /etc/natal-solidario.env
-```
-Preencha o domínio (`NS_DOMINIO`), o e-mail do HTTPS (`NS_ACME_EMAIL`), a senha do banco (`NS_DB_PASS`) e os dados do diretor (`NS_ADMIN_*`). Para gerar senhas fortes: `openssl rand -base64 24`.
+**Backups**: ficam em `storage/backups` (ou em `NS_BACKUP_DIR`), 14 dias: `db_AAAA-MM-DD_HHMMSS.sql.gz` (banco) e `uploads_AAAA-MM-DD_HHMMSS.zip` (arquivos enviados). Baixe uma cópia para fora da Hostinger de tempos em tempos.
 
-O arquivo fica em `/etc/natal-solidario.env`, fora da pasta do sistema, com permissão só para o administrador (`chmod 600`). **Ele nunca vai para o GitHub.**
+**Restaurar**: o banco pelo **phpMyAdmin** (*Importar* o `.sql.gz`, que recria as tabelas) e os uploads pelo **Gerenciador de Arquivos** (extrair o zip dentro de `public/uploads`).
 
-## 4. Instalar
-```bash
-sudo bash deploy/instalar.sh
-```
-O script instala Apache, PHP 8.3 e MySQL, cria o banco e o usuário, cria as tabelas (sem dados de demonstração), configura o site, liga o HTTPS (certbot, com renovação automática), agenda o backup e deixa tudo para **subir sozinho quando o servidor reiniciar** (com reinício automático se algum serviço cair). Pode rodar o script de novo quando quiser: ele não apaga nada (a não ser com `NS_LIMPAR_BANCO=1`, abaixo).
-
-**Começar com o banco vazio (`NS_LIMPAR_BANCO`)**: com `NS_LIMPAR_BANCO=1` no `/etc/natal-solidario.env`, o script **APAGA TODOS OS DADOS** do banco (`DROP DATABASE`) e o recria vazio, com as tabelas e o diretor. Não dá para desfazer: faça um backup antes (`sudo bash deploy/backup.sh`). **Volte para `NS_LIMPAR_BANCO=0` logo depois**, senão a próxima execução (por exemplo, numa atualização) apaga tudo de novo. Com `0` (padrão) ou sem a variável, nada é apagado.
-
-Abra `https://SEU-DOMÍNIO` no navegador.
-
-## 5. Primeiro acesso do diretor
-O script cria a conta do diretor com `NS_ADMIN_NOME`, `NS_ADMIN_EMAIL` e `NS_ADMIN_SENHA` (senha com pelo menos 10 caracteres). Entre com esse e-mail e senha. Em produção (`NS_APP_ENV=production`) o assistente de instalação pelo navegador fica desligado e não há dados de demonstração.
-
-Depois do primeiro login: troque a senha em **"Minha conta"** e apague o valor de `NS_ADMIN_SENHA` do `/etc/natal-solidario.env` (deixe `NS_ADMIN_SENHA=`).
-
-## 6. Atualizar o sistema
-```bash
-cd /var/www/natal-solidario
-sudo git pull origin main
-sudo bash deploy/instalar.sh
-```
-O script aplica as mudanças de banco e reinicia o Apache.
-
-## 7. Backup
-Todo dia às 02:30 o servidor guarda em `/var/backups/natal-solidario`:
-- `db_DATA.sql.gz`: cópia do banco;
-- `uploads_DATA.tar.gz`: logos enviados.
-
-Arquivos com mais de 14 dias são apagados. Fazer um backup agora: `sudo bash deploy/backup.sh`.
-
-Listar: `sudo ls -lh /var/backups/natal-solidario`
-
-**Restaurar** (troque `DATA` pela data escolhida):
-```bash
-gunzip -c /var/backups/natal-solidario/db_DATA.sql.gz | sudo mysql natal_solidario
-sudo tar -xzf /var/backups/natal-solidario/uploads_DATA.tar.gz -C /var/www/natal-solidario/public/uploads
-sudo chown -R www-data:www-data /var/www/natal-solidario/public/uploads
-```
-Faça um teste de restauração uma vez antes do evento. A cópia do backup para fora do servidor ainda não está pronta: por enquanto, baixe os arquivos de vez em quando (`scp`).
-
-## 8. Onde ver erros (logs)
-- Site: `sudo tail -f /var/log/apache2/natal-solidario-error.log`
-- Serviços: `sudo journalctl -u apache2 -u mysql --since today`
-- Backup: `sudo tail /var/log/natal-solidario-backup.log`
-- HTTPS: `sudo certbot certificates`
-
-## 9. Dados pessoais (LGPD)
-O sistema guarda dados pessoais das famílias (nomes, documentos, telefones, endereços). Por isso:
-- o `/etc/natal-solidario.env` e os backups **não saem do servidor** (nem por WhatsApp/e-mail);
-- **nunca** use dados de demonstração em produção, nem dados reais em testes;
-- dê acesso ao sistema só a quem precisa, cada pessoa com sua própria conta;
-- combine com a escola quem é responsável pelos dados e quando apagá-los depois do evento.
+**Atualizar**: envie o ZIP novo, extraia por cima (sem apagar `.env`, `storage/` e `public/uploads/`) e rode de novo as tarefas de instalar e verificar.

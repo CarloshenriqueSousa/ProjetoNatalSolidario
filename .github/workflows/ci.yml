@@ -137,3 +137,63 @@ jobs:
             if ($falhas) { fwrite(STDERR, implode("\n", $falhas) . "\n"); exit(1); }
             echo "OK\n";
           '
+
+      # CA5.1, CA5.3, CA5.4 e CA5.7: backup só em PHP, restauração num banco novo, retenção de 14 dias e verificar.php.
+      - name: Backup, restauração, retenção e verificar.php
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -r '
+            require "core/bootstrap.php";
+            $agora = now();
+            // Texto com aspas, barra, quebra de linha e acento: confere o escape do backup.
+            Database::insert("turmas", ["nome" => "3º Ano \x27A\x27 \"x\" \\ barra\nlinha", "serie" => "3º ano", "curso" => "CI", "turno" => "Manhã", "lider_nome" => "Líder", "ativo" => 1, "criado_em" => $agora]);
+            for ($i = 1; $i <= 30; $i++) Database::insert("turmas", ["nome" => "Turma $i", "serie" => "1º ano", "curso" => "CI", "turno" => "Tarde", "lider_nome" => null, "ativo" => 1, "criado_em" => $agora]);
+          '
+          mkdir -p storage/backups public/uploads/ci
+          touch -d '20 days ago' storage/backups/db_2000-01-01_000000.sql.gz storage/backups/uploads_2000-01-01_000000.zip
+          touch -d '13 days ago' storage/backups/db_2000-01-02_000000.sql.gz
+          echo 'arquivo de teste' > public/uploads/ci/foto.txt
+
+          php database/backup.php
+          cat storage/logs/backup.log
+          test ! -e storage/backups/db_2000-01-01_000000.sql.gz
+          test ! -e storage/backups/uploads_2000-01-01_000000.zip
+          test -e storage/backups/db_2000-01-02_000000.sql.gz
+          ls storage/backups/*.tmp 2>/dev/null && { echo "sobrou .tmp"; exit 1; } || true
+          zip=$(ls storage/backups/uploads_*.zip)
+          php -r '$z = new ZipArchive(); $z->open($argv[1]); exit($z->numFiles === 1 && $z->getFromName("ci/foto.txt") === "arquivo de teste\n" ? 0 : 1);' "$zip"
+          db=$(ls -t storage/backups/db_*.sql.gz | head -1)
+
+          mysql -h127.0.0.1 -uroot -pci-root-descartavel -e 'CREATE DATABASE restaurado CHARACTER SET utf8mb4'
+          gunzip -c "$db" | mysql -h127.0.0.1 -uroot -pci-root-descartavel restaurado
+          php -r '
+            require "core/bootstrap.php";
+            $novo = new PDO("mysql:host=127.0.0.1;dbname=restaurado;charset=utf8mb4", "root", "ci-root-descartavel");
+            $tabelas = Database::pdo()->query("SHOW FULL TABLES WHERE Table_type = \x27BASE TABLE\x27")->fetchAll(PDO::FETCH_COLUMN);
+            $falhas = [];
+            foreach ($tabelas as $t) {
+                $a = (int) Database::value("SELECT COUNT(*) FROM `$t`");
+                $b = (int) $novo->query("SELECT COUNT(*) FROM `$t`")->fetchColumn();
+                echo "$t: $a / $b\n";
+                if ($a !== $b) $falhas[] = $t;
+            }
+            $nome = "SELECT nome FROM turmas ORDER BY id LIMIT 1";
+            if (Database::value($nome) !== $novo->query($nome)->fetchColumn()) $falhas[] = "texto com aspas/barra/quebra de linha";
+            if (count($tabelas) < 10 || (int) Database::value("SELECT COUNT(*) FROM turmas") !== 31) $falhas[] = "dados de teste ausentes";
+            if ($falhas) { fwrite(STDERR, "Diferenças: " . implode(", ", $falhas) . "\n"); exit(1); }
+            echo "OK: ", count($tabelas), " tabelas com a mesma contagem de linhas\n";
+          '
+
+          # verificar.php: ambiente certo (MySQL, .env 600, https, senha inicial apagada) dá OK e sai 0.
+          printf 'NS_APP_URL=https://natal.ci.invalid\nNS_APP_DEBUG=false\n' > .env
+          chmod 600 .env
+          NS_ADMIN_SENHA= php database/verificar.php
+          # Com a senha inicial ainda no ambiente e o diretor criado: ERRO e sai 1.
+          if php database/verificar.php > saida.txt 2>&1; then echo "verificar.php deveria sair 1"; exit 1; fi
+          cat saida.txt
+          grep -q 'ERRO apague a senha inicial do .env' saida.txt
+
+          # Nenhuma senha (do banco ou do diretor) aparece nos logs.
+          if grep -rn 'ci-descartavel' storage/logs/; then echo "senha no log"; exit 1; fi
+          echo "logs sem senha"

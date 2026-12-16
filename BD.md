@@ -13,7 +13,7 @@ existentes.
 2. Crie o banco e um usuário dedicado. No Linux, abra o cliente administrativo:
 
    ```bash
-   sudo mysql
+   mysql -u root -p
    ```
 
    Execute no prompt do MySQL, substituindo a senha de exemplo por uma senha
