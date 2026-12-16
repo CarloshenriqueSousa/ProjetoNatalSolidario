@@ -49,7 +49,7 @@ A instalação começa vazia (só o diretor, as configurações e as regras de p
 1. Copie o projeto para `/var/www/html/natal-solidario` (ou outra pasta servida pelo Apache).
 2. Crie um banco e um usuário MySQL dedicado:
    ```bash
-   sudo mysql
+   mysql -u root -p
    ```
    No prompt do MySQL, execute (substitua a senha por uma senha local forte):
    ```sql
@@ -59,11 +59,7 @@ A instalação começa vazia (só o diretor, as configurações e as regras de p
    EXIT;
    ```
 3. Crie o `.env` na raiz do projeto com `NS_APP_ENV=development`, `NS_DB_HOST=127.0.0.1`, `NS_DB_NAME=natal_solidario`, `NS_DB_USER=natal_app` e `NS_DB_PASS` com a mesma senha. Inclua também a conta do diretor (`NS_ADMIN_*`) e rode `php database/install.php`. O `.env` é ignorado pelo Git.
-4. Garanta que o Apache possa gravar em `public/uploads` (em Debian/Ubuntu, normalmente o usuário é `www-data`):
-   ```bash
-   sudo chown -R www-data:www-data public/uploads
-   sudo chmod 775 public/uploads
-   ```
+4. Garanta que o Apache possa gravar em `public/uploads` (em Debian/Ubuntu, normalmente o usuário é `www-data`): como administrador, rode `chown -R www-data:www-data public/uploads` e `chmod 775 public/uploads`.
 5. Acesse `http://localhost/natal-solidario/public/` (ajuste o endereço conforme a pasta configurada no Apache) e entre com a conta do diretor.
 
 ---
