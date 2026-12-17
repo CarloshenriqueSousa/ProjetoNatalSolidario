@@ -224,6 +224,10 @@ class FamiliasController extends Controller
                     Database::update('familias', $id, $data);
                     $n++;
                 }
+                // A cesta sai do estoque quando a entrega é marcada e volta se for desmarcada.
+                foreach (Database::all('SELECT e.id, e.nome, COALESCE(SUM(f.entregue),0) AS entregues FROM escolas e LEFT JOIN familias f ON f.escola_id = e.id GROUP BY e.id, e.nome') as $es) {
+                    Produto::sincronizarCestasEscola((int) $es['id'], $es['nome'], (int) $es['entregues']);
+                }
                 $excesso = Database::one(
                     'SELECT e.nome, e.cestas_destinadas, SUM(f.entregue) AS entregues FROM escolas e JOIN familias f ON f.escola_id = e.id
                      GROUP BY e.id, e.nome, e.cestas_destinadas HAVING SUM(f.entregue) > e.cestas_destinadas'
@@ -280,11 +284,11 @@ class FamiliasController extends Controller
             redirect('familias/escolas');
         }
         Database::transaction(function () use ($es) {
-            if ((int) $es['cestas_destinadas'] > 0) Produto::destinarCestas((int) $es['id'], $es['nome'], -(int) $es['cestas_destinadas']);
+            Produto::sincronizarCestasEscola((int) $es['id'], $es['nome'], 0);
             Database::run('DELETE FROM escolas WHERE id = :id', [':id' => $es['id']]);
         });
-        Audit::log('familias', 'excluiu_escola', (int) $es['id'], $es['nome'] . ' · ' . $es['cestas_destinadas'] . ' cesta(s) devolvida(s) ao estoque');
-        flash('success', 'Escola excluída e cestas devolvidas ao estoque.');
+        Audit::log('familias', 'excluiu_escola', (int) $es['id'], $es['nome']);
+        flash('success', 'Escola excluída.');
         redirect('familias/escolas');
     }
 
@@ -309,22 +313,14 @@ class FamiliasController extends Controller
             'comunidade_id' => $comunidadeId, 'nome' => input('nome'), 'endereco' => input('endereco'), 'contato_nome' => input('contato_nome'),
             'telefone' => $telefone, 'cestas_destinadas' => $cestas, 'observacoes' => input('observacoes'), 'ativo' => input('ativo') ? 1 : 0,
         ];
-        $delta = $cestas - (int) ($atual['cestas_destinadas'] ?? 0);
-        try {
-            $id = Database::transaction(function () use ($id, $data, $delta) {
-                if ($id) {
-                    Database::update('escolas', $id, $data);
-                } else {
-                    $id = Database::insert('escolas', $data + ['criado_em' => now()]);
-                }
-                if ($delta !== 0) Produto::destinarCestas($id, $data['nome'], $delta);
-                return $id;
-            });
-        } catch (RuntimeException $e) {
-            $this->fail([$e->getMessage()], 'familias/escolas');
+        // As cestas da escola são só a meta (separação); o estoque sai na entrega a cada família.
+        if ($id) {
+            Database::update('escolas', $id, $data);
+        } else {
+            $id = Database::insert('escolas', $data + ['criado_em' => now()]);
         }
-        Audit::log('familias', 'salvou_escola', $id, $data['nome'] . ' · ' . $cestas . ' cestas' . ($delta ? sprintf(' (%+d no estoque)', -$delta) : ''));
-        flash('success', $delta > 0 ? "Escola salva: $delta cesta(s) baixada(s) do estoque." : ($delta < 0 ? 'Escola salva: ' . -$delta . ' cesta(s) devolvida(s) ao estoque.' : 'Escola salva.'));
+        Audit::log('familias', 'salvou_escola', $id, $data['nome'] . ' · ' . $cestas . ' cestas separadas');
+        flash('success', 'Escola salva.');
         redirect('familias/escolas');
     }
 

@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '9';
+    public const SCHEMA_VERSION = '10';
 
     public static function createSchema(): void
     {
@@ -100,6 +100,15 @@ class Installer
             }
         }
         Rifa::migrarStatusAntigos();
+        // Escolas passam a só separar cestas: o estoque fica com a saída apenas das já entregues (o resto volta).
+        if (Settings::get('escolas_estoque_na_entrega') !== '1') {
+            Database::transaction(function () {
+                foreach (Database::all('SELECT e.id, e.nome, COALESCE(SUM(f.entregue),0) AS entregues FROM escolas e LEFT JOIN familias f ON f.escola_id = e.id GROUP BY e.id, e.nome') as $es) {
+                    Produto::sincronizarCestasEscola((int) $es['id'], $es['nome'], (int) $es['entregues']);
+                }
+                Settings::set('escolas_estoque_na_entrega', '1');
+            });
+        }
         Settings::set('schema_version', self::SCHEMA_VERSION);
     }
 
