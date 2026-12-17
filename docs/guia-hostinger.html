@@ -414,7 +414,7 @@ NS_MAIL_FROM=nao-responda@&lt;dominio&gt;</pre>
 <h2 id="p18">18. Problemas comuns</h2>
 <table>
   <tr><th style="width:32%">O que acontece</th><th>O que fazer</th></tr>
-  <tr><td>Aparece a página <b>"Sistema não instalado"</b></td><td>O instalador não rodou ou o <code>.env</code> está errado. Abra <code>storage/logs/install.log</code> e siga a tabela do passo 9.</td></tr>
+  <tr><td>Aparece a página <b>"Sistema não instalado"</b></td><td>A própria página diz o motivo. <b>"Não conseguiu se conectar ao banco"</b>: o <code>.env</code> não existe na pasta <code>natal-app</code> (cuidado com <code>.env.txt</code>) ou <code>NS_DB_NAME</code>, <code>NS_DB_USER</code> e <code>NS_DB_PASS</code> não batem com o passo 3 (com o prefixo <code>uXXXXXXX_</code>). <b>"As tabelas ainda não foram criadas"</b>: a tarefa de cron do passo 9 não rodou. <b>"A conta do diretor não foi criada"</b>: confira as linhas <code>NS_ADMIN_*</code> do <code>.env</code> e rode o passo 9 de novo. O detalhe técnico fica em <code>storage/logs/php-error.log</code> e <code>storage/logs/install.log</code>.</td></tr>
   <tr><td><b>Erro 500</b> (página em branco ou "erro interno")</td><td>Abra <code>storage/logs/php-error.log</code> no Gerenciador de Arquivos e mande as últimas linhas para quem cuida do sistema. Confira também o <code>verificar.log</code>.</td></tr>
   <tr><td><b>"Esqueci a senha" não chega</b></td><td>Confira <code>NS_MAIL_FROM</code> no <code>.env</code> (tem de ser um e-mail do domínio que existe) e a caixa de spam. Enquanto isso, o diretor gera o link em <b>Usuários</b> (passo 16).</td></tr>
   <tr><td><b>Site sem cadeado</b> ou aviso de "não seguro"</td><td>O SSL do subdomínio não está Ativo. Veja o passo 8.</td></tr>

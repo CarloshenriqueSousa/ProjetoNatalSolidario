@@ -101,6 +101,29 @@ class Database
         }
     }
 
+    /**
+     * Por que o sistema ainda não abre: null quando está pronto, senão um motivo curto e sem senhas
+     * ('conexao', 'tabelas' ou 'diretor'). O detalhe técnico vai para storage/logs/php-error.log.
+     */
+    public static function motivoNaoInstalado(): ?string
+    {
+        try {
+            self::pdo();
+        } catch (Throwable $e) {
+            error_log('Sistema não instalado: sem conexão com o banco ' . DB_DRIVER . ' (' . (DB_DRIVER === 'sqlite' ? DB_SQLITE : DB_USER . '@' . DB_HOST . ':' . DB_PORT . '/' . DB_NAME) . '): ' . $e->getMessage());
+            return 'conexao';
+        }
+        if (!self::isInstalled()) {
+            error_log('Sistema não instalado: o banco ' . DB_NAME . ' conecta, mas não tem as tabelas (database/install.php não rodou).');
+            return 'tabelas';
+        }
+        if (!self::value("SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin'")) {
+            error_log('Sistema não instalado: tabelas criadas, mas sem diretor (NS_ADMIN_* vazios ou inválidos no .env quando o install.php rodou).');
+            return 'diretor';
+        }
+        return null;
+    }
+
     /** Verifica se o banco já foi instalado. */
     public static function isInstalled(): bool
     {
