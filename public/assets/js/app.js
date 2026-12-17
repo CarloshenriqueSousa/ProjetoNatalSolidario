@@ -161,12 +161,23 @@
   });
 
   /* ---------- Mostrar/ocultar senha ---------- */
+  // Todo campo de senha ganha o botão do olho (o login já traz o seu no HTML).
+  $$('input[type=password]').forEach((inp) => {
+    if (inp.parentNode.querySelector('[data-pw-toggle]')) return;
+    const wrap = document.createElement('span');
+    wrap.className = 'pw-wrap';
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    wrap.insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-ghost btn-icon btn-xs pw-toggle" data-pw-toggle aria-label="Mostrar senha" title="Mostrar senha"><svg class="icon icon-sm"><use href="#i-eye"/></svg></button>');
+  });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pw-toggle]');
     if (!b) return;
     const inp = b.parentNode.querySelector('input');
     inp.type = inp.type === 'password' ? 'text' : 'password';
     b.querySelector('use').setAttribute('href', inp.type === 'password' ? '#i-eye' : '#i-eye-off');
+    b.setAttribute('aria-label', inp.type === 'password' ? 'Mostrar senha' : 'Ocultar senha');
+    b.title = b.getAttribute('aria-label');
   });
 
   /* ---------- Copiar ---------- */
