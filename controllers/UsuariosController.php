@@ -157,6 +157,41 @@ class UsuariosController extends Controller
         back();
     }
 
+    /** Colunas que guardam quem fez o registro: ao excluir a conta, o registro fica e perde só o autor. */
+    private const AUTORIA = [
+        'lotes_produtos' => ['usuario_id'], 'produtos' => ['usuario_id'], 'movimentacoes_estoque' => ['usuario_id'],
+        'lotes_rifas' => ['conferido_por', 'usuario_entrega_id', 'usuario_recebimento_id'], 'rifas_devolucoes' => ['usuario_id'],
+        'rifas_historico' => ['usuario_id'], 'patrocinios' => ['usuario_id'], 'financeiro' => ['usuario_id'], 'familias' => ['usuario_id'],
+        'lotes_estoque' => ['entregue_por', 'usuario_id'], 'metas_evento' => ['usuario_id'], 'pontuacao_ajustes' => ['usuario_id'],
+        'auditoria' => ['usuario_id'],
+    ];
+
+    /** Exclui a conta de vez (acesso, permissões e vínculos). Doações, rifas e lançamentos feitos por ela continuam no sistema. */
+    public function excluir(): void
+    {
+        Auth::require('usuarios', 'editar');
+        $this->post();
+        $id = input_int('id');
+        $u = Database::one('SELECT * FROM usuarios WHERE id = :id', [':id' => $id]);
+        if (!$u || $u['perfil'] === 'admin' || $id === Auth::id()) {
+            flash('error', 'Esta conta não pode ser excluída.');
+            redirect('usuarios');
+        }
+        if ($u['perfil'] === 'subadmin' && !Auth::isAdmin()) Auth::deny();
+        Database::transaction(function () use ($id) {
+            foreach (self::AUTORIA as $tabela => $colunas) {
+                foreach ($colunas as $c) Database::run("UPDATE $tabela SET $c = NULL WHERE $c = :u", [':u' => $id]);
+            }
+            foreach (['permissoes', 'usuario_turmas', 'senha_resets', 'notificacoes_lidas'] as $tabela) {
+                Database::run("DELETE FROM $tabela WHERE usuario_id = :u", [':u' => $id]);
+            }
+            Database::run('DELETE FROM usuarios WHERE id = :id', [':id' => $id]);
+        });
+        Audit::log('usuarios', 'excluiu_usuario', $id, $u['nome'] . ' · ' . $u['email'] . ' · ' . $u['perfil']);
+        flash('success', 'Conta de ' . $u['nome'] . ' excluída. Os registros feitos por ela continuam no sistema.');
+        redirect('usuarios');
+    }
+
     /** Diretor gera um link de redefinição de senha para enviar ao usuário. */
     public function linkSenha(): void
     {

@@ -54,6 +54,7 @@
               <?php endif; ?>
               <?php if ($u['perfil'] !== 'admin' && (int) $u['id'] !== Auth::id()): ?>
               <form method="post" action="<?= url('usuarios/status') ?>" style="display:inline" data-confirm="<?= $u['ativo'] ? 'Desativar o acesso deste usuário?' : 'Reativar o acesso deste usuário?' ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm" title="<?= $u['ativo'] ? 'Desativar' : 'Ativar' ?>"><?= icon($u['ativo'] ? 'ban' : 'refresh') ?></button></form>
+              <form method="post" action="<?= url('usuarios/excluir') ?>" style="display:inline" data-confirm="Excluir de vez a conta de <?= e($u['nome']) ?>? Ela perde o acesso e não pode ser recuperada. Doações, rifas e lançamentos feitos por ela continuam no sistema."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm" title="Excluir conta"><?= icon('trash') ?></button></form>
               <?php endif; ?>
             <?php endif; ?>
           </td>
