@@ -3,6 +3,7 @@
   <div><div class="eyebrow"><?= icon('home', 'icon-sm') ?> Entrega das cestas</div><h1>Famílias</h1><p>Famílias separadas por comunidade e pela escola que as atende. No dia da entrega, marque se a família veio e se a cesta foi entregue; as não entregues ficam com a escola.</p></div>
   <div class="page-actions">
     <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'familias', 'formato' => 'pdf']) ?>"><?= icon('download') ?> Lista (PDF)</a><?php endif; ?>
+    <a class="btn btn-secondary" href="<?= url('familias/fichas-todas') ?>" target="_blank" rel="noopener"><?= icon('printer') ?> Imprimir pulseiras</a>
     <?php if ($edit): ?><a class="btn btn-primary" href="<?= url('familias/form') ?>"><?= icon('plus') ?> Cadastrar família</a><?php endif; ?>
   </div>
 </div>

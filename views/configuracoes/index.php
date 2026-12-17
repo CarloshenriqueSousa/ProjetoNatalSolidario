@@ -93,3 +93,16 @@ $finCats = Financeiro::categorias(); ?>
     </div></div>
   </div>
 </form>
+<?php if (Auth::isAdmin()): ?>
+<section class="card mt-2">
+  <div class="card-head"><div><h3>Apagar todas as famílias</h3><p>Área de exclusão permanente</p></div><?= icon('alert-triangle', 'text-danger') ?></div>
+  <form method="post" action="<?= url('familias/apagar-todas') ?>">
+    <?= csrf_field() ?>
+    <div class="card-body form-grid">
+      <p class="small text-2 col-12">Remove todos os cadastros de famílias e integrantes. Escolas, comunidades, estoque e histórico de movimentações não serão apagados. A ação será bloqueada se houver alguma família marcada como entregue.</p>
+      <div class="field col-6"><label class="req">Digite APAGAR para confirmar</label><input type="text" name="confirmacao" autocomplete="off" required pattern="APAGAR"></div>
+      <div class="field col-6" style="align-self:end"><button class="btn btn-danger" type="submit"><?= icon('trash') ?> Apagar todas as famílias</button></div>
+    </div>
+  </form>
+</section>
+<?php endif; ?>

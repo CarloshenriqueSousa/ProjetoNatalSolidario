@@ -206,6 +206,25 @@ $semLogin = '';
 [$status, $loc] = $http('POST', ['r' => 'rifas/pagar'], ['id' => 1], $semLogin);
 $assert($status === 302 && str_contains($loc, 'r=login'), 'rifas/pagar sem login redireciona para o login');
 
+/* ---- Exclusão coletiva de famílias: diretor, confirmação e proteção das entregas ---- */
+$familiaExcluir = Database::insert('familias', [
+    'escola_id' => $escola, 'responsavel_nome' => 'Família para exclusão', 'entregue' => 1, 'ativo' => 1,
+    'criado_em' => now(), 'atualizado_em' => now(),
+]);
+Database::insert('familia_integrantes', ['familia_id' => $familiaExcluir, 'nome' => 'Integrante para exclusão', 'dependente' => 1]);
+[, , $configHtml] = $http('GET', ['r' => 'configuracoes'], [], $admin);
+$configCsrf = $csrf($configHtml);
+$quantidadeFamilias = (int) Database::value('SELECT COUNT(*) FROM familias');
+[$status] = $http('POST', ['r' => 'familias/apagar-todas'], ['_csrf' => $configCsrf, 'confirmacao' => 'APAGAR'], $sub);
+$assert($status === 403 && (int) Database::value('SELECT COUNT(*) FROM familias') === $quantidadeFamilias, 'exclusão coletiva de famílias é restrita ao diretor');
+[$status] = $http('POST', ['r' => 'familias/apagar-todas'], ['_csrf' => $configCsrf, 'confirmacao' => 'apagar'], $admin);
+$assert($status === 302 && (int) Database::value('SELECT COUNT(*) FROM familias') === $quantidadeFamilias, 'exclusão coletiva exige confirmação explícita');
+[$status] = $http('POST', ['r' => 'familias/apagar-todas'], ['_csrf' => $configCsrf, 'confirmacao' => 'APAGAR'], $admin);
+$assert($status === 302 && (int) Database::value('SELECT COUNT(*) FROM familias') === $quantidadeFamilias, 'exclusão coletiva bloqueia famílias com cesta entregue');
+Database::update('familias', $familiaExcluir, ['entregue' => 0]);
+[$status] = $http('POST', ['r' => 'familias/apagar-todas'], ['_csrf' => $configCsrf, 'confirmacao' => 'APAGAR'], $admin);
+$assert($status === 302 && (int) Database::value('SELECT COUNT(*) FROM familias') === 0 && (int) Database::value('SELECT COUNT(*) FROM familia_integrantes') === 0, 'exclusão coletiva remove famílias e integrantes quando não há entregas');
+
 proc_terminate($server);
 proc_close($server);
 

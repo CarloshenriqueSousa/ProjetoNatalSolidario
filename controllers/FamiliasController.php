@@ -45,7 +45,7 @@ class FamiliasController extends Controller
     public function fichas(): void
     {
         Auth::require('familias');
-        $fam = Database::one('SELECT f.*, t.ilha AS ilha_numero, t.nome AS ilha_turma FROM familias f LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
+        $fam = Database::one('SELECT f.*, t.ilha AS ilha_numero, t.nome AS ilha_turma, t.ilha_cor FROM familias f LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
         if (!$fam) redirect('familias');
         $integrantes = Database::all('SELECT * FROM familia_integrantes WHERE familia_id = :f ORDER BY dependente, id', [':f' => $fam['id']]) ?: [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Responsável']];
         $opc = [
@@ -56,6 +56,17 @@ class FamiliasController extends Controller
         if ($opc['quais'] === 'familia') $integrantes = [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Família']];
         View::render('familias/fichas', ['fam' => $fam, 'codigo' => self::codigo($fam), 'integrantes' => $integrantes, 'opc' => $opc,
             'auto' => (bool) input('auto'), 'novo' => (bool) input('novo')], '');
+    }
+
+    public function fichasTodas(): void
+    {
+        Auth::require('familias');
+        $familias = Database::all(
+            'SELECT f.*, e.nome AS escola_nome, t.ilha AS ilha_numero, t.ilha_cor
+             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id
+             ORDER BY t.ilha IS NULL, t.ilha, e.nome, f.responsavel_nome'
+        );
+        View::render('familias/fichas-todas', ['familias' => $familias], '');
     }
 
     /** Situação exibida para a família: [rótulo, tom]. */
@@ -194,7 +205,7 @@ class FamiliasController extends Controller
     public function ver(): void
     {
         Auth::require('familias');
-        $fam = Database::one('SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome, u.nome AS usuario_nome, t.ilha AS ilha_numero, t.nome AS ilha_turma FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN usuarios u ON u.id = f.usuario_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
+        $fam = Database::one('SELECT f.*, e.nome AS escola_nome, c.nome AS comunidade_nome, u.nome AS usuario_nome, t.ilha AS ilha_numero, t.nome AS ilha_turma, t.ilha_cor FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN usuarios u ON u.id = f.usuario_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
         if (!$fam) redirect('familias');
         $this->view('familias/ver', [
             'title' => $fam['responsavel_nome'], 'fam' => $fam,
@@ -265,6 +276,41 @@ class FamiliasController extends Controller
             flash('success', 'Cadastro excluído.');
         }
         redirect('familias');
+    }
+
+    public function apagarTodas(): void
+    {
+        Auth::requireAdmin();
+        $this->post();
+        if (strtoupper(trim((string) input('confirmacao'))) !== 'APAGAR') {
+            flash('error', 'Confirmação inválida. Digite APAGAR para excluir os cadastros.');
+            redirect('configuracoes');
+        }
+
+        try {
+            [$familias, $integrantes] = Database::transaction(static function (): array {
+                $entregues = (int) Database::value('SELECT COUNT(*) FROM familias WHERE entregue = 1');
+                if ($entregues) {
+                    throw new RuntimeException("A exclusão foi cancelada: há $entregues família(s) com cesta entregue. Mantenha esses registros para preservar a sincronização do estoque.");
+                }
+                $familias = (int) Database::value('SELECT COUNT(*) FROM familias');
+                $integrantes = (int) Database::value('SELECT COUNT(*) FROM familia_integrantes');
+                Database::run('DELETE FROM familia_integrantes');
+                Database::run('DELETE FROM familias');
+                return [$familias, $integrantes];
+            });
+        } catch (RuntimeException $e) {
+            flash('error', $e->getMessage());
+            redirect('configuracoes');
+        }
+
+        if ($familias) {
+            Audit::log('familias', 'excluiu_todas_as_familias', null, "$familias família(s) e $integrantes integrante(s) removidos.");
+            flash('success', "$familias família(s) e $integrantes integrante(s) excluídos.");
+        } else {
+            flash('info', 'Não havia famílias cadastradas para excluir.');
+        }
+        redirect('configuracoes');
     }
 
     public function escolas(): void

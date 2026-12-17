@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '11';
+    public const SCHEMA_VERSION = '12';
 
     public static function createSchema(): void
     {
@@ -79,7 +79,7 @@ class Installer
         self::ensureColumns('produtos', ['peso_kg' => 'DECIMAL(10,2) NULL']);
         if (Database::value('SELECT COUNT(*) FROM pontuacao_regras')) self::regraKgPadrao();
         // Turmas de 1º/2º ano vinculadas a um 3º ano; cada 3º ano tem uma ilha. Famílias ganham ilha e número na ilha (i1-001).
-        self::ensureColumns('turmas', ['vinculada_a' => 'INT NULL', 'ilha' => 'INT NULL']);
+        self::ensureColumns('turmas', ['vinculada_a' => 'INT NULL', 'ilha' => 'INT NULL', 'ilha_cor' => 'VARCHAR(7) NULL']);
         self::ensureColumns('familias', ['ilha_turma_id' => 'INT NULL', 'ilha_seq' => 'INT NULL']);
         // Nova cor padrão do site (rgb 53,135,74); quem escolheu outra cor mantém a sua.
         if (Settings::get('tema_cor') === '#0f6cbf') Settings::set('tema_cor', '#35874a');

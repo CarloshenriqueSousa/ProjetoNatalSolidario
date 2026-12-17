@@ -1,6 +1,6 @@
 <?php
 /** Fichas/pulseiras de identificação da família, prontas para imprimir. $opc: formato (pulseira|ficha), quais (integrantes|familia), parentesco. */
-$cor = valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#35874a';
+$cor = valid_hex_color((string) ($fam['ilha_cor'] ?? '')) ?? (valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#35874a');
 $evento = Settings::get('evento_nome', 'Natal Solidário') . ' ' . Settings::get('evento_ano', date('Y'));
 $link = fn(array $o) => url('familias/fichas', ['id' => $fam['id']] + $o + array_diff_key($opc, $o));
 ?><!doctype html>

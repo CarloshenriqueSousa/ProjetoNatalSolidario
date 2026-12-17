@@ -30,6 +30,7 @@ function schema_statements(string $driver): array
         lider_contato VARCHAR(120) NULL,
         vinculada_a INT NULL,
         ilha INT NULL,
+        ilha_cor VARCHAR(7) NULL,
         ativo INT NOT NULL DEFAULT 1,
         criado_em DATETIME NOT NULL";
 

@@ -68,6 +68,6 @@
     <div class="field col-2"><label>Parentesco</label><input type="text" name="integrantes[__i__][parentesco]" list="parentescos" data-parentesco></div>
     <div class="field col-2"><label>Sexo</label><select name="integrantes[__i__][sexo]" data-sexo><option value="">—</option><option value="M">Masculino</option><option value="F">Feminino</option></select></div>
     <div class="field col-2"><label>Idade</label><input type="number" min="0" max="120" name="integrantes[__i__][idade]"></div>
-    <div class="field col-2"><label>Dependente</label><label class="switch" style="height:40px"><input type="checkbox" name="integrantes[__i__][dependente]" value="1"><span class="track"></span></label></div>
+    <div class="field col-2"><label>Dependente</label><label class="switch" style="height:40px"><input type="checkbox" name="integrantes[__i__][dependente]" value="1" checked><span class="track"></span></label></div>
   </div>
 </template>

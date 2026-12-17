@@ -93,6 +93,7 @@ class TurmasController extends Controller
         $terceiro = self::terceiroAno($data);
         $ilhaRaw = trim((string) input('ilha', ''));
         $data['ilha'] = $terceiro && $ilhaRaw !== '' ? (int) $ilhaRaw : null;
+        $data['ilha_cor'] = $terceiro && $data['ilha'] ? valid_hex_color((string) input('ilha_cor', '')) : null;
         if ($data['ilha'] !== null && ($data['ilha'] < 1 || !ctype_digit($ilhaRaw))) $this->fail(['O número da ilha deve ser um número inteiro maior que zero.'], 'turmas');
         if ($data['ilha'] !== null && Database::value('SELECT COUNT(*) FROM turmas WHERE ilha = :i AND id <> :id', [':i' => $data['ilha'], ':id' => $id])) {
             $this->fail(["A ilha {$data['ilha']} já pertence a outra turma de 3º ano."], 'turmas');

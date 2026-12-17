@@ -38,7 +38,7 @@
           <td class="actions">
             <a class="btn btn-ghost btn-icon btn-sm" href="<?= url('turmas/ver', ['id' => $t['id']]) ?>" title="Detalhes"><?= icon('eye') ?></a>
             <?php if ($edit): ?>
-              <button class="btn btn-ghost btn-icon btn-sm" title="Editar" data-open="#modal-turma" data-fill='<?= e(json_encode(array_intersect_key($t, array_flip(['id', 'nome', 'serie', 'curso', 'turno', 'lider_nome', 'lider_contato', 'ilha'])) + ['ilha_de' => $t['vinculada_a'] ?? ''] + ['vinculadas[]' => array_column($vinc[$t['id']]['turmas'] ?? [], 'id')])) ?>'><?= icon('edit') ?></button>
+              <button class="btn btn-ghost btn-icon btn-sm" title="Editar" data-open="#modal-turma" data-fill='<?= e(json_encode(array_intersect_key($t, array_flip(['id', 'nome', 'serie', 'curso', 'turno', 'lider_nome', 'lider_contato', 'ilha', 'ilha_cor'])) + ['ilha_de' => $t['vinculada_a'] ?? ''] + ['vinculadas[]' => array_column($vinc[$t['id']]['turmas'] ?? [], 'id')])) ?>'><?= icon('edit') ?></button>
               <form method="post" action="<?= url('turmas/status') ?>" style="display:inline" data-confirm="<?= $t['ativo'] ? 'Desativar esta turma? Os dados serão mantidos.' : 'Reativar esta turma?' ?>">
                 <?= csrf_field() ?><input type="hidden" name="id" value="<?= $t['id'] ?>">
                 <button class="btn btn-ghost btn-icon btn-sm" title="<?= $t['ativo'] ? 'Desativar' : 'Reativar' ?>"><?= icon($t['ativo'] ? 'ban' : 'refresh') ?></button>
@@ -68,6 +68,7 @@
       <div class="field col-6"><label>Líder da turma</label><input type="text" name="lider_nome"></div>
       <div class="field col-6"><label>Contato do líder</label><input type="text" name="lider_contato" placeholder="Telefone ou e-mail"></div>
       <div class="field col-4" data-show-when="serie=3º ano"><label>Número da ilha</label><input type="number" name="ilha" min="1" placeholder="Ex.: 1"><span class="hint">Famílias desta ilha: i1-001, i1-002…</span></div>
+      <div class="field col-4" data-show-when="serie=3º ano"><label>Cor da ilha</label><input type="color" name="ilha_cor" value="#35874a"><span class="hint">Usada nas pulseiras e identificações.</span></div>
       <div class="field col-8" data-show-when="serie=3º ano"><label>Turmas integrantes desta ilha (1º e 2º ano)</label>
         <div class="row" style="flex-wrap:wrap;gap:6px 16px"><?php foreach ($turmas as $o): if (TurmasController::terceiroAno($o)) continue; ?><label class="check small"><input type="checkbox" name="vinculadas[]" value="<?= $o['id'] ?>"> <?= e($o['nome']) ?></label><?php endforeach; ?></div>
         <span class="hint">Marque quantas turmas de 1º e 2º ano quiser. Também dá para escolher a ilha no cadastro de cada turma de 1º/2º ano.</span></div>
