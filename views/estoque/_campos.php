@@ -15,8 +15,11 @@ $select = function (string $name, array $opts, string $label) use ($nm, $p): str
     return $h . '</select></div>';
 };
 ?>
-<?php if ($h = $open('cesta|brinquedo|kit', 'col-8')): ?><?= $h ?>
-  <label>Descrição</label><input type="text" name="<?= $nm('descricao') ?>" value="<?= $v('descricao') ?>" placeholder="Ex.: Cesta básica, Kit de higiene, Boneca…"></div>
+<?php if ($h = $open('cesta|brinquedo|kit|alimento', 'col-8')): ?><?= $h ?>
+  <label>Descrição</label><input type="text" name="<?= $nm('descricao') ?>" value="<?= $v('descricao') ?>" placeholder="Ex.: Cesta básica, Kit de higiene, Boneca, Arroz…"></div>
+<?php endif; ?>
+<?php if ($h = $open(implode('|', Produto::POR_KG), 'col-4')): ?><?= $h ?>
+  <label class="req">Peso total (kg)</label><input type="text" inputmode="decimal" name="<?= $nm('peso_kg') ?>" value="<?= isset($p['peso_kg']) && is_numeric($p['peso_kg']) ? e(number_format((float) $p['peso_kg'], 2, ',', '')) : $v('peso_kg') ?>" placeholder="Ex.: 10 ou 12,5"><span class="hint">Peso de todos os pacotes deste item. A quantidade é o número de pacotes.</span></div>
 <?php endif; ?>
 <?php if ($h = $open('cesta', 'col-4')): ?><?= $h ?>
   <label class="req">Validade</label><input type="date" name="<?= $nm('validade') ?>" value="<?= $v('validade') ?>"></div>

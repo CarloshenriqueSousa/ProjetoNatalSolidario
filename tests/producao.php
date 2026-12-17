@@ -125,7 +125,7 @@ foreach (['turmas', 'produtos', 'lotes_rifas', 'familias', 'financeiro', 'metas'
     $assert($countIn($novo, "SELECT COUNT(*) FROM $tabela") === 0, "instalação nova: 0 registros em $tabela");
 }
 $assert($countIn($novo, 'SELECT COUNT(*) FROM usuarios') === 1 && $countIn($novo, "SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin' AND email = 'novo@teste.local'") === 1, 'instalação nova: 1 usuário, o diretor do .env');
-$assert($countIn($novo, 'SELECT COUNT(*) FROM pontuacao_regras') === 9, 'instalação nova: as 9 regras de pontuação');
+$assert($countIn($novo, 'SELECT COUNT(*) FROM pontuacao_regras WHERE ativo = 1') === 9 && $countIn($novo, "SELECT COUNT(*) FROM pontuacao_regras WHERE tipo = 'doacao_kg' AND ativo = 0") === 1, 'instalação nova: as 9 regras de pontuação ativas e a de alimentos por kg desligada');
 $cfg = (new PDO('sqlite:' . $novo))->query("SELECT chave, valor FROM configuracoes WHERE chave IN ('escola_nome', 'evento_ano')")->fetchAll(PDO::FETCH_KEY_PAIR);
 $assert(($cfg['escola_nome'] ?? null) === 'Escola Teste Nova' && ($cfg['evento_ano'] ?? null) === date('Y'), 'instalação nova: escola_nome = NS_ESCOLA_NOME e evento_ano = ano corrente');
 $semEscola = $testDirectory . '/sem-escola.sqlite';

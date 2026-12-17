@@ -171,8 +171,17 @@ class EstoqueController extends Controller
         $desc = trim((string) ($it['descricao'] ?? ''));
         if ($desc === '' && $qtd === 0 && trim((string) ($it['genero'] ?? '')) === '') return null; // linha vazia
 
-        $row = ['descricao' => mb_substr($desc, 0, 160), 'quantidade' => $qtd, 'genero' => null, 'faixa_etaria' => null, 'estado' => null, 'validade' => null];
+        $row = ['descricao' => mb_substr($desc, 0, 160), 'quantidade' => $qtd, 'genero' => null, 'faixa_etaria' => null, 'estado' => null, 'validade' => null, 'peso_kg' => null];
         if ($qtd <= 0) $errors[] = "Item $n: a quantidade deve ser maior que zero.";
+
+        if (in_array($cat, Produto::POR_KG, true)) {
+            if ($row['descricao'] === '') $errors[] = "Item $n: informe o alimento (ex.: Arroz).";
+            $pesoRaw = trim((string) ($it['peso_kg'] ?? ''));
+            $peso = $pesoRaw === '' ? null : parse_money_cents($pesoRaw);
+            if ($peso === null || $peso <= 0 || $peso > 99999999) $errors[] = "Item $n: informe o peso total em kg (ex.: 10 ou 12,5).";
+            else $row['peso_kg'] = money_from_cents($peso);
+            return $row;
+        }
 
         if ($cat === 'cesta') {
             if ($row['descricao'] === '') $row['descricao'] = 'Cesta básica';
@@ -262,7 +271,7 @@ class EstoqueController extends Controller
                     'lote_id' => $loteId, 'turma_id' => $turmaId, 'categoria' => $cat, 'descricao' => $it['descricao'],
                     'faixa_etaria' => $it['faixa_etaria'], 'genero' => $it['genero'], 'estado' => $it['estado'],
                     'quantidade_inicial' => $it['quantidade'], 'quantidade' => $it['quantidade'],
-                    'validade' => $it['validade'], 'usuario_id' => Auth::id(), 'criado_em' => now(),
+                    'validade' => $it['validade'], 'peso_kg' => $it['peso_kg'], 'usuario_id' => Auth::id(), 'criado_em' => now(),
                 ]);
                 Database::insert('movimentacoes_estoque', ['produto_id' => $pid, 'tipo' => 'entrada', 'quantidade' => $it['quantidade'], 'motivo' => 'Cadastro do lote', 'usuario_id' => Auth::id(), 'criado_em' => now()]);
             }
@@ -303,9 +312,9 @@ class EstoqueController extends Controller
         $delta = $novaInicial - (int) $p['quantidade_inicial'];
         Database::transaction(function () use ($p, $row, $novaInicial, $delta) {
             Database::run(
-                'UPDATE produtos SET descricao = :d, faixa_etaria = :f, genero = :g, estado = :e, validade = :v,
+                'UPDATE produtos SET descricao = :d, faixa_etaria = :f, genero = :g, estado = :e, validade = :v, peso_kg = :kg,
                         quantidade_inicial = :qi, quantidade = quantidade + :delta, atualizado_em = :n WHERE id = :id',
-                [':d' => $row['descricao'], ':f' => $row['faixa_etaria'], ':g' => $row['genero'], ':e' => $row['estado'], ':v' => $row['validade'],
+                [':d' => $row['descricao'], ':f' => $row['faixa_etaria'], ':g' => $row['genero'], ':e' => $row['estado'], ':v' => $row['validade'], ':kg' => $row['peso_kg'],
                  ':qi' => $novaInicial, ':delta' => $delta, ':n' => now(), ':id' => $p['id']]
             );
             if ($delta !== 0) {

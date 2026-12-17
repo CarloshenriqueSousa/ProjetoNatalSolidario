@@ -11,7 +11,7 @@
 
 <div class="kpis">
   <?= kpi('Recebido', num($p['quantidade_inicial']), 'arrow-down', 'info') ?>
-  <?= kpi('Saldo em estoque', num($p['quantidade']), 'box', 'success') ?>
+  <?= kpi('Saldo em estoque', num($p['quantidade']), 'box', 'success', ($kg = Produto::kgSaldo($p)) !== null ? Produto::kgFmt($kg) . ' de ' . Produto::kgFmt((float) $p['peso_kg']) : '') ?>
   <?= kpi('Destinado', num($p['quantidade_inicial'] - $p['quantidade']), 'arrow-up', 'violet') ?>
   <?= kpi('Validade', $p['validade'] ? br_date($p['validade']) : '—', 'calendar', Produto::situacaoValidade($p['validade']) === 'vencido' ? 'danger' : 'warning', $p['validade'] ? strip_tags(Produto::validadeBadge($p['validade'])) : 'Não se aplica') ?>
 </div>
