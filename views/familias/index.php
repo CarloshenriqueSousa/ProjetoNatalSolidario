@@ -10,9 +10,9 @@
 
 <div class="kpis">
   <?= kpi('Famílias cadastradas', num($tot['total']), 'home', '', num($pessoas) . ' pessoas') ?>
-  <?= kpi('Cestas destinadas', num($tot['destinadas']), 'package', 'info', 'às escolas') ?>
+  <?= kpi('Cestas separadas', num($tot['destinadas']), 'package', 'info', 'meta das escolas') ?>
   <?= kpi('Cestas entregues', num($tot['entregues']), 'check-circle', 'success', num($tot['compareceram']) . ' família(s) vieram') ?>
-  <?= kpi('Com as escolas', num($comEscola), 'school', 'warning', 'para entregar depois') ?>
+  <?= kpi('A entregar', num($comEscola), 'school', 'warning', 'separadas e ainda não entregues') ?>
 </div>
 
 <div class="card">

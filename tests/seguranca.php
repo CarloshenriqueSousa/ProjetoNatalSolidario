@@ -214,7 +214,7 @@ Database::pdo()->exec('DROP TABLE login_tentativas');
 Settings::set('schema_version', '8');
 Installer::migrate();
 Installer::migrate(true);
-$assert(Settings::get('schema_version') === '9' && (int) Database::value("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'login_tentativas'") === 1, 'migração cria login_tentativas num banco antigo e é idempotente');
+$assert(Settings::get('schema_version') === Installer::SCHEMA_VERSION && (int) Database::value("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'login_tentativas'") === 1, 'migração cria login_tentativas num banco antigo e é idempotente');
 
 printf("\n%d passed, %d failed\n", $passed, $failed);
 exit($failed === 0 ? 0 : 1);
