@@ -2,7 +2,7 @@
   <div>
     <a href="<?= url('turmas') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Turmas</a>
     <h1 class="mt-1"><?= e($turma['nome']) ?> <?= $turma['ativo'] ? '' : badge('Inativa', 'muted') ?></h1>
-    <p><?= e(implode(' · ', array_filter([$turma['serie'], $turma['curso'], $turma['turno']]))) ?> <?= $turma['lider_nome'] ? '· Líder: <b>' . e($turma['lider_nome']) . '</b>' : '' ?></p>
+    <p><?= e(implode(' · ', array_filter([$turma['serie'], $turma['curso'], $turma['turno']]))) ?> <?= $turma['lider_nome'] ? '· Líder: <b>' . e($turma['lider_nome']) . '</b>' : '' ?><?= $ilhaDe ? ' · Integrante da ' . ($ilhaDe['ilha'] ? '<b>Ilha ' . (int) $ilhaDe['ilha'] . '</b> (' . e($ilhaDe['nome']) . ')' : 'turma <b>' . e($ilhaDe['nome']) . '</b>') : '' ?></p>
   </div>
   <div class="page-actions">
     <a class="btn btn-secondary" href="<?= url('estoque', ['turma_id' => $turma['id']]) ?>"><?= icon('box') ?> Produtos</a>
