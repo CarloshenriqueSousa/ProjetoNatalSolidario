@@ -164,9 +164,9 @@ class AuthController extends Controller
     }
 
     /** Chamado pelo public/index.php sem banco ou sem diretor: a instalação é só pela CLI (database/install.php), em qualquer ambiente. */
-    public function instalar(): void
+    public function instalar(string $motivo = 'tabelas'): void
     {
         http_response_code(503);
-        View::render('errors/nao-instalado', [], '');
+        View::render('errors/nao-instalado', ['motivo' => $motivo], '');
     }
 }
