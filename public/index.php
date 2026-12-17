@@ -107,8 +107,8 @@ $routes = [
 
 try {
     // Sem banco ou sem diretor: aviso de não instalado (a instalação é pela CLI)
-    if (!Database::isInstalled() || !Database::value("SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin'")) {
-        (new AuthController())->instalar();
+    if (($motivo = Database::motivoNaoInstalado()) !== null) {
+        (new AuthController())->instalar($motivo);
         exit;
     }
     Installer::migrate();

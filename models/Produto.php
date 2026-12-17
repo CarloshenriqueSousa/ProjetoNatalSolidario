@@ -179,6 +179,20 @@ class Produto
     }
 
     /**
+     * Deixa no estoque, como saída para a escola, exatamente $alvo cestas (as entregues às suas famílias):
+     * baixa o que falta ou devolve o que sobra. A escola em si só separa (meta); o estoque sai na entrega.
+     * Deve ser chamado dentro de Database::transaction().
+     */
+    public static function sincronizarCestasEscola(int $escolaId, string $escolaNome, int $alvo): void
+    {
+        $liquido = (int) Database::value(
+            "SELECT COALESCE(SUM(CASE WHEN tipo = 'saida' THEN quantidade ELSE -quantidade END),0) FROM movimentacoes_estoque WHERE escola_id = :e",
+            [':e' => $escolaId]
+        );
+        if ($alvo !== $liquido) self::destinarCestas($escolaId, $escolaNome, $alvo - $liquido);
+    }
+
+    /**
      * Ajusta as cestas destinadas a uma escola: delta > 0 dá baixa no estoque
      * (validade mais próxima primeiro); delta < 0 devolve as últimas baixas daquela escola.
      * Deve ser chamado dentro de Database::transaction().

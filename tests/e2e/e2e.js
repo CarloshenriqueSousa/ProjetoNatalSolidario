@@ -205,7 +205,7 @@ async function rastrear(page, nome, inicio, max = 120) {
     const t = await enviar(admin, 'familias/salvar-escola', { nome: 'Escola E2E', cestas_destinadas: '2', ativo: 1 });
     const eid = sql("SELECT id FROM escolas WHERE nome = 'Escola E2E'");
     const depois = Number(sql("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE categoria = 'cesta'"));
-    ok(eid && antes - depois === 2, 'escola com 2 cestas dá baixa de 2 no estoque', `${antes}→${depois} | ${t}`);
+    ok(eid && antes === depois, 'escola com 2 cestas só separa: o estoque não muda no cadastro', `${antes}→${depois} | ${t}`);
     for (const nome of ['Família E2E Um', 'Família E2E Dois']) {
       await admin.goto(U('familias/form'));
       if (!(await admin.locator('[data-row] input[name$="[nome]"]:visible').count())) await admin.click('[data-add-row]');
@@ -219,6 +219,8 @@ async function rastrear(page, nome, inicio, max = 120) {
     await admin.check(`input[name="compareceu[${f1}]"]`); await admin.check(`input[name="entregue[${f1}]"]`);
     await Promise.all([admin.waitForNavigation(), admin.$eval(`input[name="entregue[${f1}]"]`, (i) => HTMLFormElement.prototype.submit.call(i.form))]);
     ok(sql(`SELECT entregue FROM familias WHERE id = ${f1}`) === '1', 'marca a entrega da cesta à família', await toasts(admin));
+    const aposEntrega = Number(sql("SELECT COALESCE(SUM(quantidade),0) FROM produtos WHERE categoria = 'cesta'"));
+    ok(depois - aposEntrega === 1, 'a entrega marcada tira 1 cesta do estoque', `${depois}→${aposEntrega}`);
     await admin.goto(U('familias/ver', `&id=${f2}`));
     await enviar(admin, 'familias/excluir', { id: f2 });
     ok(sql(`SELECT COUNT(*) FROM familias WHERE id = ${f2}`) === '0' && sql(`SELECT COUNT(*) FROM familia_integrantes WHERE familia_id = ${f2}`) === '0', 'excluir família apaga também os integrantes');
