@@ -27,6 +27,7 @@ $routes = [
     'usuarios/salvar'       => ['UsuariosController', 'salvar'],
     'usuarios/status'       => ['UsuariosController', 'status'],
     'usuarios/link-senha'   => ['UsuariosController', 'linkSenha'],
+    'usuarios/excluir'      => ['UsuariosController', 'excluir'],
 
     'estoque'               => ['EstoqueController', 'index'],
     'estoque/registros'     => ['EstoqueController', 'registros'],
