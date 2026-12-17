@@ -33,7 +33,7 @@
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="estoque">
     <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar produto ou lote… (Enter)" data-table-search="#tbl-prod"></div>
-    <?php if (!$scoped || Auth::role() === 'organizador'): ?><select name="turma_id"><?php if (!$scoped): ?><option value="">Escola toda</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+    <?php if (!$scoped || Auth::variasTurmas()): ?><select name="turma_id"><?php if (!$scoped): ?><option value="">Escola toda</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
     <select name="categoria"><option value="">Todas as categorias</option><?php foreach (Produto::categorias() as $k => $c): ?><option value="<?= $k ?>" <?= selected($f['categoria'], $k) ?>><?= e($c[0]) ?></option><?php endforeach; ?></select>
     <select name="validade"><option value="">Qualquer validade</option><option value="proximo" <?= selected($f['validade'], 'proximo') ?>>Cestas básicas a vencer</option><option value="vencido" <?= selected($f['validade'], 'vencido') ?>>Vencidos</option></select>
     <label class="check small"><input type="checkbox" name="em_estoque" value="1" <?= checked($f['em_estoque']) ?>> Só com saldo</label>
