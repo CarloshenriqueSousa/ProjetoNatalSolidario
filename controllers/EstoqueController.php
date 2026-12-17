@@ -159,7 +159,8 @@ class EstoqueController extends Controller
         $this->view('estoque/novo', [
             'title'  => 'Registrar doação',
             'turmas' => $this->turmas(),
-            'turmaFixa' => Auth::isScoped() ? Database::one('SELECT id, nome FROM turmas WHERE id = :id', [':id' => Auth::scopeTurma()]) : null,
+            // Quem cuida de várias salas escolhe a turma que doou (começa em "Selecione…"); a pontuação vai para ela.
+            'turmaFixa' => Auth::isScoped() && !Auth::variasTurmas() ? Database::one('SELECT id, nome FROM turmas WHERE id = :id', [':id' => Auth::scopeTurma()]) : null,
         ]);
     }
 
@@ -228,10 +229,18 @@ class EstoqueController extends Controller
     {
         Auth::require('estoque', 'editar');
         $this->post();
-        $turmaId = Auth::isScoped() ? Auth::scopeTurma() : input_int('turma_id');
-        $cat = (string) input('categoria');
         $errors = [];
-        if (!$turmaId || !Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => $turmaId])) $errors[] = 'Selecione a turma.';
+        if (Auth::isScoped() && !Auth::variasTurmas()) {
+            $turmaId = Auth::scopeTurma();
+        } else {
+            $turmaId = input_int('turma_id');
+            if ($turmaId && !Auth::podeVerTurma($turmaId)) {
+                $errors[] = 'Você só pode registrar doações das turmas sob sua responsabilidade.';
+                $turmaId = 0;
+            }
+        }
+        $cat = (string) input('categoria');
+        if (!$errors && (!$turmaId || !Database::value('SELECT COUNT(*) FROM turmas WHERE id = :id', [':id' => $turmaId]))) $errors[] = 'Selecione a turma.';
         if (!isset(Produto::categorias()[$cat])) $errors[] = 'Selecione a categoria da doação.';
         $itens = [];
         foreach ($errors ? [] : array_values((array) ($_POST['itens'] ?? [])) as $i => $it) {

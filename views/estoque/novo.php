@@ -14,7 +14,7 @@
         <div class="form-grid mb-2">
           <div class="field col-6"><label class="req">Turma</label>
             <?php if ($turmaFixa): ?><input type="text" value="<?= e($turmaFixa['nome']) ?>" readonly><input type="hidden" name="turma_id" value="<?= $turmaFixa['id'] ?>">
-            <?php else: ?><select name="turma_id" required><option value="">Selecione…</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected(old('turma_id'), $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+            <?php else: ?><select name="turma_id" required><option value="">Selecione…</option><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected(old('turma_id'), $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php if (Auth::variasTurmas()): ?><span class="hint">Escolha a sala que fez a doação: os pontos vão para ela.</span><?php endif; ?><?php endif; ?>
           </div>
         </div>
         <div class="choice-grid">
