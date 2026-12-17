@@ -138,15 +138,26 @@ class Auth
         if (!self::isScoped()) return null;
         if (self::$turmas === null) {
             // Conta de 3º ano: a própria turma, as salas escolhidas na conta e as turmas vinculadas ao 3º ano (em Turmas).
-            self::$turmas = self::role() === 'organizador'
-                ? array_values(array_unique(array_merge(
-                    array_filter([(int) (self::user()['turma_id'] ?? 0)]),
+            // Responsável de Coleta: o próprio 3º ano e as turmas de 1º/2º ano vinculadas a ele (em Turmas).
+            $propria = (int) (self::user()['turma_id'] ?? 0);
+            $vinculadas = fn() => array_map('intval', array_column(Database::all('SELECT id FROM turmas WHERE vinculada_a = :t ORDER BY nome', [':t' => $propria]), 'id'));
+            self::$turmas = match (self::role()) {
+                'organizador' => array_values(array_unique(array_merge(
+                    array_filter([$propria]),
                     array_map('intval', array_column(Database::all('SELECT turma_id FROM usuario_turmas WHERE usuario_id = :u ORDER BY turma_id', [':u' => self::id()]), 'turma_id')),
-                    array_map('intval', array_column(Database::all('SELECT id FROM turmas WHERE vinculada_a = :t ORDER BY id', [':t' => (int) (self::user()['turma_id'] ?? 0)]), 'id'))
-                )))
-                : array_filter([(int) (self::user()['turma_id'] ?? 0)]);
+                    $propria ? $vinculadas() : []
+                ))),
+                'coleta' => $propria ? array_values(array_unique(array_merge([$propria], $vinculadas()))) : [],
+                default => array_filter([$propria]),
+            };
         }
         return self::$turmas;
+    }
+
+    /** Perfil restrito que trabalha com mais de uma turma (escolhe a turma nos filtros e no registro). */
+    public static function variasTurmas(): bool
+    {
+        return in_array(self::role(), ['organizador', 'coleta'], true) && count(self::turmas() ?? []) > 1;
     }
 
     public static function podeVerTurma(int $turmaId): bool

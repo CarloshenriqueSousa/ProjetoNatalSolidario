@@ -53,7 +53,7 @@ class DashboardController extends Controller
         Auth::require('dashboard');
         Rifa::sincronizarStatus();
 
-        if (Auth::role() === 'organizador') {
+        if (Auth::role() === 'organizador' || Auth::variasTurmas()) {
             $this->organizador();
             return;
         }

@@ -57,7 +57,7 @@ $oQueFazer = function (array $l): string {
   <form class="table-toolbar" method="get" data-autosubmit>
     <input type="hidden" name="r" value="rifas">
     <div class="input-icon search"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Buscar lote, turma ou líder…" data-table-search="#tbl-rifas"></div>
-    <?php if (!$scoped || Auth::role() === 'organizador'): ?><select name="turma_id"><?php if (!$scoped): ?><option value="">Todas as turmas</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
+    <?php if (!$scoped || Auth::variasTurmas()): ?><select name="turma_id"><?php if (!$scoped): ?><option value="">Todas as turmas</option><?php endif; ?><?php foreach ($turmas as $t): ?><option value="<?= $t['id'] ?>" <?= selected($f['turma_id'], $t['id']) ?>><?= e($t['nome']) ?></option><?php endforeach; ?></select><?php endif; ?>
     <select name="status"><option value="">Todas as situações</option><?php foreach (Rifa::STATUS as $k => $s): ?><option value="<?= $k ?>" <?= selected($f['status'], $k) ?>><?= e($s[0]) ?></option><?php endforeach; ?></select>
   </form>
   <div class="table-wrap">
