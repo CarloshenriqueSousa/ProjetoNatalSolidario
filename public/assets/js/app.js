@@ -180,6 +180,17 @@
     b.title = b.getAttribute('aria-label');
   });
 
+  /* ---------- Lotes por kg: o peso estimado acompanha a quantidade até a pessoa digitar o peso ---------- */
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.name === 'peso_kg') { t.dataset.manual = '1'; return; }
+    if (!t.dataset.kgUnidade) return;
+    const peso = t.form && t.form.querySelector('input[name=peso_kg]');
+    if (!peso || peso.dataset.manual) return;
+    const kg = (parseInt(t.value, 10) || 0) * parseFloat(t.dataset.kgUnidade);
+    peso.value = kg > 0 ? kg.toFixed(2).replace('.', ',') : '';
+  });
+
   /* ---------- Copiar ---------- */
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-copy]');

@@ -109,6 +109,7 @@ function schema_statements(string $driver): array
         quantidade_inicial INT NOT NULL DEFAULT 0,
         quantidade INT NOT NULL DEFAULT 0,
         validade DATE NULL,
+        peso_kg DECIMAL(10,2) NULL,
         usuario_id INT NULL REFERENCES usuarios(id) ON DELETE SET NULL,
         criado_em DATETIME NOT NULL,
         atualizado_em DATETIME NULL";

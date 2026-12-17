@@ -13,7 +13,7 @@
       <tbody>
       <?php foreach ($produtos as $p): ?>
         <tr><td class="cell-title"><?= e($p['descricao']) ?></td><td class="text-2"><?= e(Produto::detalhe($p) ?: '—') ?></td>
-          <td><?= Produto::validadeBadge($p['validade']) ?></td><td class="num"><?= num($p['quantidade_inicial']) ?></td><td class="num strong"><?= num($p['quantidade']) ?></td>
+          <td><?= Produto::validadeBadge($p['validade']) ?></td><td class="num"><?= num($p['quantidade_inicial']) ?></td><td class="num strong"><?= num($p['quantidade']) ?><?php if (($kg = Produto::kgSaldo($p)) !== null): ?><div class="cell-sub"><?= Produto::kgFmt($kg) ?></div><?php endif; ?></td>
           <td class="actions">
             <?php if ($mov): ?><button class="btn btn-ghost btn-icon btn-sm" title="Entrada/Saída" data-open="#modal-mov" data-fill='<?= e(json_encode(['produto_id' => $p['id'], 'nome' => $p['descricao'] . ' — saldo ' . $p['quantidade']])) ?>'><?= icon('swap') ?></button><?php endif; ?>
             <a class="btn btn-ghost btn-icon btn-sm" href="<?= url('estoque/produto', ['id' => $p['id']]) ?>"><?= icon('eye') ?></a></td></tr>
