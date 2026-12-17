@@ -9,7 +9,34 @@ class Produto
         'cesta'     => ['Cestas básicas', 'package', '#16a34a'],
         'roupa'     => ['Roupas', 'shirt', '#2563eb'],
         'brinquedo' => ['Brinquedos', 'gift', '#d97706'],
+        'alimento'  => ['Alimentos avulsos', 'box', '#b45309'],
     ];
+    /** Categorias registradas em pacotes + peso total (kg). */
+    public const POR_KG = ['alimento'];
+
+    /** Peso (kg) ainda em estoque de um produto por kg: o peso registrado, proporcional ao saldo. Null se não for por kg. */
+    public static function kgSaldo(array $p): ?float
+    {
+        if (($p['peso_kg'] ?? null) === null || (int) ($p['quantidade_inicial'] ?? 0) <= 0) return null;
+        return round((float) $p['peso_kg'] * (int) $p['quantidade'] / (int) $p['quantidade_inicial'], 2);
+    }
+
+    /** Kg médio por unidade no saldo de uma turma/categoria (para estimar o peso de um lote). */
+    public static function kgPorUnidade(int $turmaId, string $categoria): ?float
+    {
+        if (!in_array($categoria, self::POR_KG, true)) return null;
+        $r = Database::one(
+            'SELECT COALESCE(SUM(peso_kg * quantidade / quantidade_inicial),0) AS kg, COALESCE(SUM(quantidade),0) AS q
+             FROM produtos WHERE turma_id = :t AND categoria = :c AND quantidade > 0 AND quantidade_inicial > 0 AND peso_kg IS NOT NULL',
+            [':t' => $turmaId, ':c' => $categoria]
+        );
+        return (int) $r['q'] > 0 ? (float) $r['kg'] / (int) $r['q'] : null;
+    }
+
+    public static function kgFmt(?float $kg): string
+    {
+        return $kg === null ? '' : number_format($kg, 2, ',', '.') . ' kg';
+    }
     /** Kits de higiene são opcionais: ficam desligados até o diretor habilitá-los nas Configurações. Validade só vale para cestas básicas. */
     public const KIT = ['kit' => ['Kits de higiene', 'layers', '#7457e0']];
 

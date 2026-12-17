@@ -41,7 +41,9 @@ class Lote
             $falta = (int) $s['saldo'] - $lotado;
             if ($falta <= 0) continue;
             $tam = self::tamanho($s['categoria']);
-            $out[] = $s + ['em_lotes' => $lotado, 'a_contabilizar' => $falta, 'lotes' => $tam > 0 ? (int) ceil($falta / $tam) : 1];
+            $kgUn = Produto::kgPorUnidade((int) $s['turma_id'], $s['categoria']);
+            $out[] = $s + ['em_lotes' => $lotado, 'a_contabilizar' => $falta, 'lotes' => $tam > 0 ? (int) ceil($falta / $tam) : 1,
+                'kg_unidade' => $kgUn, 'kg_estimado' => $kgUn === null ? null : round($kgUn * $falta, 2)];
         }
         return $out;
     }
@@ -62,6 +64,7 @@ class Lote
                     } while (Database::value('SELECT COUNT(*) FROM lotes_estoque WHERE codigo = :c', [':c' => $codigo]));
                     Database::insert('lotes_estoque', [
                         'codigo' => $codigo, 'turma_id' => $pend['turma_id'], 'categoria' => $pend['categoria'], 'quantidade' => $q,
+                        'peso_kg' => $pend['kg_unidade'] === null ? null : round($pend['kg_unidade'] * $q, 2),
                         'status' => 'na_escola', 'usuario_id' => Auth::id(), 'criado_em' => now(),
                     ]);
                     $resto -= $q;

@@ -8,6 +8,7 @@ class Pontuacao
     /** Tipos de regra disponíveis: chave => [rótulo, descrição da unidade, aceita parâmetro de categoria] */
     public const TIPOS = [
         'doacao_item'        => ['Doações (por item)', 'pontos por item doado', true],
+        'doacao_kg'          => ['Alimentos avulsos (por kg)', 'pontos por kg doado', false],
         'rifa_vendida'       => ['Rifas vendidas', 'pontos por rifa vendida', false],
         'percentual_vendas'  => ['Percentual de vendas', 'pontos por 1% vendido', false],
         'valor_arrecadado'   => ['Valor arrecadado', 'pontos por R$ 1,00 arrecadado', false],
@@ -43,6 +44,10 @@ class Pontuacao
         foreach (Database::all('SELECT turma_id, categoria, COALESCE(SUM(quantidade_inicial),0) AS q FROM produtos GROUP BY turma_id, categoria') as $r) {
             $doacoes[$r['turma_id']][$r['categoria']] = (int) $r['q'];
         }
+        $kg = [];
+        foreach (Database::all("SELECT turma_id, COALESCE(SUM(peso_kg),0) AS kg FROM produtos WHERE categoria IN ('" . implode("','", Produto::POR_KG) . "') GROUP BY turma_id") as $r) {
+            $kg[$r['turma_id']] = (float) $r['kg'];
+        }
         $rifas = [];
         foreach (Rifa::resumoPorTurma() as $r) {
             $rifas[$r['turma_id']] = $r;
@@ -69,7 +74,9 @@ class Pontuacao
                 'turma_id'    => $id,
                 'turma_nome'  => $t['nome'],
                 'doacoes'     => $doacoes[$id] ?? [],
-                'itens'       => array_sum($doacoes[$id] ?? []),
+                // Alimentos avulsos ficam fora do total de itens: só pontuam pela regra por kg (ou por categoria), se o diretor ativar.
+                'itens'       => array_sum(array_diff_key($doacoes[$id] ?? [], array_flip(Produto::POR_KG))),
+                'kg'          => $kg[$id] ?? 0.0,
                 'entregues'   => (int) ($r['entregues'] ?? 0),
                 'vendidas'    => (int) ($r['vendidas'] ?? 0),
                 'percentual'  => (float) ($r['percentual'] ?? 0),
@@ -100,6 +107,7 @@ class Pontuacao
                     case 'doacao_item':
                         $base = (!$rg['parametro'] || $rg['parametro'] === 'todas') ? $m['itens'] : ($m['doacoes'][$rg['parametro']] ?? 0);
                         break;
+                    case 'doacao_kg':          $base = $m['kg']; break;
                     case 'rifa_vendida':       $base = $m['vendidas']; break;
                     case 'percentual_vendas':  $base = $m['percentual']; break;
                     case 'valor_arrecadado':   $base = $m['arrecadado']; break;

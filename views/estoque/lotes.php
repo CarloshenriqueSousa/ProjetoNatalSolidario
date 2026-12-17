@@ -29,8 +29,8 @@ $cat = fn($k) => Produto::categorias(true)[$k] ?? [$k, 'box', '#64748b'];
         <td class="num"><?= num($p['saldo']) ?></td><td class="num muted"><?= num($p['em_lotes']) ?></td><td class="num strong"><?= num($p['a_contabilizar']) ?></td>
         <td><?php if ($gest): ?><form method="post" action="<?= url('estoque/contabilizar') ?>" class="row" style="gap:6px;flex-wrap:nowrap"><?= csrf_field() ?>
           <input type="hidden" name="turma_id" value="<?= $p['turma_id'] ?>"><input type="hidden" name="categoria" value="<?= e($p['categoria']) ?>">
-          <input type="number" name="quantidade" min="1" max="<?= $p['a_contabilizar'] ?>" value="<?= $p['a_contabilizar'] ?>" style="width:84px" aria-label="Unidades no lote" title="Unidades no lote">
-          <div class="input-group" style="width:110px"><input type="text" name="peso_kg" inputmode="decimal" placeholder="Peso" aria-label="Peso em kg (opcional)" title="Peso em kg (opcional)"><span class="addon end">kg</span></div>
+          <input type="number" name="quantidade" min="1" max="<?= $p['a_contabilizar'] ?>" value="<?= $p['a_contabilizar'] ?>"<?= $p['kg_unidade'] !== null ? ' data-kg-unidade="' . e(number_format($p['kg_unidade'], 4, '.', '')) . '"' : '' ?> style="width:84px" aria-label="Unidades no lote" title="Unidades no lote">
+          <div class="input-group" style="width:110px"><input type="text" name="peso_kg" inputmode="decimal" placeholder="Peso" aria-label="Peso em kg (opcional)" title="<?= $p['kg_estimado'] !== null ? 'Estimado pelo peso registrado nas doações; ajuste se pesar o lote' : 'Peso em kg (opcional)' ?>" value="<?= $p['kg_estimado'] !== null ? e(number_format($p['kg_estimado'], 2, ',', '')) : '' ?>"><span class="addon end">kg</span></div>
           <button class="btn btn-primary btn-xs"><?= icon('layers', 'icon-sm') ?> Gerar lote</button></form><?php endif; ?></td></tr>
     <?php endforeach; ?></tbody>
   </table></div>

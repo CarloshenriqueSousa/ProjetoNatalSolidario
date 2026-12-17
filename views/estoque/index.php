@@ -51,7 +51,7 @@
           <?php if (!$scoped): ?><td><?= e($p['turma_nome']) ?></td><?php endif; ?>
           <td data-value="<?= e($p['validade'] ?? '9999') ?>"><?= Produto::validadeBadge($p['validade']) ?></td>
           <td class="num"><?= num($p['quantidade_inicial']) ?></td>
-          <td class="num strong <?= (int) $p['quantidade'] === 0 ? 'muted' : '' ?>"><?= num($p['quantidade']) ?></td>
+          <td class="num strong <?= (int) $p['quantidade'] === 0 ? 'muted' : '' ?>"><?= num($p['quantidade']) ?><?php if (($kg = Produto::kgSaldo($p)) !== null): ?><div class="cell-sub"><?= Produto::kgFmt($kg) ?></div><?php endif; ?></td>
           <td class="small text-2" data-value="<?= e($p['criado_em']) ?>"><?= br_date($p['criado_em']) ?></td>
           <td class="actions">
             <?php if ($mov): ?><button class="btn btn-ghost btn-icon btn-sm" title="Entrada/Saída" data-open="#modal-mov" data-fill='<?= e(json_encode(['produto_id' => $p['id'], 'nome' => $p['descricao'] . ' — saldo ' . $p['quantidade']])) ?>'><?= icon('swap') ?></button><?php endif; ?>

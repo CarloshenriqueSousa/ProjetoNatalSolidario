@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '10';
+    public const SCHEMA_VERSION = '11';
 
     public static function createSchema(): void
     {
@@ -75,6 +75,9 @@ class Installer
         self::ensureColumns('familia_integrantes', ['sexo' => 'VARCHAR(1) NULL']);
         foreach (['comunidades', 'escolas', 'familias'] as $t) self::ensureColumns($t, ['ativo' => 'INT NOT NULL DEFAULT 1']);
         self::ensureColumns('lotes_estoque', ['peso_kg' => 'DECIMAL(10,2) NULL']);
+        // Alimentos avulsos: pacotes + peso total (kg). A regra de pontos por kg vem desligada (opcional).
+        self::ensureColumns('produtos', ['peso_kg' => 'DECIMAL(10,2) NULL']);
+        if (Database::value('SELECT COUNT(*) FROM pontuacao_regras')) self::regraKgPadrao();
         // Turmas de 1º/2º ano vinculadas a um 3º ano; cada 3º ano tem uma ilha. Famílias ganham ilha e número na ilha (i1-001).
         self::ensureColumns('turmas', ['vinculada_a' => 'INT NULL', 'ilha' => 'INT NULL']);
         self::ensureColumns('familias', ['ilha_turma_id' => 'INT NULL', 'ilha_seq' => 'INT NULL']);
@@ -162,6 +165,17 @@ class Installer
                 ]);
             }
         }
+        self::regraKgPadrao();
+    }
+
+    /** Regra opcional de alimentos avulsos (pontos por kg), criada desligada uma única vez. */
+    private static function regraKgPadrao(): void
+    {
+        if (Database::value("SELECT COUNT(*) FROM pontuacao_regras WHERE tipo = 'doacao_kg'")) return;
+        Database::insert('pontuacao_regras', [
+            'nome' => 'Alimentos avulsos (por kg)', 'tipo' => 'doacao_kg', 'parametro' => null, 'pontos' => 1,
+            'descricao' => 'Cada kg de alimento avulso doado (ex.: arroz, feijão). Opcional: ative em Pontuação → Regras.', 'ativo' => 0, 'criado_em' => now(),
+        ]);
     }
 
     public static function createAdmin(string $nome, string $email, string $senha): int
