@@ -7,6 +7,11 @@
  */
 class FamiliasController extends Controller
 {
+    /** Uma família pode receber mais de uma cesta (padrão 1). */
+    public const CESTAS_MAX = 20;
+    /** Cestas efetivamente entregues (soma das cestas das famílias com a entrega marcada). Alias da tabela: f. */
+    private const SQL_CESTAS_ENTREGUES = 'COALESCE(SUM(CASE WHEN f.entregue = 1 THEN f.cestas ELSE 0 END),0)';
+
     /** Filhos são marcados como menino/menina; os demais integrantes como masculino/feminino. */
     public static function ehFilho(?string $parentesco): bool
     {
@@ -162,14 +167,16 @@ class FamiliasController extends Controller
 
     public static function totais(): array
     {
-        return Database::one('SELECT COUNT(*) AS total, COALESCE(SUM(entregue),0) AS entregues, COALESCE(SUM(compareceu),0) AS compareceram FROM familias')
+        // entregues = famílias atendidas; cestas_entregues = cestas que saíram (uma família pode levar mais de uma).
+        return Database::one('SELECT COUNT(*) AS total, COALESCE(SUM(f.entregue),0) AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram,
+                                     ' . self::SQL_CESTAS_ENTREGUES . ' AS cestas_entregues FROM familias f')
             + ['destinadas' => (int) Database::value('SELECT COALESCE(SUM(cestas_destinadas),0) FROM escolas')];
     }
 
     private static function escolasResumo(): array
     {
         return Database::all(
-            'SELECT e.*, c.nome AS comunidade_nome, COUNT(f.id) AS cadastradas, COALESCE(SUM(f.entregue),0) AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram
+            'SELECT e.*, c.nome AS comunidade_nome, COUNT(f.id) AS cadastradas, COALESCE(SUM(f.cestas),0) AS cestas_cadastradas, ' . self::SQL_CESTAS_ENTREGUES . ' AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram
              FROM escolas e LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN familias f ON f.escola_id = e.id
              GROUP BY e.id, e.comunidade_id, e.nome, e.endereco, e.contato_nome, e.telefone, e.cestas_destinadas, e.observacoes, e.ativo, e.criado_em, c.nome
              ORDER BY c.nome IS NULL, c.nome, e.nome'
@@ -225,33 +232,42 @@ class FamiliasController extends Controller
         }
         $ilhaId = input_int('ilha_turma_id') ?: null;
         if ($ilhaId && !isset(TurmasController::ilhas()[$ilhaId])) $errors[] = 'Ilha não encontrada.';
+        $cestas = input_int('cestas', 1);
+        if ($cestas < 1 || $cestas > self::CESTAS_MAX) $errors[] = 'A família recebe de 1 a ' . self::CESTAS_MAX . ' cestas.';
         if ($errors) $this->fail($errors, 'familias/form', $id ? ['id' => $id] : []);
 
         $data = [
             'escola_id' => (int) $escola['id'], 'responsavel_nome' => input('responsavel_nome'), 'responsavel_documento' => input('responsavel_documento'),
             'telefone' => $telefone, 'endereco' => input('endereco'), 'observacoes' => input('observacoes'), 'ativo' => input('ativo') ? 1 : 0, 'atualizado_em' => now(),
+            'cestas' => $cestas,
         ];
-        Database::transaction(function () use (&$id, &$data, $integrantes, $ilhaId) {
-            // Número da família na ilha: o próximo da ilha; quem continua na mesma ilha mantém o seu.
-            $atual = $id ? Database::one('SELECT ilha_turma_id, ilha_seq FROM familias WHERE id = :id', [':id' => $id]) : null;
-            $data['ilha_turma_id'] = $ilhaId;
-            $data['ilha_seq'] = !$ilhaId ? null : ((int) ($atual['ilha_turma_id'] ?? 0) === $ilhaId ? $atual['ilha_seq']
-                : (int) Database::value('SELECT COALESCE(MAX(ilha_seq),0) FROM familias WHERE ilha_turma_id = :i', [':i' => $ilhaId]) + 1);
-            if ($id) {
-                Database::update('familias', $id, $data);
-                Database::run('DELETE FROM familia_integrantes WHERE familia_id = :f', [':f' => $id]);
-            } else {
-                $data += ['usuario_id' => Auth::id(), 'criado_em' => now()];
-                $id = Database::insert('familias', $data);
-            }
-            foreach ($integrantes as $it) {
-                Database::insert('familia_integrantes', $it + ['familia_id' => $id]);
-            }
-        });
+        try {
+            Database::transaction(function () use (&$id, &$data, $integrantes, $ilhaId) {
+                // Número da família na ilha: o próximo da ilha; quem continua na mesma ilha mantém o seu.
+                $atual = $id ? Database::one('SELECT ilha_turma_id, ilha_seq FROM familias WHERE id = :id', [':id' => $id]) : null;
+                $data['ilha_turma_id'] = $ilhaId;
+                $data['ilha_seq'] = !$ilhaId ? null : ((int) ($atual['ilha_turma_id'] ?? 0) === $ilhaId ? $atual['ilha_seq']
+                    : (int) Database::value('SELECT COALESCE(MAX(ilha_seq),0) FROM familias WHERE ilha_turma_id = :i', [':i' => $ilhaId]) + 1);
+                if ($id) {
+                    Database::update('familias', $id, $data);
+                    Database::run('DELETE FROM familia_integrantes WHERE familia_id = :f', [':f' => $id]);
+                } else {
+                    $data += ['usuario_id' => Auth::id(), 'criado_em' => now()];
+                    $id = Database::insert('familias', $data);
+                }
+                foreach ($integrantes as $it) {
+                    Database::insert('familia_integrantes', $it + ['familia_id' => $id]);
+                }
+                // Família já atendida: mudar a quantidade de cestas (ou a escola) ajusta o estoque.
+                if ((int) Database::value('SELECT entregue FROM familias WHERE id = :id', [':id' => $id])) self::sincronizarEntregas();
+            });
+        } catch (RuntimeException $e) {
+            $this->fail([$e->getMessage()], 'familias/form', input_int('id') ? ['id' => input_int('id')] : []);
+        }
         Audit::log('familias', input_int('id') ? 'editou_familia' : 'cadastrou_familia', $id, $data['responsavel_nome']);
-        $cad = (int) Database::value('SELECT COUNT(*) FROM familias WHERE escola_id = :e', [':e' => $escola['id']]);
+        $cad = (int) Database::value('SELECT COALESCE(SUM(cestas),0) FROM familias WHERE escola_id = :e', [':e' => $escola['id']]);
         if ($cad > (int) $escola['cestas_destinadas']) {
-            flash('warning', "Atenção: {$escola['nome']} tem $cad famílias para {$escola['cestas_destinadas']} cestas destinadas.");
+            flash('warning', "Atenção: as famílias de {$escola['nome']} somam $cad cestas para {$escola['cestas_destinadas']} cestas destinadas.");
         }
         flash('success', 'Família salva com ' . count($integrantes) . ' integrante(s).');
         // Família nova: abre as fichas/pulseiras e a janela de impressão logo em seguida.
@@ -268,6 +284,24 @@ class FamiliasController extends Controller
             'title' => $fam['responsavel_nome'], 'fam' => $fam,
             'integrantes' => Database::all('SELECT * FROM familia_integrantes WHERE familia_id = :f ORDER BY dependente, id', [':f' => $fam['id']]),
         ]);
+    }
+
+    /**
+     * As cestas saem do estoque quando a entrega é marcada (todas as cestas da família) e voltam se for desmarcada.
+     * Nenhuma escola pode entregar mais cestas do que tem destinadas. Deve ser chamado dentro de Database::transaction().
+     */
+    public static function sincronizarEntregas(): void
+    {
+        $porEscola = Database::all(
+            'SELECT e.id, e.nome, e.cestas_destinadas, ' . self::SQL_CESTAS_ENTREGUES . ' AS entregues
+             FROM escolas e LEFT JOIN familias f ON f.escola_id = e.id GROUP BY e.id, e.nome, e.cestas_destinadas'
+        );
+        foreach ($porEscola as $es) {
+            if ((int) $es['entregues'] > (int) $es['cestas_destinadas']) {
+                throw new RuntimeException("{$es['nome']} tem {$es['cestas_destinadas']} cesta(s) destinada(s), mas {$es['entregues']} cesta(s) marcada(s) como entregue(s). Aumente as cestas da escola antes.");
+            }
+            Produto::sincronizarCestasEscola((int) $es['id'], $es['nome'], (int) $es['entregues']);
+        }
     }
 
     /** Dia da entrega: grava os checkboxes "veio" e "entregue" das famílias listadas. */
@@ -292,17 +326,7 @@ class FamiliasController extends Controller
                     Database::update('familias', $id, $data);
                     $n++;
                 }
-                // A cesta sai do estoque quando a entrega é marcada e volta se for desmarcada.
-                foreach (Database::all('SELECT e.id, e.nome, COALESCE(SUM(f.entregue),0) AS entregues FROM escolas e LEFT JOIN familias f ON f.escola_id = e.id GROUP BY e.id, e.nome') as $es) {
-                    Produto::sincronizarCestasEscola((int) $es['id'], $es['nome'], (int) $es['entregues']);
-                }
-                $excesso = Database::one(
-                    'SELECT e.nome, e.cestas_destinadas, SUM(f.entregue) AS entregues FROM escolas e JOIN familias f ON f.escola_id = e.id
-                     GROUP BY e.id, e.nome, e.cestas_destinadas HAVING SUM(f.entregue) > e.cestas_destinadas'
-                );
-                if ($excesso) {
-                    throw new RuntimeException("{$excesso['nome']} tem {$excesso['cestas_destinadas']} cesta(s) destinada(s), mas {$excesso['entregues']} entrega(s) marcada(s). Aumente as cestas da escola antes.");
-                }
+                self::sincronizarEntregas();
                 return $n;
             });
         } catch (RuntimeException $e) {
@@ -405,7 +429,7 @@ class FamiliasController extends Controller
         if ($id && !$atual) $errors[] = 'Escola não encontrada.';
         $cestas = input_int('cestas_destinadas');
         if ($cestas < 0) $errors[] = 'A quantidade de cestas não pode ser negativa.';
-        $entregues = $id ? (int) Database::value('SELECT COALESCE(SUM(entregue),0) FROM familias WHERE escola_id = :e', [':e' => $id]) : 0;
+        $entregues = $id ? (int) Database::value('SELECT ' . self::SQL_CESTAS_ENTREGUES . ' FROM familias f WHERE f.escola_id = :e', [':e' => $id]) : 0;
         if ($cestas < $entregues) $errors[] = "Esta escola já entregou $entregues cesta(s); o total não pode ser menor que isso.";
         $telefone = input_phone($errors);
         $comunidadeId = input_int('comunidade_id') ?: null;

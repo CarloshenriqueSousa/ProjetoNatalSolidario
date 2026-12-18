@@ -7,7 +7,7 @@ require_once __DIR__ . '/schema.php';
 class Installer
 {
     /** Aumente sempre que migrate() ganhar um passo novo. */
-    public const SCHEMA_VERSION = '12';
+    public const SCHEMA_VERSION = '13';
 
     public static function createSchema(): void
     {
@@ -49,6 +49,7 @@ class Installer
         self::ensureColumns('movimentacoes_estoque', ['escola_id' => 'INT NULL']);
         $added = self::ensureColumns('familias', [
             'compareceu' => 'INT NOT NULL DEFAULT 0', 'entregue' => 'INT NOT NULL DEFAULT 0', 'entregue_em' => 'DATETIME NULL',
+            'cestas' => 'INT NOT NULL DEFAULT 1',
         ]);
         // Instalações antigas: o status 'entregue' vira o checkbox de entrega.
         if (in_array('entregue', $added, true) && in_array('status', self::columns('familias'), true)) {

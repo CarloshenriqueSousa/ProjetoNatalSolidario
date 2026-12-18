@@ -30,8 +30,9 @@
   </div>
   <div class="card"><div class="card-head"><h3>Entrega da cesta</h3></div><div class="card-body">
     <dl class="dl">
+      <dt>Cestas da família</dt><dd><b><?= (int) $fam['cestas'] ?></b></dd>
       <dt>Família veio</dt><dd><?= (int) $fam['compareceu'] ? badge('Sim', 'success') : badge('Não', 'neutral') ?></dd>
-      <dt>Cesta entregue</dt><dd><?= (int) $fam['entregue'] ? badge('Sim', 'success') : badge('Não — com a escola', 'warning') ?></dd>
+      <dt><?= (int) $fam['cestas'] > 1 ? 'Cestas entregues' : 'Cesta entregue' ?></dt><dd><?= (int) $fam['entregue'] ? badge((int) $fam['cestas'] > 1 ? 'Sim, ' . (int) $fam['cestas'] . ' cestas' : 'Sim', 'success') : badge('Não — com a escola', 'warning') ?></dd>
       <?php if ($fam['entregue_em']): ?><dt>Entregue em</dt><dd><?= br_datetime($fam['entregue_em']) ?></dd><?php endif; ?>
     </dl>
     <?php if ($edit): ?><a class="btn btn-secondary btn-sm btn-block mt-2" href="<?= url('familias', ['escola_id' => $fam['escola_id']]) ?>"><?= icon('check') ?> Marcar na lista de entrega</a><?php endif; ?>

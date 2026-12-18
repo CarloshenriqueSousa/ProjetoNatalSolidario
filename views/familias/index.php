@@ -1,4 +1,4 @@
-<?php $edit = Auth::can('familias', 'editar'); $comEscola = max(0, $tot['destinadas'] - $tot['entregues']); ?>
+<?php $edit = Auth::can('familias', 'editar'); $comEscola = max(0, $tot['destinadas'] - $tot['cestas_entregues']); ?>
 <div class="page-head">
   <div><div class="eyebrow"><?= icon('home', 'icon-sm') ?> Entrega das cestas</div><h1>Famílias</h1><p>Famílias separadas por comunidade e pela escola que as atende. No dia da entrega, marque se a família veio e se a cesta foi entregue; as não entregues ficam com a escola.</p></div>
   <div class="page-actions">
@@ -12,7 +12,7 @@
 <div class="kpis">
   <?= kpi('Famílias cadastradas', num($tot['total']), 'home', '', num($pessoas) . ' pessoas') ?>
   <?= kpi('Cestas separadas', num($tot['destinadas']), 'package', 'info', 'meta das escolas') ?>
-  <?= kpi('Cestas entregues', num($tot['entregues']), 'check-circle', 'success', num($tot['compareceram']) . ' família(s) vieram') ?>
+  <?= kpi('Cestas entregues', num($tot['cestas_entregues']), 'check-circle', 'success', num($tot['entregues']) . ' família(s) atendida(s) · ' . num($tot['compareceram']) . ' vieram') ?>
   <?= kpi('A entregar', num($comEscola), 'school', 'warning', 'separadas e ainda não entregues') ?>
 </div>
 
@@ -35,23 +35,24 @@
     <?= csrf_field() ?>
     <div class="table-wrap">
       <table class="table" id="tbl-fam" data-sortable>
-        <thead><tr><th data-sort>Responsável</th><th data-sort>Escola</th><th data-sort="num" class="num">Integrantes</th><th>Família veio</th><th>Cesta entregue</th><th data-sort>Situação</th><th></th></tr></thead>
+        <thead><tr><th data-sort>Responsável</th><th data-sort>Escola</th><th data-sort="num" class="num">Integrantes</th><th data-sort="num" class="num">Cestas</th><th>Família veio</th><th>Cesta entregue</th><th data-sort>Situação</th><th></th></tr></thead>
         <tbody>
         <?php $grupo = false; foreach ($familias as $fm): [$sl, $st] = FamiliasController::situacao($fm); $marca = $edit && $fm['ativo'] ? '' : 'disabled'; ?>
           <?php if ($comunidades && $grupo !== ($fm['comunidade_nome'] ?? '')): $grupo = $fm['comunidade_nome'] ?? ''; ?>
-            <tr class="group-row" data-empty><td colspan="7"><?= icon('home', 'icon-sm') ?> <?= e($grupo !== '' ? $grupo : 'Sem comunidade') ?></td></tr>
+            <tr class="group-row" data-empty><td colspan="8"><?= icon('home', 'icon-sm') ?> <?= e($grupo !== '' ? $grupo : 'Sem comunidade') ?></td></tr>
           <?php endif; ?>
           <tr>
             <td><a class="cell-title" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>"><?php if ($cod = FamiliasController::codigo($fm)): ?><span class="tag mono"><?= e($cod) ?></span> <?php endif; ?><?= e($fm['responsavel_nome']) ?></a><div class="cell-sub"><?= e($fm['responsavel_documento'] ?: '') ?> <?= $fm['telefone'] ? '· ' . e($fm['telefone']) : '' ?></div></td>
             <td class="small"><?= e($fm['escola_nome'] ?? '—') ?></td>
             <td class="num" data-value="<?= $fm['integrantes'] ?>"><?= $fm['integrantes'] ?> <span class="muted small">(<?= $fm['dependentes'] ?> dep.)</span></td>
+            <td class="num" data-value="<?= (int) $fm['cestas'] ?>"><?= (int) $fm['cestas'] > 1 ? '<b>' . (int) $fm['cestas'] . '</b>' : 1 ?></td>
             <td><input type="hidden" name="ids[]" value="<?= $fm['id'] ?>"><label class="check"><input type="checkbox" name="compareceu[<?= $fm['id'] ?>]" value="1" <?= checked($fm['compareceu']) ?> <?= $marca ?> aria-label="Família veio: <?= e($fm['responsavel_nome']) ?>"></label></td>
-            <td><label class="check"><input type="checkbox" name="entregue[<?= $fm['id'] ?>]" value="1" <?= checked($fm['entregue']) ?> <?= $marca ?> aria-label="Cesta entregue: <?= e($fm['responsavel_nome']) ?>"></label></td>
+            <td><label class="check"><input type="checkbox" name="entregue[<?= $fm['id'] ?>]" value="1" <?= checked($fm['entregue']) ?> <?= $marca ?> aria-label="<?= (int) $fm['cestas'] > 1 ? (int) $fm['cestas'] . ' cestas entregues' : 'Cesta entregue' ?>: <?= e($fm['responsavel_nome']) ?>"></label></td>
             <td><?= $fm['ativo'] ? badge($sl, $st) : badge('Desativada', 'muted') ?><?= $fm['entregue_em'] ? '<div class="xs muted">' . br_datetime($fm['entregue_em']) . '</div>' : '' ?></td>
             <td class="actions"><a class="btn btn-ghost btn-icon btn-sm" href="<?= url('familias/ver', ['id' => $fm['id']]) ?>" title="Detalhes"><?= icon('chevron-right') ?></a></td>
           </tr>
         <?php endforeach; ?>
-        <?php if (!$familias): ?><tr data-empty><td colspan="7"><?= empty_state('Nenhuma família encontrada', 'Cadastre as famílias indicadas pelas escolas.', 'home') ?></td></tr><?php endif; ?>
+        <?php if (!$familias): ?><tr data-empty><td colspan="8"><?= empty_state('Nenhuma família encontrada', 'Cadastre as famílias indicadas pelas escolas.', 'home') ?></td></tr><?php endif; ?>
         </tbody>
       </table>
     </div>

@@ -28,7 +28,7 @@ $w = fn(string $k): bool => !empty($widgets[$k]['visivel']);
     <?= kpi('Rifas vendidas', num($rifas['vendidas']), 'ticket', 'violet', pct($rifas['percentual']) . ' de ' . num($rifas['entregues']) . ' entregues') ?>
   <?php endif; ?>
   <?php if (isset($familias)): ?>
-    <?= kpi('Famílias atendidas', num($familias['entregues']) . '<span class="muted" style="font-size:16px"> / ' . num($familias['total']) . '</span>', 'home', 'teal', num(max(0, $familias['destinadas'] - $familias['entregues'])) . ' cestas com as escolas') ?>
+    <?= kpi('Famílias atendidas', num($familias['entregues']) . '<span class="muted" style="font-size:16px"> / ' . num($familias['total']) . '</span>', 'home', 'teal', num(max(0, $familias['destinadas'] - $familias['cestas_entregues'])) . ' cestas com as escolas') ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
