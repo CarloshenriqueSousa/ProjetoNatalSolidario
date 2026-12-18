@@ -28,7 +28,7 @@ $formato = $opc['formato'];
     <a class="btn" href="<?= url('familias/ver', ['id' => $fam['id']]) ?>">Ver família</a>
     <?php if ($novo): ?><a class="btn" href="<?= url('familias/form') ?>">Cadastrar outra família</a><?php endif; ?>
   </div>
-  <div class="resumo"><b id="contador"></b> · Clique em um texto para corrigi-lo antes de imprimir (a correção vale só para esta impressão).</div>
+  <div class="resumo"><b id="contador"></b></div>
 </div>
 <?php if (!FamiliasController::codigo($fam)): ?><div class="aviso">Esta família ainda não tem ilha. Edite a família e escolha a ilha para a identificação (ex.: i1-001) sair na <?= $formato ?>.</div><?php endif; ?>
 

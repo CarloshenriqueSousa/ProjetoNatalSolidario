@@ -25,9 +25,11 @@ $formato = $opc['formato'];
     <?php if ($formato === 'pulseira'): ?><label>Por folha <select id="por-folha"><?php foreach (range(1, 7) as $q): ?><option value="<?= $q ?>" <?= selected($porFolha, $q) ?>><?= $q ?></option><?php endforeach; ?></select></label><?php endif; ?>
   </div>
   <div class="acoes"><button class="btn primary" data-print>Imprimir</button><a class="btn" href="<?= url('familias') ?>">Voltar</a></div>
-  <div class="resumo"><?= $familias ?> família(s) · <b id="contador"></b> · Clique em um texto para corrigi-lo antes de imprimir (a correção vale só para esta impressão).</div>
+  <div class="resumo"><?= $familias ?> família(s) · <b id="contador"></b></div>
 </div>
 
+<?php $semIlha = count(array_unique(array_map(fn($pc) => strtok($pc['id'], '-'), array_filter($pecas, fn($pc) => $pc['ilha'] === null)))); ?>
+<?php if ($semIlha): ?><div class="aviso"><b><?= $semIlha ?> família(s) sem ilha</b> saem na cor padrão do site e sem número. Para a pulseira sair na cor da ilha, escolha a ilha no cadastro de cada família (e o número da ilha na turma de 3º ano, em Turmas).</div><?php endif; ?>
 <div class="fonte" id="pecas"><?php foreach ($pecas as $pc) require __DIR__ . '/_peca.php'; ?></div>
 <?php if (!$pecas): ?><div class="vazio">Nenhuma família ativa para este filtro.</div><?php endif; ?>
 <div class="impressao" id="impressao" data-por-folha="<?= $formato === 'pulseira' ? (int) $porFolha : 10 ?>"></div>

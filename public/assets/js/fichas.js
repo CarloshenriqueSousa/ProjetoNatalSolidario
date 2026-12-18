@@ -1,4 +1,4 @@
-// Fichas e pulseiras: monta as folhas A4 com todas as peças (× cópias) e deixa corrigir o texto direto na prévia.
+// Fichas e pulseiras: monta as folhas A4 com todas as peças (× cópias). Os textos não são editáveis.
 // As peças vêm prontas do servidor em #pecas (escondido); a prévia em #impressao é o que sai na impressão.
 // Arquivo à parte: a CSP não permite script inline.
 (function () {
@@ -29,19 +29,6 @@
     }
   }
 
-  // Corrigir um texto numa peça corrige também as cópias dela.
-  saida.addEventListener('input', function (e) {
-    var el = e.target.closest('[data-campo]');
-    if (!el) return;
-    var sel = '.peca[data-id="' + el.closest('.peca').getAttribute('data-id') + '"] [data-campo="' + el.getAttribute('data-campo') + '"]';
-    [fonte, saida].forEach(function (raiz) {
-      cada.call(raiz.querySelectorAll(sel), function (x) { if (x !== el) x.textContent = el.textContent; });
-    });
-  });
-  // Enter não quebra linha: termina a edição.
-  saida.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && e.target.isContentEditable) { e.preventDefault(); e.target.blur(); }
-  });
   if (porFolhaSel) porFolhaSel.addEventListener('change', montar);
   if (copias) copias.addEventListener('change', montar);
   montar();

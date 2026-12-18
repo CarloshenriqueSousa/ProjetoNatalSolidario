@@ -100,7 +100,7 @@ class FamiliasController extends Controller
                     'escola'  => $f['escola_nome'] ?? null,
                     'codigo'  => self::codigo($f),
                     'ilha'    => !empty($f['ilha_numero']) ? (int) $f['ilha_numero'] : null,
-                    'cor'     => valid_hex_color((string) ($f['ilha_cor'] ?? '')) ?? $corPadrao,
+                    'cor'     => TurmasController::corIlha($f['ilha_numero'] ?? null, $f['ilha_cor'] ?? null) ?? $corPadrao,
                 ];
             }
         }
