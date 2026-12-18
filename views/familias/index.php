@@ -23,7 +23,14 @@
     <select name="comunidade_id"><option value="">Todas as comunidades</option><?php foreach ($comunidades as $c): ?><option value="<?= $c['id'] ?>" <?= selected($f['comunidade_id'], $c['id']) ?>><?= e($c['nome']) ?></option><?php endforeach; ?></select>
     <select name="escola_id"><option value="">Todas as escolas</option><?php foreach ($escolas as $es): ?><option value="<?= $es['id'] ?>" <?= selected($f['escola_id'], $es['id']) ?>><?= e($es['nome']) ?></option><?php endforeach; ?></select>
     <select name="situacao"><option value="">Todas</option><option value="pendente" <?= selected($f['situacao'], 'pendente') ?>>Não entregues</option><option value="entregue" <?= selected($f['situacao'], 'entregue') ?>>Entregues</option><option value="ativas" <?= selected($f['situacao'], 'ativas') ?>>Ativas</option><option value="desativadas" <?= selected($f['situacao'], 'desativadas') ?>>Desativadas</option></select>
+    <select name="mostrar" aria-label="Mostrar"><option value="familias" <?= selected($f['mostrar'], 'familias') ?>>Mostrar famílias</option><option value="pessoas" <?= selected($f['mostrar'], 'pessoas') ?>>Todas as pessoas</option><option value="responsaveis" <?= selected($f['mostrar'], 'responsaveis') ?>>Só responsáveis</option><option value="criancas" <?= selected($f['mostrar'], 'criancas') ?>>Só crianças (filhos e enteados)</option></select>
+    <select name="sexo" aria-label="Sexo"><option value="">Qualquer sexo</option><option value="F" <?= selected($f['sexo'], 'F') ?>>Feminino / menina</option><option value="M" <?= selected($f['sexo'], 'M') ?>>Masculino / menino</option></select>
+    <label class="small">Idade de <input type="number" name="idade_min" min="0" max="120" value="<?= $f['idade_min'] ?? '' ?>" placeholder="0" aria-label="Idade mínima"></label>
+    <label class="small">até <input type="number" name="idade_max" min="0" max="120" value="<?= $f['idade_max'] ?? '' ?>" placeholder="120" aria-label="Idade máxima"></label>
+    <button class="btn btn-secondary btn-sm">Filtrar</button>
+    <?php if ($f['mostrar'] !== 'familias' || $f['q'] || $f['comunidade_id'] || $f['escola_id'] || $f['situacao']): ?><a class="btn btn-ghost btn-sm" href="<?= url('familias') ?>">Limpar filtros</a><?php endif; ?>
   </form>
+<?php if ($f['mostrar'] === 'familias'): ?>
   <form method="post" action="<?= url('familias/entrega') ?>">
     <?= csrf_field() ?>
     <div class="table-wrap">
@@ -50,4 +57,30 @@
     </div>
     <?php if ($edit && $familias): ?><div class="card-foot"><button class="btn btn-primary"><?= icon('check') ?> Salvar entrega</button></div><?php endif; ?>
   </form>
+<?php else: $rotulo = ['pessoas' => 'pessoa(s)', 'responsaveis' => 'responsável(is)', 'criancas' => 'criança(s)'][$f['mostrar']]; ?>
+  <div class="card-head" style="padding:12px 16px"><strong><?= num(count($listaPessoas)) ?> <?= $rotulo ?></strong>
+    <span class="muted small"><?= e(implode(' · ', array_filter([
+      $f['sexo'] === 'F' ? 'feminino' : ($f['sexo'] === 'M' ? 'masculino' : null),
+      $f['idade_min'] !== null && $f['idade_max'] !== null ? "de {$f['idade_min']} a {$f['idade_max']} anos"
+        : ($f['idade_min'] !== null ? "a partir de {$f['idade_min']} anos" : ($f['idade_max'] !== null ? "até {$f['idade_max']} anos" : null)),
+    ]))) ?></span></div>
+  <div class="table-wrap">
+    <table class="table" id="tbl-fam" data-sortable>
+      <thead><tr><th data-sort>Nome</th><th data-sort>Parentesco</th><th data-sort>Sexo</th><th data-sort="num" class="num">Idade</th><th data-sort>Família</th><th data-sort>Escola</th></tr></thead>
+      <tbody>
+      <?php foreach ($listaPessoas as $ps): ?>
+        <tr>
+          <td><strong><?= e($ps['nome']) ?></strong><?= (int) $ps['dependente'] ? ' <span class="muted xs">(dep.)</span>' : '' ?></td>
+          <td class="small"><?= e($ps['parentesco'] ?: '—') ?></td>
+          <td class="small"><?= e(FamiliasController::sexoLabel($ps['parentesco'], $ps['sexo'])) ?></td>
+          <td class="num" data-value="<?= $ps['idade'] ?? -1 ?>"><?= $ps['idade'] !== null ? (int) $ps['idade'] : '<span class="muted">—</span>' ?></td>
+          <td class="small"><a href="<?= url('familias/ver', ['id' => $ps['familia_id']]) ?>"><?php if ($cod = FamiliasController::codigo($ps)): ?><span class="tag mono"><?= e($cod) ?></span> <?php endif; ?><?= e($ps['responsavel_nome']) ?></a><?= (int) $ps['familia_ativa'] ? '' : ' ' . badge('Desativada', 'muted') ?></td>
+          <td class="small"><?= e($ps['escola_nome'] ?? '—') ?></td>
+        </tr>
+      <?php endforeach; ?>
+      <?php if (!$listaPessoas): ?><tr data-empty><td colspan="6"><?= empty_state('Ninguém encontrado', 'Nenhuma pessoa cadastrada combina com estes filtros. Pessoas sem idade cadastrada não aparecem quando há filtro de idade.', 'users') ?></td></tr><?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+<?php endif; ?>
 </div>
