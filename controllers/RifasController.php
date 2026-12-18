@@ -288,6 +288,9 @@ class RifasController extends Controller
         $this->exige('entregar');
         $this->post();
         $l = $this->lote();
+        if (!Rifa::podeExcluir((int) $l['id'])) {
+            Auth::deny('Este lote tem dinheiro lançado no financeiro. Para excluí-lo é preciso também poder receber prestações de contas.');
+        }
         if (strtoupper(trim((string) input('confirmacao'))) !== 'EXCLUIR') {
             flash('error', 'Digite EXCLUIR para confirmar a exclusão.');
             redirect('rifas/ver', ['id' => $l['id']]);

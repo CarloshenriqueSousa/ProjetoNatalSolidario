@@ -191,6 +191,14 @@ $loteExcluir = $novoLote($t1);
 Database::transaction(fn() => Rifa::registrarAcerto($loteExcluir, $acerto(10, '50,00')));
 Database::insert('rifas_devolucoes', ['lote_id' => $loteExcluir['id'], 'quantidade' => 1, 'data_devolucao' => today(), 'criado_em' => now()]);
 Rifa::historico((int) $loteExcluir['id'], 'Teste', 'com_turma', 'encerrado');
+$soEntrega = Database::insert('usuarios', ['nome' => 'Só entrega', 'email' => 'entrega@teste.local', 'senha_hash' => 'x', 'perfil' => 'subadmin', 'pode_entregar_rifas' => 1, 'pode_receber_rifas' => 0, 'ativo' => 1, 'criado_em' => now()]);
+Database::insert('permissoes', ['usuario_id' => $soEntrega, 'modulo' => 'rifas', 'nivel' => 'editar']);
+$login($soEntrega);
+$assert(Auth::canHandleRifas('entregar') && !Auth::canHandleRifas('receber'), 'usuário de teste só entrega rifas');
+$assert(Rifa::temFinanceiro((int) $loteExcluir['id']) && !Rifa::podeExcluir((int) $loteExcluir['id']), 'quem só entrega rifas não exclui lote com dinheiro lançado');
+$assert(Rifa::podeExcluir((int) $novoLote($t1)['id']), 'quem só entrega rifas exclui lote sem dinheiro lançado');
+$login($admin);
+$assert(Rifa::podeExcluir((int) $loteExcluir['id']), 'administrador exclui lote com dinheiro lançado');
 Rifa::excluir((int) $loteExcluir['id']);
 $assert(!Database::value('SELECT COUNT(*) FROM lotes_rifas WHERE id = :l', [':l' => $loteExcluir['id']])
     && !Database::value('SELECT COUNT(*) FROM financeiro WHERE lote_rifa_id = :l', [':l' => $loteExcluir['id']])
