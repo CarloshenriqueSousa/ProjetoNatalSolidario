@@ -14,7 +14,7 @@ class PontuacaoController extends Controller
     {
         Auth::require('pontuacao');
         Rifa::sincronizarStatus();
-        $ordem = isset(self::ORDENS[input('ordem')]) ? input('ordem') : 'pontos';
+        $ordem = isset(self::ORDENS[(string) input('ordem')]) ? input('ordem') : 'pontos';
         $this->view('pontuacao/index', [
             'title' => 'Pontuação & Ranking', 'ordem' => $ordem, 'ranking' => Pontuacao::ranking($ordem), 'evo' => Pontuacao::evolucao(30),
             'ajustes' => Database::all('SELECT a.*, t.nome AS turma_nome, u.nome AS usuario_nome FROM pontuacao_ajustes a JOIN turmas t ON t.id = a.turma_id LEFT JOIN usuarios u ON u.id = a.usuario_id ORDER BY a.id DESC'),
