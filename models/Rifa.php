@@ -147,6 +147,21 @@ class Rifa
         ];
     }
 
+    /**
+     * Total recebido do lote depois deste acerto, em centavos (null se o valor for inválido).
+     * Na segunda prestação a tela envia "valor_agora" (o que a turma trouxe agora, pode ser 0), que é somado
+     * ao já recebido; sem ele vale "valor_entregue" (o total).
+     */
+    public static function totalRecebidoCents(array $l, array $d): ?int
+    {
+        if (array_key_exists('valor_agora', $d)) {
+            $agora = trim((string) $d['valor_agora']);
+            $cents = $agora === '' ? 0 : parse_money_cents($agora);
+            return $cents === null || $cents < 0 ? null : Financeiro::toCents($l['valor_entregue'] ?? '0') + $cents;
+        }
+        return parse_money_cents((string) ($d['valor_entregue'] ?? ''));
+    }
+
     /** Valida os dados de um acerto de contas (tela individual ou geral). Retorna as mensagens de erro. */
     public static function validarAcerto(array $l, array $d): array
     {
@@ -158,9 +173,15 @@ class Rifa
         $v = (int) ($d['qtd_vendida'] ?? 0);
         $dv = (int) ($d['qtd_devolvida'] ?? 0);
         $p = (int) ($d['qtd_perdida'] ?? 0);
-        $entCents = parse_money_cents((string) ($d['valor_entregue'] ?? ''));
-        if ($entCents === null || abs($entCents) > 999999999999) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
+        $segunda = !empty($l['data_prestacao']);
+        $entCents = self::totalRecebidoCents($l, $d);
+        if ($entCents === null && array_key_exists('valor_agora', $d)) $errors[] = 'Informe quanto a turma trouxe agora (use 0 se não trouxe dinheiro).';
+        elseif ($entCents === null || abs($entCents) > 999999999999) $errors[] = 'Informe um valor válido de até R$ 9.999.999.999,99.';
         elseif ($entCents < 0) $errors[] = 'Os valores não podem ser negativos.';
+        // Segunda prestação: o dinheiro já recebido não pode "sumir" (ex.: digitar só o valor novo no campo do total).
+        elseif ($segunda && $entCents < Financeiro::toCents($l['valor_entregue'])) {
+            $errors[] = 'O total não pode ser menor que o já recebido (' . money($l['valor_entregue']) . '). Na segunda prestação, informe só o valor trazido agora.';
+        }
         if ($v + $dv + $p > (int) $l['quantidade']) $errors[] = 'Vendidas + devolvidas + perdidas ultrapassam as ' . $l['quantidade'] . ' rifas do lote.';
         if (trim((string) ($d['prestacao_responsavel'] ?? '')) === '') $errors[] = 'Informe quem da turma está acertando as contas.';
         $pagoCents = self::pagamentosCents((int) $l['id']);
@@ -179,7 +200,10 @@ class Rifa
         $v = (int) ($d['qtd_vendida'] ?? 0);
         $dv = (int) ($d['qtd_devolvida'] ?? 0);
         $p = (int) ($d['qtd_perdida'] ?? 0);
-        $ent = money_from_cents((int) parse_money_cents((string) $d['valor_entregue']));
+        $segunda = !empty($l['data_prestacao']);
+        $entCents = (int) self::totalRecebidoCents($l, $d);
+        $agoraCents = $segunda ? max(0, $entCents - Financeiro::toCents($l['valor_entregue'])) : 0;
+        $ent = money_from_cents($entCents);
         $resp = trim((string) $d['prestacao_responsavel']);
         $obs = trim((string) ($d['observacoes'] ?? ''));
         $calc = self::calcular($l, $v, $dv, $p, $ent);
@@ -196,10 +220,19 @@ class Rifa
             'observacoes' => trim(($l['observacoes'] ? $l['observacoes'] . "\n" : '') . $obs) ?: null,
             'atualizado_em' => now(),
         ]);
+        // O dinheiro trazido na segunda prestação entra no financeiro com a data de hoje, sem mexer no lançamento da primeira.
+        if ($agoraCents > 0) {
+            Database::insert('financeiro', [
+                'tipo' => 'entrada', 'categoria' => 'rifas', 'rifa_pagamento' => 1, 'descricao' => 'Segunda prestação de contas — lote ' . $l['codigo'],
+                'valor' => money_from_cents($agoraCents), 'data' => today(), 'turma_id' => $l['turma_id'], 'lote_rifa_id' => $l['id'],
+                'observacoes' => $obs !== '' ? mb_substr($obs, 0, 255) : null, 'usuario_id' => Auth::id(), 'criado_em' => now(),
+            ]);
+        }
         [$parteTurma] = self::divisao(Financeiro::toCents($ent));
-        self::historico((int) $l['id'], $l['data_prestacao'] ? 'Segunda prestação de contas' : 'Acerto de contas', $l['status'], $novo, sprintf(
-            '%s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, recebido %s (sala %s) · por %s%s',
-            $resumo, $v, $dv, $p, money($calc['esperado']), money($ent), money(money_from_cents($parteTurma)), $resp, $obs !== '' ? ' · ' . $obs : ''
+        self::historico((int) $l['id'], $segunda ? 'Segunda prestação de contas' : 'Acerto de contas', $l['status'], $novo, sprintf(
+            '%s · vendidas %d, devolvidas %d, perdidas %d · esperado %s, %srecebido %s (sala %s) · por %s%s',
+            $resumo, $v, $dv, $p, money($calc['esperado']), $segunda ? 'trouxe agora ' . money(money_from_cents($agoraCents)) . ', total ' : '',
+            money($ent), money(money_from_cents($parteTurma)), $resp, $obs !== '' ? ' · ' . $obs : ''
         ));
         self::sincronizarFinanceiro(Database::one('SELECT * FROM lotes_rifas WHERE id = :id', [':id' => $l['id']]));
         Audit::log('rifas', 'acerto_contas', (int) $l['id'], $l['codigo'] . ' · ' . money($ent) . ' · ' . $resumo);
@@ -243,7 +276,18 @@ class Rifa
         });
     }
 
-    /** Soma dos pagamentos de pendência já lançados para o lote, em centavos. */
+    /** Entradas de dinheiro do lote (acerto, segunda prestação, pagamentos de pendência), na ordem em que aconteceram. */
+    public static function recebimentos(int $loteId): array
+    {
+        return Database::all(
+            "SELECT f.data, f.descricao, f.valor, f.observacoes, f.rifa_pagamento, u.nome AS usuario_nome FROM financeiro f
+             LEFT JOIN usuarios u ON u.id = f.usuario_id WHERE f.lote_rifa_id = :l AND f.categoria = 'rifas' AND f.tipo = 'entrada'
+             ORDER BY f.data, f.rifa_pagamento, f.id",
+            [':l' => $loteId]
+        );
+    }
+
+    /** Soma dos pagamentos de pendência (e do dinheiro trazido na segunda prestação) já lançados para o lote, em centavos. */
     public static function pagamentosCents(int $loteId): int
     {
         $total = 0;
@@ -307,7 +351,7 @@ class Rifa
             'com_turma', 'atrasado' => Auth::canHandleRifas('receber') ? ['Acertar contas', 'rifas/acerto', 'receipt'] : null,
             'pendente' => match (true) {
                 self::faltaCents($l) > 0 && self::podePagar() => ['Registrar pagamento', 'rifas/ver', 'dollar'],
-                self::podeAcertar($l) && Auth::canHandleRifas('receber') => ['Refazer acerto', 'rifas/acerto', 'receipt'],
+                self::podeAcertar($l) && Auth::canHandleRifas('receber') => ['Segunda prestação', 'rifas/acerto', 'receipt'],
                 default => null,
             },
             default => null,

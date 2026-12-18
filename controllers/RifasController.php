@@ -154,6 +154,7 @@ class RifasController extends Controller
             'title' => 'Lote ' . $l['codigo'], 'l' => $l,
             'historico' => Rifa::historicoLote((int) $l['id']),
             'calc' => Rifa::calcularLote($l),
+            'recebimentos' => Rifa::recebimentos((int) $l['id']),
         ]);
     }
 
@@ -195,8 +196,11 @@ class RifasController extends Controller
         csrf_verify();
         $dados = [
             'qtd_vendida' => input('qtd_vendida'), 'qtd_devolvida' => input('qtd_devolvida'), 'qtd_perdida' => input('qtd_perdida'),
-            'valor_entregue' => input('valor_entregue'), 'prestacao_responsavel' => input('prestacao_responsavel'), 'observacoes' => input('observacoes'),
+            'prestacao_responsavel' => input('prestacao_responsavel'), 'observacoes' => input('observacoes'),
         ];
+        // Segunda prestação: só o que a turma trouxe agora (somado ao já recebido); primeira: o total recebido.
+        if ($l['data_prestacao']) $dados['valor_agora'] = (string) input('valor_agora', '');
+        else $dados['valor_entregue'] = input('valor_entregue');
         $errors = Rifa::validarAcerto($l, $dados);
         if ($errors) $this->fail($errors, 'rifas/acerto', ['id' => $l['id']]);
         [$novo, $resumo, $falta] = Database::transaction(fn() => Rifa::registrarAcerto($l, $dados));
@@ -260,6 +264,9 @@ class RifasController extends Controller
             $l = $porId[(int) $id] ?? null;
             if (!$l) { $errors[] = 'Um dos lotes não aceita mais acerto. Recarregue a página.'; continue; }
             $dados = array_map(fn($v) => is_string($v) ? trim($v) : $v, $dados);
+            // Segunda prestação geral: a linha traz só o valor trazido agora.
+            if ($l['data_prestacao']) { $dados['valor_agora'] = (string) ($dados['valor_agora'] ?? ''); unset($dados['valor_entregue']); }
+            else unset($dados['valor_agora']);
             foreach (Rifa::validarAcerto($l, $dados) as $err) $errors[] = "{$l['turma_nome']} ({$l['codigo']}): $err";
             $selecionados[] = [$l, $dados];
         }
