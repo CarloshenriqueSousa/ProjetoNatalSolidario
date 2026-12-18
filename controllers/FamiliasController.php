@@ -46,35 +46,106 @@ class FamiliasController extends Controller
         return count($p) > 1 ? $p[0] . ' ' . end($p) : ($p[0] ?? '');
     }
 
-    /** Fichas/pulseiras de identificação da família: uma por integrante, com nome, sobrenome e o código da ilha. */
+    /** Quem ganha ficha/pulseira: responsável e filhos (padrão), só o responsável ou todos os integrantes. */
+    public const QUEM = ['resp_filhos' => 'Responsável e filhos', 'responsaveis' => 'Só o responsável', 'todos' => 'Todos os integrantes'];
+
+    /** Opções da impressão vindas da URL: formato (pulseira|ficha) e quem. */
+    private static function opcoesImpressao(): array
+    {
+        return [
+            'formato' => input('formato') === 'ficha' ? 'ficha' : 'pulseira',
+            'quem'    => isset(self::QUEM[(string) input('quem')]) ? input('quem') : 'resp_filhos',
+        ];
+    }
+
+    /** "Filho(a)" vira "Filho" ou "Filha" conforme o sexo cadastrado. */
+    public static function papel(?string $parentesco, ?string $sexo): string
+    {
+        $p = trim((string) $parentesco);
+        if ($p === '') return 'Integrante';
+        return preg_replace('/o\(a\)$/u', $sexo === 'F' ? 'a' : ($sexo === 'M' ? 'o' : 'o(a)'), $p);
+    }
+
+    /**
+     * Peças de identificação (pulseira ou ficha) das famílias: uma por pessoa, responsável primeiro.
+     * Família sem o responsável na lista de integrantes ganha a peça pelo nome do responsável.
+     */
+    public static function pecas(array $familias, string $quem, string $corPadrao): array
+    {
+        if (!$familias) return [];
+        $ids = array_map(fn($f) => (int) $f['id'], $familias);
+        $porFamilia = [];
+        foreach (Database::all('SELECT * FROM familia_integrantes WHERE familia_id IN (' . implode(',', $ids) . ') ORDER BY familia_id, dependente, id') as $i) {
+            $porFamilia[(int) $i['familia_id']][] = $i;
+        }
+        $pecas = [];
+        foreach ($familias as $f) {
+            $ints = $porFamilia[(int) $f['id']] ?? [];
+            $resp = array_values(array_filter($ints, fn($i) => preg_match('/^respons/iu', trim((string) $i['parentesco']))));
+            if (!$resp) array_unshift($ints, $resp[] = ['id' => 'r', 'nome' => $f['responsavel_nome'], 'parentesco' => 'Responsável', 'sexo' => null, 'idade' => null]);
+            $escolhidos = array_filter($ints, fn($i) => match ($quem) {
+                'responsaveis' => (bool) preg_match('/^respons/iu', trim((string) $i['parentesco'])),
+                'todos'        => true,
+                default        => preg_match('/^respons/iu', trim((string) $i['parentesco'])) || self::ehFilho($i['parentesco']),
+            });
+            // Responsável sempre na frente, depois os demais na ordem do cadastro.
+            usort($escolhidos, fn($x, $y) => (int) !preg_match('/^respons/iu', trim((string) $x['parentesco'])) <=> (int) !preg_match('/^respons/iu', trim((string) $y['parentesco'])));
+            foreach ($escolhidos as $i) {
+                $pecas[] = [
+                    'id'      => $f['id'] . '-' . $i['id'],
+                    'nome'    => (string) $i['nome'],
+                    'papel'   => self::papel($i['parentesco'], $i['sexo'] ?? null),
+                    'idade'   => $i['idade'] !== null && $i['idade'] !== '' ? (int) $i['idade'] : null,
+                    'familia' => self::nomeCurto((string) $f['responsavel_nome']),
+                    'escola'  => $f['escola_nome'] ?? null,
+                    'codigo'  => self::codigo($f),
+                    'ilha'    => !empty($f['ilha_numero']) ? (int) $f['ilha_numero'] : null,
+                    'cor'     => valid_hex_color((string) ($f['ilha_cor'] ?? '')) ?? $corPadrao,
+                ];
+            }
+        }
+        return $pecas;
+    }
+
+    private const SQL_FAMILIAS_IMPRESSAO = 'SELECT f.*, e.nome AS escola_nome, t.ilha AS ilha_numero, t.nome AS ilha_turma, t.ilha_cor
+             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id';
+
+    private static function corPadrao(): string
+    {
+        return valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#35874a';
+    }
+
+    /** Fichas/pulseiras de identificação de uma família (abre sozinha depois do cadastro, com ?auto=1). */
     public function fichas(): void
     {
         Auth::require('familias');
-        $fam = Database::one('SELECT f.*, t.ilha AS ilha_numero, t.nome AS ilha_turma, t.ilha_cor FROM familias f LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
+        $fam = Database::one(self::SQL_FAMILIAS_IMPRESSAO . ' WHERE f.id = :id', [':id' => input_int('id')]);
         if (!$fam) redirect('familias');
-        $integrantes = Database::all('SELECT * FROM familia_integrantes WHERE familia_id = :f ORDER BY dependente, id', [':f' => $fam['id']]) ?: [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Responsável']];
-        $opc = [
-            'formato'  => in_array(input('formato'), ['pulseira', 'ficha'], true) ? input('formato') : 'pulseira',
-            'quais'    => input('quais') === 'familia' ? 'familia' : 'integrantes',
-            'parentesco' => (string) input('parentesco', '1') === '1',
-        ];
-        if ($opc['quais'] === 'familia') $integrantes = [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Família']];
-        View::render('familias/fichas', ['fam' => $fam, 'codigo' => self::codigo($fam), 'integrantes' => $integrantes, 'opc' => $opc,
-            'auto' => (bool) input('auto'), 'novo' => (bool) input('novo')], '');
+        $opc = self::opcoesImpressao();
+        View::render('familias/fichas', [
+            'fam' => $fam, 'opc' => $opc, 'pecas' => self::pecas([$fam], $opc['quem'], self::corPadrao()),
+            'auto' => (bool) input('auto'), 'novo' => (bool) input('novo'),
+        ], '');
     }
 
+    /** Fichas/pulseiras de todas as famílias ativas, com filtro opcional por ilha. */
     public function fichasTodas(): void
     {
         Auth::require('familias');
-        $familias = Database::all(
-            'SELECT f.*, e.nome AS escola_nome, t.ilha AS ilha_numero, t.ilha_cor
-             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id
-             WHERE f.ativo = 1
-             ORDER BY t.ilha IS NULL, t.ilha, e.nome, f.responsavel_nome'
-        );
+        $opc = self::opcoesImpressao() + ['ilha' => input('ilha', '')];
+        $w = ['f.ativo = 1'];
+        $p = [];
+        if ($opc['ilha'] === 'sem') $w[] = 't.ilha IS NULL';
+        elseif (ctype_digit((string) $opc['ilha'])) { $w[] = 't.ilha = :ilha'; $p[':ilha'] = (int) $opc['ilha']; }
+        else $opc['ilha'] = '';
+        $familias = Database::all(self::SQL_FAMILIAS_IMPRESSAO . ' WHERE ' . implode(' AND ', $w) . ' ORDER BY t.ilha IS NULL, t.ilha, f.ilha_seq, e.nome, f.responsavel_nome', $p);
+        $ilhas = array_map('intval', array_column(Database::all('SELECT DISTINCT ilha FROM turmas WHERE ilha IS NOT NULL ORDER BY ilha'), 'ilha'));
         $porFolha = input_int('por_folha', 7);
         if ($porFolha < 1 || $porFolha > 7) $porFolha = 7;
-        View::render('familias/fichas-todas', ['familias' => $familias, 'porFolha' => $porFolha], '');
+        View::render('familias/fichas-todas', [
+            'opc' => $opc, 'familias' => count($familias), 'ilhas' => $ilhas, 'porFolha' => $porFolha,
+            'pecas' => self::pecas($familias, $opc['quem'], self::corPadrao()),
+        ], '');
     }
 
     /** Situação exibida para a família: [rótulo, tom]. */
