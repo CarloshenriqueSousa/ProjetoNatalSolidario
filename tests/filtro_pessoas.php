@@ -1,0 +1,68 @@
+<?php
+/** Famílias: filtro por pessoa (só responsáveis ou só crianças), por sexo e por faixa de idade.
+ *  Uso: php tests/filtro_pessoas.php */
+if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+    fwrite(STDERR, "pdo_sqlite is required to run these tests.\n");
+    exit(2);
+}
+
+$testDirectory = sys_get_temp_dir() . '/natsol-pessoas-' . bin2hex(random_bytes(8));
+mkdir($testDirectory, 0700);
+$databasePath = $testDirectory . '/pessoas.sqlite';
+putenv('NS_DB_DRIVER=sqlite');
+putenv('NS_DB_SQLITE=' . $databasePath);
+register_shutdown_function(static function () use ($testDirectory, $databasePath): void {
+    (new ReflectionProperty(Database::class, 'pdo'))->setValue(null, null);
+    foreach ([$databasePath, $databasePath . '-wal', $databasePath . '-shm'] as $file) {
+        if (is_file($file)) unlink($file);
+    }
+    if (is_dir($testDirectory)) rmdir($testDirectory);
+});
+
+require_once __DIR__ . '/../core/bootstrap.php';
+require_once ROOT_PATH . '/database/Installer.php';
+
+Installer::createSchema();
+Installer::seedDefaults();
+
+$passed = 0;
+$failed = 0;
+$assert = static function (bool $condition, string $message) use (&$passed, &$failed): void {
+    if ($condition) { $passed++; echo "PASS: $message\n"; }
+    else { $failed++; fwrite(STDERR, "FAIL: $message\n"); }
+};
+/** Lê os filtros como se viessem da URL. */
+$filtro = static function (array $get): array {
+    $_GET = $get;
+    return ['comunidade_id' => 0, 'escola_id' => 0, 'situacao' => '', 'q' => ''] + FamiliasController::filtroPessoas();
+};
+$nomes = static fn(array $f): array => array_column(FamiliasController::listaPessoas($f), 'nome');
+
+$escola = Database::insert('escolas', ['nome' => 'EM Teste', 'cestas_destinadas' => 2, 'ativo' => 1, 'criado_em' => now()]);
+$familia = static function (string $resp, array $membros) use ($escola): int {
+    $id = Database::insert('familias', ['escola_id' => $escola, 'responsavel_nome' => $resp, 'ativo' => 1, 'criado_em' => now()]);
+    foreach ($membros as [$nome, $par, $sexo, $idade, $dep]) {
+        Database::insert('familia_integrantes', ['familia_id' => $id, 'nome' => $nome, 'parentesco' => $par, 'sexo' => $sexo, 'idade' => $idade, 'dependente' => $dep]);
+    }
+    return $id;
+};
+$familia('Maria Silva', [['Maria Silva', 'Responsável', 'F', 38, 0], ['Pedro Silva', 'Filho', 'M', 7, 1], ['Lia Silva', 'Filha', 'F', 3, 1], ['Rosa Silva', 'Avó', 'F', 70, 1]]);
+$familia('João Souza', [['João Souza', 'Responsável', 'M', 45, 0], ['Caio Souza', 'Enteado', 'M', 15, 1], ['Ana Souza', 'Filha', 'F', null, 1]]);
+
+$f = $filtro([]);
+$assert($f['mostrar'] === 'familias', 'sem filtro de pessoa a lista continua sendo de famílias');
+$assert(count($nomes($filtro(['mostrar' => 'pessoas']))) === 7, 'todas as pessoas: 7 integrantes');
+$assert($nomes($filtro(['mostrar' => 'responsaveis'])) === ['João Souza', 'Maria Silva'], 'só responsáveis');
+$assert(count($nomes($filtro(['mostrar' => 'criancas']))) === 4 && !in_array('Rosa Silva', $nomes($filtro(['mostrar' => 'criancas'])), true), 'só crianças: filhos e enteados, sem a avó');
+$assert($nomes($filtro(['mostrar' => 'criancas', 'sexo' => 'F'])) === ['Ana Souza', 'Lia Silva'], 'crianças do sexo feminino');
+$assert($nomes($filtro(['mostrar' => 'criancas', 'idade_min' => '5', 'idade_max' => '12'])) === ['Pedro Silva'], 'crianças de 5 a 12 anos');
+$assert($nomes($filtro(['mostrar' => 'pessoas', 'idade_min' => '60'])) === ['Rosa Silva'], 'só idade mínima: a partir de 60');
+$assert($nomes($filtro(['mostrar' => 'pessoas', 'idade_max' => '3'])) === ['Lia Silva'], 'só idade máxima: até 3 anos');
+$inv = $filtro(['mostrar' => 'pessoas', 'idade_min' => '12', 'idade_max' => '5']);
+$assert($inv['idade_min'] === 5 && $inv['idade_max'] === 12 && $nomes($inv) === ['Pedro Silva'], 'idades invertidas são trocadas');
+$assert($filtro(['sexo' => 'M'])['mostrar'] === 'pessoas', 'escolher sexo com "famílias" passa a listar pessoas');
+$assert($filtro(['mostrar' => 'x', 'sexo' => 'Z', 'idade_min' => '-1', 'idade_max' => 'abc'])['mostrar'] === 'familias', 'valores inválidos são ignorados');
+$assert($nomes($filtro(['mostrar' => 'responsaveis', 'sexo' => 'M', 'idade_min' => '40', 'idade_max' => '50'])) === ['João Souza'], 'filtros combinados');
+
+echo "\n$passed passed, $failed failed\n";
+exit($failed ? 1 : 0);

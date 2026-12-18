@@ -99,11 +99,65 @@ class FamiliasController extends Controller
              WHERE ' . implode(' AND ', $w) . ' ORDER BY c.nome IS NULL, c.nome, e.nome, f.responsavel_nome',
             $p
         );
+        $f += self::filtroPessoas();
+        $listaPessoas = $f['mostrar'] !== 'familias' ? self::listaPessoas($f) : [];
         $this->view('familias/index', [
-            'title' => 'Famílias', 'f' => $f, 'familias' => $familias, 'escolas' => self::escolasResumo(), 'comunidades' => self::comunidades(),
+            'title' => 'Famílias', 'f' => $f, 'familias' => $familias, 'listaPessoas' => $listaPessoas, 'escolas' => self::escolasResumo(), 'comunidades' => self::comunidades(),
             'tot' => self::totais(),
             'pessoas' => (int) Database::value('SELECT COUNT(*) FROM familia_integrantes'),
         ]);
+    }
+
+    /**
+     * Filtros por pessoa: mostrar (familias|pessoas|responsaveis|criancas), sexo (M|F) e faixa de idade.
+     * Escolher sexo ou idade com "Famílias" passa a listar as pessoas. Idades fora de 0–120 são ignoradas; de/até invertidos são trocados.
+     */
+    public static function filtroPessoas(): array
+    {
+        $idade = static function (string $k): ?int {
+            $v = input($k, '');
+            return is_numeric($v) && (int) $v >= 0 && (int) $v <= 120 ? (int) $v : null;
+        };
+        $f = [
+            'mostrar'    => in_array(input('mostrar'), ['pessoas', 'responsaveis', 'criancas'], true) ? input('mostrar') : 'familias',
+            'sexo'       => in_array(input('sexo'), ['M', 'F'], true) ? input('sexo') : '',
+            'idade_min'  => $idade('idade_min'),
+            'idade_max'  => $idade('idade_max'),
+        ];
+        if ($f['idade_min'] !== null && $f['idade_max'] !== null && $f['idade_min'] > $f['idade_max']) {
+            [$f['idade_min'], $f['idade_max']] = [$f['idade_max'], $f['idade_min']];
+        }
+        if ($f['mostrar'] === 'familias' && ($f['sexo'] !== '' || $f['idade_min'] !== null || $f['idade_max'] !== null)) $f['mostrar'] = 'pessoas';
+        return $f;
+    }
+
+    /**
+     * Pessoas (integrantes) das famílias, com os filtros da família (comunidade, escola, situação, busca) e os de pessoa.
+     * Responsável = parentesco "Responsável"; crianças = filhos e enteados (os mesmos marcados como menino/menina).
+     */
+    public static function listaPessoas(array $f): array
+    {
+        $w = ['1=1'];
+        $p = [];
+        if (!empty($f['comunidade_id']))          { $w[] = 'e.comunidade_id = :c'; $p[':c'] = $f['comunidade_id']; }
+        if (!empty($f['escola_id']))              { $w[] = 'fa.escola_id = :e'; $p[':e'] = $f['escola_id']; }
+        if (($f['situacao'] ?? '') === 'entregue')    { $w[] = 'fa.entregue = 1'; }
+        if (($f['situacao'] ?? '') === 'pendente')    { $w[] = 'fa.entregue = 0'; }
+        if (($f['situacao'] ?? '') === 'ativas')      { $w[] = 'fa.ativo = 1'; }
+        if (($f['situacao'] ?? '') === 'desativadas') { $w[] = 'fa.ativo = 0'; }
+        if (!empty($f['q'])) { $w[] = '(i.nome LIKE :q OR fa.responsavel_nome LIKE :q OR fa.responsavel_documento LIKE :q)'; $p[':q'] = '%' . $f['q'] . '%'; }
+        if ($f['mostrar'] === 'responsaveis') $w[] = "LOWER(TRIM(i.parentesco)) LIKE 'respons%'";
+        if ($f['mostrar'] === 'criancas')     $w[] = "(LOWER(TRIM(i.parentesco)) LIKE 'filh%' OR LOWER(TRIM(i.parentesco)) LIKE 'entead%')";
+        if ($f['sexo'] !== '')       { $w[] = 'i.sexo = :sx'; $p[':sx'] = $f['sexo']; }
+        if ($f['idade_min'] !== null) { $w[] = 'i.idade >= :imin'; $p[':imin'] = $f['idade_min']; }
+        if ($f['idade_max'] !== null) { $w[] = 'i.idade <= :imax'; $p[':imax'] = $f['idade_max']; }
+        return Database::all(
+            'SELECT i.*, fa.responsavel_nome, fa.ativo AS familia_ativa, fa.ilha_seq, e.nome AS escola_nome, c.nome AS comunidade_nome, t.ilha AS ilha_numero
+             FROM familia_integrantes i JOIN familias fa ON fa.id = i.familia_id
+             LEFT JOIN escolas e ON e.id = fa.escola_id LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN turmas t ON t.id = fa.ilha_turma_id
+             WHERE ' . implode(' AND ', $w) . ' ORDER BY c.nome IS NULL, c.nome, e.nome, fa.responsavel_nome, i.dependente, i.id',
+            $p
+        );
     }
 
     public static function totais(): array
