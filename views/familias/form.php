@@ -26,7 +26,8 @@
         <div class="field col-8"><label class="req">Nome completo</label><input type="text" name="responsavel_nome" value="<?= e(old('responsavel_nome', $fam['responsavel_nome'] ?? '')) ?>" required data-responsavel><span class="hint">Entra automaticamente nos integrantes como “Responsável”.</span></div>
         <div class="field col-4"><label>CPF / RG</label><input type="text" name="responsavel_documento" value="<?= e(old('responsavel_documento', $fam['responsavel_documento'] ?? '')) ?>"></div>
         <div class="field col-4"><label>Telefone</label><input type="tel" name="telefone" value="<?= e(old('telefone', $fam['telefone'] ?? '')) ?>"></div>
-        <div class="field col-8"><label>Endereço</label><input type="text" name="endereco" value="<?= e(old('endereco', $fam['endereco'] ?? '')) ?>"></div>
+        <div class="field col-6"><label>Endereço</label><input type="text" name="endereco" value="<?= e(old('endereco', $fam['endereco'] ?? '')) ?>"></div>
+        <div class="field col-2"><label class="req">Cestas</label><input type="number" name="cestas" min="1" max="<?= FamiliasController::CESTAS_MAX ?>" value="<?= e(old('cestas', $fam['cestas'] ?? 1)) ?>" required><span class="hint">Quantas cestas a família recebe.</span></div>
       </div>
     </div>
     <div class="form-section" data-rows="#tpl-int">

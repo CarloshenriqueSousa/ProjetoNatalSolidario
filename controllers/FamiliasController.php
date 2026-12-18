@@ -7,6 +7,11 @@
  */
 class FamiliasController extends Controller
 {
+    /** Uma família pode receber mais de uma cesta (padrão 1). */
+    public const CESTAS_MAX = 20;
+    /** Cestas efetivamente entregues (soma das cestas das famílias com a entrega marcada). Alias da tabela: f. */
+    private const SQL_CESTAS_ENTREGUES = 'COALESCE(SUM(CASE WHEN f.entregue = 1 THEN f.cestas ELSE 0 END),0)';
+
     /** Filhos são marcados como menino/menina; os demais integrantes como masculino/feminino. */
     public static function ehFilho(?string $parentesco): bool
     {
@@ -41,35 +46,106 @@ class FamiliasController extends Controller
         return count($p) > 1 ? $p[0] . ' ' . end($p) : ($p[0] ?? '');
     }
 
-    /** Fichas/pulseiras de identificação da família: uma por integrante, com nome, sobrenome e o código da ilha. */
+    /** Quem ganha ficha/pulseira: responsável e filhos (padrão), só o responsável ou todos os integrantes. */
+    public const QUEM = ['todos' => 'Todos os membros', 'responsaveis' => 'Apenas responsáveis', 'resp_filhos' => 'Responsáveis e filhos'];
+
+    /** Opções da impressão vindas da URL: formato (pulseira|ficha) e quem. */
+    private static function opcoesImpressao(): array
+    {
+        return [
+            'formato' => input('formato') === 'ficha' ? 'ficha' : 'pulseira',
+            'quem'    => isset(self::QUEM[(string) input('quem')]) ? input('quem') : 'resp_filhos',
+        ];
+    }
+
+    /** "Filho(a)" vira "Filho" ou "Filha" conforme o sexo cadastrado. */
+    public static function papel(?string $parentesco, ?string $sexo): string
+    {
+        $p = trim((string) $parentesco);
+        if ($p === '') return 'Integrante';
+        return preg_replace('/o\(a\)$/u', $sexo === 'F' ? 'a' : ($sexo === 'M' ? 'o' : 'o(a)'), $p);
+    }
+
+    /**
+     * Peças de identificação (pulseira ou ficha) das famílias: uma por pessoa, responsável primeiro.
+     * Família sem o responsável na lista de integrantes ganha a peça pelo nome do responsável.
+     */
+    public static function pecas(array $familias, string $quem, string $corPadrao): array
+    {
+        if (!$familias) return [];
+        $ids = array_map(fn($f) => (int) $f['id'], $familias);
+        $porFamilia = [];
+        foreach (Database::all('SELECT * FROM familia_integrantes WHERE familia_id IN (' . implode(',', $ids) . ') ORDER BY familia_id, dependente, id') as $i) {
+            $porFamilia[(int) $i['familia_id']][] = $i;
+        }
+        $pecas = [];
+        foreach ($familias as $f) {
+            $ints = $porFamilia[(int) $f['id']] ?? [];
+            $resp = array_values(array_filter($ints, fn($i) => preg_match('/^respons/iu', trim((string) $i['parentesco']))));
+            if (!$resp) array_unshift($ints, $resp[] = ['id' => 'r', 'nome' => $f['responsavel_nome'], 'parentesco' => 'Responsável', 'sexo' => null, 'idade' => null]);
+            $escolhidos = array_filter($ints, fn($i) => match ($quem) {
+                'responsaveis' => (bool) preg_match('/^respons/iu', trim((string) $i['parentesco'])),
+                'todos'        => true,
+                default        => preg_match('/^respons/iu', trim((string) $i['parentesco'])) || self::ehFilho($i['parentesco']),
+            });
+            // Responsável sempre na frente, depois os demais na ordem do cadastro.
+            usort($escolhidos, fn($x, $y) => (int) !preg_match('/^respons/iu', trim((string) $x['parentesco'])) <=> (int) !preg_match('/^respons/iu', trim((string) $y['parentesco'])));
+            foreach ($escolhidos as $i) {
+                $pecas[] = [
+                    'id'      => $f['id'] . '-' . $i['id'],
+                    'nome'    => (string) $i['nome'],
+                    'papel'   => self::papel($i['parentesco'], $i['sexo'] ?? null),
+                    'idade'   => $i['idade'] !== null && $i['idade'] !== '' ? (int) $i['idade'] : null,
+                    'familia' => self::nomeCurto((string) $f['responsavel_nome']),
+                    'escola'  => $f['escola_nome'] ?? null,
+                    'codigo'  => self::codigo($f),
+                    'ilha'    => !empty($f['ilha_numero']) ? (int) $f['ilha_numero'] : null,
+                    'cor'     => TurmasController::corIlha($f['ilha_numero'] ?? null, $f['ilha_cor'] ?? null) ?? $corPadrao,
+                ];
+            }
+        }
+        return $pecas;
+    }
+
+    private const SQL_FAMILIAS_IMPRESSAO = 'SELECT f.*, e.nome AS escola_nome, t.ilha AS ilha_numero, t.nome AS ilha_turma, t.ilha_cor
+             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id';
+
+    private static function corPadrao(): string
+    {
+        return valid_hex_color((string) Settings::get('tema_cor', '')) ?? '#35874a';
+    }
+
+    /** Fichas/pulseiras de identificação de uma família (abre sozinha depois do cadastro, com ?auto=1). */
     public function fichas(): void
     {
         Auth::require('familias');
-        $fam = Database::one('SELECT f.*, t.ilha AS ilha_numero, t.nome AS ilha_turma, t.ilha_cor FROM familias f LEFT JOIN turmas t ON t.id = f.ilha_turma_id WHERE f.id = :id', [':id' => input_int('id')]);
+        $fam = Database::one(self::SQL_FAMILIAS_IMPRESSAO . ' WHERE f.id = :id', [':id' => input_int('id')]);
         if (!$fam) redirect('familias');
-        $integrantes = Database::all('SELECT * FROM familia_integrantes WHERE familia_id = :f ORDER BY dependente, id', [':f' => $fam['id']]) ?: [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Responsável']];
-        $opc = [
-            'formato'  => in_array(input('formato'), ['pulseira', 'ficha'], true) ? input('formato') : 'pulseira',
-            'quais'    => input('quais') === 'familia' ? 'familia' : 'integrantes',
-            'parentesco' => (string) input('parentesco', '1') === '1',
-        ];
-        if ($opc['quais'] === 'familia') $integrantes = [['nome' => $fam['responsavel_nome'], 'parentesco' => 'Família']];
-        View::render('familias/fichas', ['fam' => $fam, 'codigo' => self::codigo($fam), 'integrantes' => $integrantes, 'opc' => $opc,
-            'auto' => (bool) input('auto'), 'novo' => (bool) input('novo')], '');
+        $opc = self::opcoesImpressao();
+        View::render('familias/fichas', [
+            'fam' => $fam, 'opc' => $opc, 'pecas' => self::pecas([$fam], $opc['quem'], self::corPadrao()),
+            'auto' => (bool) input('auto'), 'novo' => (bool) input('novo'),
+        ], '');
     }
 
+    /** Fichas/pulseiras de todas as famílias ativas, com filtro opcional por ilha. */
     public function fichasTodas(): void
     {
         Auth::require('familias');
-        $familias = Database::all(
-            'SELECT f.*, e.nome AS escola_nome, t.ilha AS ilha_numero, t.ilha_cor
-             FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id
-             WHERE f.ativo = 1
-             ORDER BY t.ilha IS NULL, t.ilha, e.nome, f.responsavel_nome'
-        );
+        $opc = self::opcoesImpressao() + ['ilha' => input('ilha', '')];
+        $w = ['f.ativo = 1'];
+        $p = [];
+        if ($opc['ilha'] === 'sem') $w[] = 't.ilha IS NULL';
+        elseif (ctype_digit((string) $opc['ilha'])) { $w[] = 't.ilha = :ilha'; $p[':ilha'] = (int) $opc['ilha']; }
+        else $opc['ilha'] = '';
+        $familias = Database::all(self::SQL_FAMILIAS_IMPRESSAO . ' WHERE ' . implode(' AND ', $w) . ' ORDER BY t.ilha IS NULL, t.ilha, f.ilha_seq, e.nome, f.responsavel_nome', $p);
+        $ilhas = array_map('intval', array_column(Database::all('SELECT DISTINCT ilha FROM turmas WHERE ilha IS NOT NULL ORDER BY ilha'), 'ilha'));
         $porFolha = input_int('por_folha', 7);
         if ($porFolha < 1 || $porFolha > 7) $porFolha = 7;
-        View::render('familias/fichas-todas', ['familias' => $familias, 'porFolha' => $porFolha], '');
+        View::render('familias/fichas-todas', [
+            'opc' => $opc, 'familias' => count($familias), 'ilhas' => $ilhas, 'porFolha' => $porFolha,
+            'pecas' => self::pecas($familias, $opc['quem'], self::corPadrao()),
+        ], '');
     }
 
     /** Situação exibida para a família: [rótulo, tom]. */
@@ -162,14 +238,16 @@ class FamiliasController extends Controller
 
     public static function totais(): array
     {
-        return Database::one('SELECT COUNT(*) AS total, COALESCE(SUM(entregue),0) AS entregues, COALESCE(SUM(compareceu),0) AS compareceram FROM familias')
+        // entregues = famílias atendidas; cestas_entregues = cestas que saíram (uma família pode levar mais de uma).
+        return Database::one('SELECT COUNT(*) AS total, COALESCE(SUM(f.entregue),0) AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram,
+                                     ' . self::SQL_CESTAS_ENTREGUES . ' AS cestas_entregues FROM familias f')
             + ['destinadas' => (int) Database::value('SELECT COALESCE(SUM(cestas_destinadas),0) FROM escolas')];
     }
 
     private static function escolasResumo(): array
     {
         return Database::all(
-            'SELECT e.*, c.nome AS comunidade_nome, COUNT(f.id) AS cadastradas, COALESCE(SUM(f.entregue),0) AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram
+            'SELECT e.*, c.nome AS comunidade_nome, COUNT(f.id) AS cadastradas, COALESCE(SUM(f.cestas),0) AS cestas_cadastradas, ' . self::SQL_CESTAS_ENTREGUES . ' AS entregues, COALESCE(SUM(f.compareceu),0) AS compareceram
              FROM escolas e LEFT JOIN comunidades c ON c.id = e.comunidade_id LEFT JOIN familias f ON f.escola_id = e.id
              GROUP BY e.id, e.comunidade_id, e.nome, e.endereco, e.contato_nome, e.telefone, e.cestas_destinadas, e.observacoes, e.ativo, e.criado_em, c.nome
              ORDER BY c.nome IS NULL, c.nome, e.nome'
@@ -225,33 +303,42 @@ class FamiliasController extends Controller
         }
         $ilhaId = input_int('ilha_turma_id') ?: null;
         if ($ilhaId && !isset(TurmasController::ilhas()[$ilhaId])) $errors[] = 'Ilha não encontrada.';
+        $cestas = input_int('cestas', 1);
+        if ($cestas < 1 || $cestas > self::CESTAS_MAX) $errors[] = 'A família recebe de 1 a ' . self::CESTAS_MAX . ' cestas.';
         if ($errors) $this->fail($errors, 'familias/form', $id ? ['id' => $id] : []);
 
         $data = [
             'escola_id' => (int) $escola['id'], 'responsavel_nome' => input('responsavel_nome'), 'responsavel_documento' => input('responsavel_documento'),
             'telefone' => $telefone, 'endereco' => input('endereco'), 'observacoes' => input('observacoes'), 'ativo' => input('ativo') ? 1 : 0, 'atualizado_em' => now(),
+            'cestas' => $cestas,
         ];
-        Database::transaction(function () use (&$id, &$data, $integrantes, $ilhaId) {
-            // Número da família na ilha: o próximo da ilha; quem continua na mesma ilha mantém o seu.
-            $atual = $id ? Database::one('SELECT ilha_turma_id, ilha_seq FROM familias WHERE id = :id', [':id' => $id]) : null;
-            $data['ilha_turma_id'] = $ilhaId;
-            $data['ilha_seq'] = !$ilhaId ? null : ((int) ($atual['ilha_turma_id'] ?? 0) === $ilhaId ? $atual['ilha_seq']
-                : (int) Database::value('SELECT COALESCE(MAX(ilha_seq),0) FROM familias WHERE ilha_turma_id = :i', [':i' => $ilhaId]) + 1);
-            if ($id) {
-                Database::update('familias', $id, $data);
-                Database::run('DELETE FROM familia_integrantes WHERE familia_id = :f', [':f' => $id]);
-            } else {
-                $data += ['usuario_id' => Auth::id(), 'criado_em' => now()];
-                $id = Database::insert('familias', $data);
-            }
-            foreach ($integrantes as $it) {
-                Database::insert('familia_integrantes', $it + ['familia_id' => $id]);
-            }
-        });
+        try {
+            Database::transaction(function () use (&$id, &$data, $integrantes, $ilhaId) {
+                // Número da família na ilha: o próximo da ilha; quem continua na mesma ilha mantém o seu.
+                $atual = $id ? Database::one('SELECT ilha_turma_id, ilha_seq FROM familias WHERE id = :id', [':id' => $id]) : null;
+                $data['ilha_turma_id'] = $ilhaId;
+                $data['ilha_seq'] = !$ilhaId ? null : ((int) ($atual['ilha_turma_id'] ?? 0) === $ilhaId ? $atual['ilha_seq']
+                    : (int) Database::value('SELECT COALESCE(MAX(ilha_seq),0) FROM familias WHERE ilha_turma_id = :i', [':i' => $ilhaId]) + 1);
+                if ($id) {
+                    Database::update('familias', $id, $data);
+                    Database::run('DELETE FROM familia_integrantes WHERE familia_id = :f', [':f' => $id]);
+                } else {
+                    $data += ['usuario_id' => Auth::id(), 'criado_em' => now()];
+                    $id = Database::insert('familias', $data);
+                }
+                foreach ($integrantes as $it) {
+                    Database::insert('familia_integrantes', $it + ['familia_id' => $id]);
+                }
+                // Família já atendida: mudar a quantidade de cestas (ou a escola) ajusta o estoque.
+                if ((int) Database::value('SELECT entregue FROM familias WHERE id = :id', [':id' => $id])) self::sincronizarEntregas();
+            });
+        } catch (RuntimeException $e) {
+            $this->fail([$e->getMessage()], 'familias/form', input_int('id') ? ['id' => input_int('id')] : []);
+        }
         Audit::log('familias', input_int('id') ? 'editou_familia' : 'cadastrou_familia', $id, $data['responsavel_nome']);
-        $cad = (int) Database::value('SELECT COUNT(*) FROM familias WHERE escola_id = :e', [':e' => $escola['id']]);
+        $cad = (int) Database::value('SELECT COALESCE(SUM(cestas),0) FROM familias WHERE escola_id = :e', [':e' => $escola['id']]);
         if ($cad > (int) $escola['cestas_destinadas']) {
-            flash('warning', "Atenção: {$escola['nome']} tem $cad famílias para {$escola['cestas_destinadas']} cestas destinadas.");
+            flash('warning', "Atenção: as famílias de {$escola['nome']} somam $cad cestas para {$escola['cestas_destinadas']} cestas destinadas.");
         }
         flash('success', 'Família salva com ' . count($integrantes) . ' integrante(s).');
         // Família nova: abre as fichas/pulseiras e a janela de impressão logo em seguida.
@@ -268,6 +355,24 @@ class FamiliasController extends Controller
             'title' => $fam['responsavel_nome'], 'fam' => $fam,
             'integrantes' => Database::all('SELECT * FROM familia_integrantes WHERE familia_id = :f ORDER BY dependente, id', [':f' => $fam['id']]),
         ]);
+    }
+
+    /**
+     * As cestas saem do estoque quando a entrega é marcada (todas as cestas da família) e voltam se for desmarcada.
+     * Nenhuma escola pode entregar mais cestas do que tem destinadas. Deve ser chamado dentro de Database::transaction().
+     */
+    public static function sincronizarEntregas(): void
+    {
+        $porEscola = Database::all(
+            'SELECT e.id, e.nome, e.cestas_destinadas, ' . self::SQL_CESTAS_ENTREGUES . ' AS entregues
+             FROM escolas e LEFT JOIN familias f ON f.escola_id = e.id GROUP BY e.id, e.nome, e.cestas_destinadas'
+        );
+        foreach ($porEscola as $es) {
+            if ((int) $es['entregues'] > (int) $es['cestas_destinadas']) {
+                throw new RuntimeException("{$es['nome']} tem {$es['cestas_destinadas']} cesta(s) destinada(s), mas {$es['entregues']} cesta(s) marcada(s) como entregue(s). Aumente as cestas da escola antes.");
+            }
+            Produto::sincronizarCestasEscola((int) $es['id'], $es['nome'], (int) $es['entregues']);
+        }
     }
 
     /** Dia da entrega: grava os checkboxes "veio" e "entregue" das famílias listadas. */
@@ -292,17 +397,7 @@ class FamiliasController extends Controller
                     Database::update('familias', $id, $data);
                     $n++;
                 }
-                // A cesta sai do estoque quando a entrega é marcada e volta se for desmarcada.
-                foreach (Database::all('SELECT e.id, e.nome, COALESCE(SUM(f.entregue),0) AS entregues FROM escolas e LEFT JOIN familias f ON f.escola_id = e.id GROUP BY e.id, e.nome') as $es) {
-                    Produto::sincronizarCestasEscola((int) $es['id'], $es['nome'], (int) $es['entregues']);
-                }
-                $excesso = Database::one(
-                    'SELECT e.nome, e.cestas_destinadas, SUM(f.entregue) AS entregues FROM escolas e JOIN familias f ON f.escola_id = e.id
-                     GROUP BY e.id, e.nome, e.cestas_destinadas HAVING SUM(f.entregue) > e.cestas_destinadas'
-                );
-                if ($excesso) {
-                    throw new RuntimeException("{$excesso['nome']} tem {$excesso['cestas_destinadas']} cesta(s) destinada(s), mas {$excesso['entregues']} entrega(s) marcada(s). Aumente as cestas da escola antes.");
-                }
+                self::sincronizarEntregas();
                 return $n;
             });
         } catch (RuntimeException $e) {
@@ -333,6 +428,47 @@ class FamiliasController extends Controller
             flash('success', 'Cadastro excluído.');
         }
         redirect('familias');
+    }
+
+    /**
+     * Define de uma vez quantas cestas cada família recebe (ex.: 3 para todas), em todas as escolas ou em uma.
+     * Famílias desativadas ficam de fora. As que já receberam só mudam se pedido: o estoque e o limite da escola são reajustados.
+     */
+    public function cestasTodas(): void
+    {
+        Auth::require('familias', 'editar');
+        $this->post();
+        $cestas = input_int('cestas');
+        $escolaId = input_int('escola_id');
+        $entregues = (bool) input('incluir_entregues');
+        if ($cestas < 1 || $cestas > self::CESTAS_MAX) {
+            flash('error', 'Escolha de 1 a ' . self::CESTAS_MAX . ' cestas por família.');
+            back();
+        }
+        $w = ['ativo = 1', 'cestas <> :c'];
+        $p = [':c' => $cestas];
+        if ($escolaId) { $w[] = 'escola_id = :e'; $p[':e'] = $escolaId; }
+        if (!$entregues) $w[] = 'entregue = 0';
+        try {
+            $n = Database::transaction(function () use ($w, $p, $entregues): int {
+                $n = (int) Database::value('SELECT COUNT(*) FROM familias WHERE ' . implode(' AND ', $w), $p);
+                Database::run('UPDATE familias SET cestas = :c, atualizado_em = :agora WHERE ' . implode(' AND ', $w), $p + [':agora' => now()]);
+                if ($entregues) self::sincronizarEntregas();
+                return $n;
+            });
+        } catch (RuntimeException $e) {
+            flash('error', 'Nada foi alterado. ' . $e->getMessage());
+            back();
+        }
+        $escola = $escolaId ? Database::value('SELECT nome FROM escolas WHERE id = :e', [':e' => $escolaId]) : null;
+        Audit::log('familias', 'definiu_cestas', null, "$n família(s) com $cestas cesta(s)" . ($escola ? " · $escola" : '') . ($entregues ? ' · incluindo as já entregues' : ''));
+        flash('success', $n ? "$n família(s) passaram a receber $cestas cesta(s)." : "Nenhuma família mudou: todas já estavam com $cestas cesta(s).");
+        // Aviso (não bloqueia): escolas cujas famílias somam mais cestas do que as separadas.
+        foreach (Database::all('SELECT e.nome, e.cestas_destinadas, SUM(f.cestas) AS total FROM escolas e JOIN familias f ON f.escola_id = e.id AND f.ativo = 1
+                                GROUP BY e.id, e.nome, e.cestas_destinadas HAVING SUM(f.cestas) > e.cestas_destinadas') as $es) {
+            flash('warning', "Atenção: as famílias de {$es['nome']} somam {$es['total']} cestas para {$es['cestas_destinadas']} separadas.");
+        }
+        back();
     }
 
     public function apagarTodas(): void
@@ -405,7 +541,7 @@ class FamiliasController extends Controller
         if ($id && !$atual) $errors[] = 'Escola não encontrada.';
         $cestas = input_int('cestas_destinadas');
         if ($cestas < 0) $errors[] = 'A quantidade de cestas não pode ser negativa.';
-        $entregues = $id ? (int) Database::value('SELECT COALESCE(SUM(entregue),0) FROM familias WHERE escola_id = :e', [':e' => $id]) : 0;
+        $entregues = $id ? (int) Database::value('SELECT ' . self::SQL_CESTAS_ENTREGUES . ' FROM familias f WHERE f.escola_id = :e', [':e' => $id]) : 0;
         if ($cestas < $entregues) $errors[] = "Esta escola já entregou $entregues cesta(s); o total não pode ser menor que isso.";
         $telefone = input_phone($errors);
         $comunidadeId = input_int('comunidade_id') ?: null;

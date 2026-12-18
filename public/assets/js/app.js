@@ -301,32 +301,87 @@
   $$('[data-sizes-for]').forEach((s) => s.dispatchEvent(new Event('change', { bubbles: true })));
 
   /* ---------- Cálculo automático da prestação de contas de rifas ---------- */
-  /* ---------- Prestação de contas geral: valor esperado por linha ---------- */
-  $$('[data-acerto-row]').forEach((tr) => {
-    const unitCents = parseMoneyCents(tr.dataset.unit), cobrar = tr.dataset.cobrar === '1';
-    const box = tr.querySelector('[name$="[incluir]"]');
-    const run = () => {
-      const v = +tr.querySelector('[data-q="v"]').value || 0, p = +tr.querySelector('[data-q="p"]').value || 0;
-      tr.querySelector('[data-esperado]').textContent = brlCents((v + (cobrar ? p : 0)) * unitCents);
-      // Mesma divisão de Rifa::divisao(): a sala fica com o percentual configurado do valor recebido.
-      const sala = tr.querySelector('[data-sala]');
-      if (sala) sala.textContent = brlCents(Math.floor(parseMoneyCents(tr.querySelector('[name$="[valor_entregue]"]').value) * (+tr.dataset.pct || 0) / 100));
+  /* ---------- Prestação de contas geral: esperado, resultado por linha e totais das marcadas ---------- */
+  // Mesmas regras de Rifa::calcular()/resumoAcerto(); na segunda prestação o total = já recebido + trazido agora.
+  const geral = $('[data-acerto-geral]');
+  if (geral) {
+    const linhas = $$('[data-acerto-row]', geral);
+    const contas = (tr) => {
+      const q = (k) => +(tr.querySelector(`[data-q="${k}"]`) || {}).value || 0;
+      const unitCents = parseMoneyCents(tr.dataset.unit), cobrar = tr.dataset.cobrar === '1', anterior = +tr.dataset.anterior || 0;
+      const v = q('v'), d = q('d'), p = q('p');
+      const campo = tr.querySelector('[data-q="valor"]');
+      const digitado = Math.max(0, parseMoneyCents(campo.value));
+      const recebido = campo.name.endsWith('[valor_agora]') ? anterior + digitado : digitado;
+      const esperado = (v + (cobrar ? p : 0)) * unitCents;
+      return { v, d, p, recebido, esperado, dif: recebido - esperado, pend: (+tr.dataset.qtd) - v - d - p, vazio: campo.value.trim() === '' && !tr.querySelector('[data-q="v"]').value };
     };
-    tr.addEventListener('input', (e) => { if (e.target !== box) box.checked = true; run(); });
-    run();
-  });
-  $$('[data-check-rows]').forEach((all) => all.addEventListener('change', () => {
-    $$('[data-acerto-row] [name$="[incluir]"]', all.closest('form')).forEach((c) => (c.checked = all.checked));
-  }));
+    const totais = () => {
+      let n = 0, esp = 0, rec = 0, falta = 0, sobra = 0, sala = 0;
+      linhas.forEach((tr) => {
+        if (!tr.querySelector('[name$="[incluir]"]').checked) return;
+        const c = contas(tr);
+        n++; esp += c.esperado; rec += c.recebido;
+        if (c.dif < 0) falta -= c.dif; else sobra += c.dif;
+        sala += Math.floor(c.recebido * (+tr.dataset.pct || 0) / 100);
+      });
+      const out = (k) => geral.querySelector(`[data-total-${k}]`);
+      out('marcadas').textContent = n ? `${n} turma(s) marcada(s)` : 'Nenhuma turma marcada';
+      out('recebido').textContent = n ? brlCents(rec) : '—';
+      out('esperado').textContent = n ? brlCents(esp) : '—';
+      out('resultado').innerHTML = !n ? '—' : falta ? `<b class="neg">Faltam ${brlCents(falta)}</b>` : `<b class="pos">Tudo pago</b>`;
+      out('sala').textContent = n ? `Destinado às salas: ${brlCents(sala)}` + (sobra ? ` · sobram ${brlCents(sobra)}` : '') : '';
+    };
+    const run = (tr) => {
+      const c = contas(tr);
+      tr.querySelector('[data-esperado]').textContent = brlCents(c.esperado);
+      const partes = [];
+      if (c.dif < 0) partes.push('Faltam ' + brlCents(-c.dif));
+      if (c.dif > 0) partes.push('Sobram ' + brlCents(c.dif));
+      if (c.pend > 0) partes.push(c.pend + ' sem destino');
+      if (c.pend < 0) partes.push('quantidades acima do lote');
+      const cel = tr.querySelector('[data-resultado]');
+      cel.textContent = c.vazio ? '—' : partes.length ? '⚠ ' + partes.join(' · ') : '✅ Tudo certo';
+      cel.className = 'small ' + (c.vazio ? 'muted' : partes.length ? 'neg' : 'pos');
+    };
+    linhas.forEach((tr) => {
+      const box = tr.querySelector('[name$="[incluir]"]');
+      tr.addEventListener('input', (e) => { if (e.target !== box) box.checked = true; run(tr); totais(); });
+      box.addEventListener('change', totais);
+      run(tr);
+    });
+    $$('[data-check-rows]', geral).forEach((all) => all.addEventListener('change', () => {
+      linhas.forEach((tr) => (tr.querySelector('[name$="[incluir]"]').checked = all.checked));
+      totais();
+    }));
+    $$('[data-completar-devolvidas]', geral).forEach((b) => b.addEventListener('click', () => {
+      linhas.forEach((tr) => {
+        const vend = tr.querySelector('[data-q="v"]');
+        if (vend.value === '') return;
+        const c = contas(tr);
+        tr.querySelector('[data-q="d"]').value = Math.max(0, (+tr.dataset.qtd) - c.v - c.p);
+        tr.querySelector('[name$="[incluir]"]').checked = true;
+        run(tr);
+      });
+      totais();
+    }));
+    totais();
+  }
 
   const calc = $('[data-rifa-calc]');
   if (calc) {
     const qtd = +calc.dataset.quantidade, unitCents = parseMoneyCents(calc.dataset.unit), cobrar = calc.dataset.cobrarPerdidas === '1';
+    // Segunda prestação: o campo é "valor_agora" e o total recebido = já recebido + agora.
+    const anterior = +calc.dataset.anterior || 0;
     const f = (n) => calc.querySelector(`[name="${n}"]`);
     const out = (n) => $(`[data-out="${n}"]`);
+    const campoValor = f('valor_agora') || f('valor_entregue');
     const run = () => {
       const v = +f('qtd_vendida').value || 0, d = +f('qtd_devolvida').value || 0, p = +f('qtd_perdida').value || 0;
-      const entCents = parseMoneyCents(f('valor_entregue').value);
+      const agoraCents = parseMoneyCents(campoValor.value);
+      const entCents = f('valor_agora') ? anterior + Math.max(0, agoraCents) : agoraCents;
+      if (out('agora')) out('agora').textContent = brlCents(Math.max(0, agoraCents));
+      if (out('recebido')) out('recebido').textContent = brlCents(entCents);
       const pend = qtd - v - d - p;
       const esperadoCents = (v + (cobrar ? p : 0)) * unitCents;
       const diferencaCents = entCents - esperadoCents;
@@ -358,7 +413,15 @@
     $$('[data-fill-esperado]', calc).forEach((b) => b.addEventListener('click', (e) => {
       e.preventDefault();
       const v = +f('qtd_vendida').value || 0, p = +f('qtd_perdida').value || 0;
-      f('valor_entregue').value = moneyInputCents((v + (cobrar ? p : 0)) * unitCents);
+      const esperado = (v + (cobrar ? p : 0)) * unitCents;
+      // Primeira: o esperado inteiro; segunda: só o que falta para chegar ao esperado.
+      campoValor.value = moneyInputCents(f('valor_agora') ? Math.max(0, esperado - anterior) : esperado);
+      run();
+    }));
+    $$('[data-fill-devolvidas]', calc).forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      const v = +f('qtd_vendida').value || 0, p = +f('qtd_perdida').value || 0;
+      f('qtd_devolvida').value = Math.max(0, qtd - v - p);
       run();
     }));
     run();

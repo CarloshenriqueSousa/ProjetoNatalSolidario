@@ -110,6 +110,25 @@ $situacao = match ($st) {
       </div>
     </div>
     <?php endif; ?>
+    <?php if ($recebimentos): $totRec = array_sum(array_map(fn($r) => Financeiro::toCents($r['valor']), $recebimentos)); ?>
+    <div class="card">
+      <div class="card-head"><div><h3>Recebimentos</h3><p>Cada entrada de dinheiro do lote, como está no Financeiro</p></div></div>
+      <div class="table-wrap">
+        <table class="table table-compact">
+          <thead><tr><th>Data</th><th>Entrada</th><th class="num">Valor</th></tr></thead>
+          <tbody>
+          <?php foreach ($recebimentos as $r): ?>
+            <tr><td class="small nowrap"><?= br_date($r['data']) ?></td>
+              <td class="small"><?= e(str_contains($r['descricao'], 'Segunda prestação') ? 'Segunda prestação de contas' : (str_contains($r['descricao'], 'Pagamento de pendência') ? 'Pagamento de pendência' : 'Prestação de contas')) ?>
+                <div class="cell-sub"><?= e(implode(' · ', array_filter([$r['usuario_nome'] ? 'por ' . $r['usuario_nome'] : null, $r['observacoes']]))) ?></div></td>
+              <td class="num pos"><?= money($r['valor']) ?></td></tr>
+          <?php endforeach; ?>
+          </tbody>
+          <tfoot><tr><td colspan="2">Total recebido</td><td class="num"><?= money(money_from_cents($totRec)) ?></td></tr></tfoot>
+        </table>
+      </div>
+    </div>
+    <?php endif; ?>
     <div class="card">
       <div class="card-head"><div><h3>Histórico</h3><p>Tudo o que aconteceu com o lote</p></div></div>
       <div class="card-body">

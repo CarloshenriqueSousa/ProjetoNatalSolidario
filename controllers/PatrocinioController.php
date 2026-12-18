@@ -29,7 +29,7 @@ class PatrocinioController extends Controller
     public function index(): void
     {
         Auth::require('patrocinio');
-        $destino = isset(self::DESTINOS[input('destino')]) ? input('destino') : '';
+        $destino = isset(self::DESTINOS[(string) input('destino')]) ? input('destino') : '';
         $pats = Database::all(
             "SELECT p.*, t.nome AS turma_nome, COALESCE(c.n,0) AS contribuicoes, COALESCE(c.dinheiro,0) AS total_dinheiro, COALESCE(c.itens,0) AS total_itens, c.ultima
              FROM patrocinadores p LEFT JOIN (

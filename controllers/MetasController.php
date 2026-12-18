@@ -39,7 +39,7 @@ class MetasController extends Controller
         if ($publico === 'restrito' && !$perfis && !$turmas) $errors[] = 'Escolha ao menos um perfil ou uma turma que verá a meta.';
         $turmaId = !empty(Meta::TIPOS[$tipo][2]) ? input_int('turma_id') : 0;
         if ($turmaId && !in_array($turmaId, $turmasValidas, true)) $errors[] = 'Turma não encontrada.';
-        $categoria = $tipo === 'doacoes' && isset(Produto::categorias(true)[input('categoria')]) ? input('categoria') : null;
+        $categoria = $tipo === 'doacoes' && isset(Produto::categorias(true)[(string) input('categoria')]) ? input('categoria') : null;
         if ($errors) $this->fail($errors, 'metas');
 
         $data = [

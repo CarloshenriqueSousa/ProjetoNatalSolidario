@@ -5,6 +5,17 @@
 class TurmasController extends Controller
 {
     /** Turma de 3º ano: pela série ou, sem série, pelo nome ("3º Ano A"). */
+    /** Cores automáticas das ilhas (1, 2, 3…), usadas quando ninguém escolheu a cor em Turmas. Bem diferentes entre si e boas de imprimir. */
+    public const CORES_ILHAS = ['#d62828', '#1d4ed8', '#ea580c', '#7c3aed', '#0f766e', '#db2777', '#a16207', '#4338ca', '#15803d', '#0e7490'];
+
+    /** Cor da ilha: a escolhida em Turmas; sem ela, a automática do número da ilha; sem número, null. */
+    public static function corIlha($numero, $cor): ?string
+    {
+        if ($c = valid_hex_color((string) $cor)) return $c;
+        $n = (int) $numero;
+        return $n > 0 ? self::CORES_ILHAS[($n - 1) % count(self::CORES_ILHAS)] : null;
+    }
+
     public static function terceiroAno(array $t): bool
     {
         return ($t['serie'] ?? '') !== '' ? $t['serie'] === '3º ano' : (bool) preg_match('/^\s*3/u', (string) $t['nome']);
@@ -93,11 +104,14 @@ class TurmasController extends Controller
         $terceiro = self::terceiroAno($data);
         $ilhaRaw = trim((string) input('ilha', ''));
         $data['ilha'] = $terceiro && $ilhaRaw !== '' ? (int) $ilhaRaw : null;
-        // Cor da ilha: só admin/sub-admin alteram; os demais mantêm a cor atual (ou nenhuma, se a turma deixar de ser ilha).
-        if (!$terceiro || !$data['ilha']) {
+        // Cor da ilha (turma de 3º ano): só admin/sub-admin alteram; os demais mantêm a cor atual.
+        // É gravada mesmo sem o número da ilha; só some se a turma deixar de ser 3º ano.
+        if (!$terceiro) {
             $data['ilha_cor'] = null;
         } elseif (Auth::canManageIslandColor()) {
-            $data['ilha_cor'] = valid_hex_color((string) input('ilha_cor', ''));
+            // A janela sempre envia uma cor; só grava se foi mudada. Sem mudar, fica a atual (ou a automática do número da ilha).
+            $cor = valid_hex_color((string) input('ilha_cor', ''));
+            if ($cor !== null && strcasecmp($cor, (string) input('ilha_cor_original', '')) !== 0) $data['ilha_cor'] = $cor;
         }
         if ($data['ilha'] !== null && ($data['ilha'] < 1 || !ctype_digit($ilhaRaw))) $this->fail(['O número da ilha deve ser um número inteiro maior que zero.'], 'turmas');
         if ($data['ilha'] !== null && Database::value('SELECT COUNT(*) FROM turmas WHERE ilha = :i AND id <> :id', [':i' => $data['ilha'], ':id' => $id])) {
@@ -132,6 +146,9 @@ class TurmasController extends Controller
         });
         Audit::log('turmas', input_int('id') ? 'editou_turma' : 'criou_turma', $id, $data['nome'] . ($vinculadas ? ' · ' . count($vinculadas) . ' turma(s) vinculada(s)' : '') . ($data['ilha'] ? ' · ilha ' . $data['ilha'] : '') . ($ilhaDe ? ' · integrante da turma ' . $ilhaDe : ''));
         flash('success', input_int('id') ? 'Turma atualizada.' : 'Turma cadastrada. Agora vincule um Responsável de Coleta em Usuários.');
+        if ($terceiro && !$data['ilha']) {
+            flash('warning', "{$data['nome']} ainda não tem número da ilha. Sem ele, as famílias não podem ser ligadas a esta ilha e a cor não aparece nas pulseiras e fichas.");
+        }
         back();
     }
 
@@ -141,15 +158,15 @@ class TurmasController extends Controller
         if (!Auth::canManageIslandColor()) Auth::deny('Somente o administrador e o sub-administrador podem alterar a cor das ilhas.');
         $this->post();
         $id = input_int('id');
-        $turma = Database::one('SELECT id, nome, ilha FROM turmas WHERE id = :id', [':id' => $id]);
-        if (!$turma || !$turma['ilha']) {
+        $turma = Database::one('SELECT id, nome, serie, ilha FROM turmas WHERE id = :id', [':id' => $id]);
+        if (!$turma || !self::terceiroAno($turma)) {
             flash('error', 'Ilha não encontrada.');
             redirect('turmas');
         }
         $cor = valid_hex_color((string) input('ilha_cor', ''));
         if ($cor === null) $this->fail(['Escolha uma cor válida para a ilha.'], 'turmas');
         Database::update('turmas', $id, ['ilha_cor' => $cor]);
-        Audit::log('turmas', 'alterou_cor_ilha', $id, 'Ilha ' . $turma['ilha'] . ' · ' . $turma['nome'] . ' · ' . $cor);
+        Audit::log('turmas', 'alterou_cor_ilha', $id, ($turma['ilha'] ? 'Ilha ' . $turma['ilha'] . ' · ' : '') . $turma['nome'] . ' · ' . $cor);
         flash('success', 'Cor da ilha atualizada.');
         redirect('turmas');
     }

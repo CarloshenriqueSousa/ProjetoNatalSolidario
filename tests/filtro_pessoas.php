@@ -64,5 +64,23 @@ $assert($filtro(['sexo' => 'M'])['mostrar'] === 'pessoas', 'escolher sexo com "f
 $assert($filtro(['mostrar' => 'x', 'sexo' => 'Z', 'idade_min' => '-1', 'idade_max' => 'abc'])['mostrar'] === 'familias', 'valores inválidos são ignorados');
 $assert($nomes($filtro(['mostrar' => 'responsaveis', 'sexo' => 'M', 'idade_min' => '40', 'idade_max' => '50'])) === ['João Souza'], 'filtros combinados');
 
+/* ---- Peças de identificação (pulseiras/fichas): responsável e filhos ---- */
+$fams = Database::all('SELECT f.*, e.nome AS escola_nome, NULL AS ilha_numero, NULL AS ilha_cor FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id ORDER BY f.id');
+$pecas = FamiliasController::pecas($fams, 'resp_filhos', '#35874a');
+$assert(array_column($pecas, 'nome') === ['Maria Silva', 'Pedro Silva', 'Lia Silva', 'João Souza', 'Caio Souza', 'Ana Souza'], 'padrão: responsável primeiro e depois os filhos/enteados, sem a avó');
+$assert($pecas[1]['papel'] === 'Filho' && $pecas[1]['idade'] === 7 && $pecas[1]['familia'] === 'Maria Silva' && $pecas[1]['escola'] === 'EM Teste', 'peça do filho traz papel, idade, família e escola');
+$assert(count(FamiliasController::pecas($fams, 'responsaveis', '#35874a')) === 2 && count(FamiliasController::pecas($fams, 'todos', '#35874a')) === 7, 'só responsáveis (2) ou todos os integrantes (7)');
+$assert(FamiliasController::papel('Filho(a)', 'F') === 'Filha' && FamiliasController::papel('Enteado(a)', 'M') === 'Enteado' && FamiliasController::papel('', null) === 'Integrante', '"Filho(a)" vira Filho ou Filha conforme o sexo');
+$semInt = Database::insert('familias', ['escola_id' => $escola, 'responsavel_nome' => 'Sem Integrantes', 'ativo' => 1, 'criado_em' => now()]);
+$p = FamiliasController::pecas([Database::one('SELECT f.*, NULL AS ilha_numero FROM familias f WHERE id = :id', [':id' => $semInt])], 'resp_filhos', '#123456');
+$assert(count($p) === 1 && $p[0]['nome'] === 'Sem Integrantes' && $p[0]['papel'] === 'Responsável' && $p[0]['cor'] === '#123456', 'família sem integrantes ainda ganha a peça do responsável');
+
+/* ---- Cor da pulseira pela ilha ---- */
+$assert(TurmasController::corIlha(1, null) === '#d62828' && TurmasController::corIlha(2, '') === '#1d4ed8' && TurmasController::corIlha(11, null) === '#d62828', 'sem cor escolhida, cada número de ilha tem uma cor automática (e elas se repetem depois da 10ª)');
+$assert(TurmasController::corIlha(1, '#00ff00') === '#00ff00' && TurmasController::corIlha(null, '#123abc') === '#123abc', 'a cor escolhida em Turmas vale por cima da automática');
+$assert(TurmasController::corIlha(null, null) === null && TurmasController::corIlha(0, 'xyz') === null, 'sem ilha e sem cor: nenhuma cor (a peça usa a do site)');
+$fam3 = Database::one('SELECT f.*, NULL AS escola_nome, 3 AS ilha_numero, 7 AS ilha_seq, NULL AS ilha_cor FROM familias f ORDER BY f.id LIMIT 1');
+$assert(FamiliasController::pecas([$fam3], 'responsaveis', '#35874a')[0]['cor'] === '#ea580c', 'pulseira de família da Ilha 3 sem cor escolhida sai laranja (cor automática)');
+
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

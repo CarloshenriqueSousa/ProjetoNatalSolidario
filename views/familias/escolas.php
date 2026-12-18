@@ -23,16 +23,17 @@ foreach ($escolas as $es) $porComunidade[$es['comunidade_nome'] ?? ''][] = $es; 
 <?php foreach ($porComunidade as $com => $lista): ?>
 <h2 class="section-title"><?= icon('home', 'icon-sm') ?> <?= e($com !== '' ? $com : 'Escolas sem comunidade') ?></h2>
 <div class="grid grid-3 mb-3">
-  <?php foreach ($lista as $es): $p = $es['cestas_destinadas'] ? min(100, $es['cadastradas'] / $es['cestas_destinadas'] * 100) : 0; ?>
+  <?php foreach ($lista as $es): $p = $es['cestas_destinadas'] ? min(100, $es['cestas_cadastradas'] / $es['cestas_destinadas'] * 100) : 0; ?>
     <div class="card"><div class="card-body">
       <div class="row-between"><h3 style="font-size:15px"><?= e($es['nome']) ?> <?= $es['ativo'] ? '' : badge('Desativada', 'muted') ?></h3>
         <?php if ($edit): ?><button class="btn btn-ghost btn-icon btn-sm" data-open="#modal-escola" data-fill='<?= e(json_encode(array_intersect_key($es, array_flip(['id', 'comunidade_id', 'nome', 'endereco', 'contato_nome', 'telefone', 'cestas_destinadas', 'observacoes', 'ativo'])))) ?>'><?= icon('edit') ?></button>
           <?php if (!$es['cadastradas']): ?><form method="post" action="<?= url('familias/excluir-escola') ?>" style="display:inline" data-confirm="Excluir esta escola?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $es['id'] ?>"><button class="btn btn-ghost btn-icon btn-sm" title="Excluir"><?= icon('trash') ?></button></form><?php endif; ?><?php endif; ?></div>
       <p class="small muted"><?= e(implode(' · ', array_filter([$es['contato_nome'], $es['telefone']]))) ?: 'Sem contato' ?></p>
-      <div class="row-between mt-2 small"><span class="text-2">Famílias cadastradas</span><b><?= $es['cadastradas'] ?> / <?= $es['cestas_destinadas'] ?></b></div>
-      <div class="progress mt-1 <?= $es['cadastradas'] > $es['cestas_destinadas'] ? 'warning' : '' ?>"><span style="width:<?= $p ?>%"></span></div>
+      <div class="row-between mt-2 small"><span class="text-2">Cestas das famílias cadastradas</span><b><?= $es['cestas_cadastradas'] ?> / <?= $es['cestas_destinadas'] ?></b></div>
+      <div class="xs muted"><?= $es['cadastradas'] ?> família(s)</div>
+      <div class="progress mt-1 <?= $es['cestas_cadastradas'] > $es['cestas_destinadas'] ? 'warning' : '' ?>"><span style="width:<?= $p ?>%"></span></div>
       <dl class="dl mt-2 small"><dt>Famílias que vieram</dt><dd><?= $es['compareceram'] ?></dd><dt>Cestas entregues</dt><dd class="pos"><?= $es['entregues'] ?></dd><dt>Com a escola</dt><dd><?= max(0, $es['cestas_destinadas'] - $es['entregues']) ?></dd></dl>
-      <?php if ($es['cadastradas'] > $es['cestas_destinadas']): ?><div class="alert alert-warning mt-2 small"><?= icon('alert', 'icon-sm') ?> Cadastros acima da cota</div><?php endif; ?>
+      <?php if ($es['cestas_cadastradas'] > $es['cestas_destinadas']): ?><div class="alert alert-warning mt-2 small"><?= icon('alert', 'icon-sm') ?> Cadastros acima da cota</div><?php endif; ?>
       <a class="btn btn-secondary btn-sm btn-block mt-2" href="<?= url('familias', ['escola_id' => $es['id']]) ?>">Ver famílias <?= icon('arrow-right') ?></a>
     </div></div>
   <?php endforeach; ?>

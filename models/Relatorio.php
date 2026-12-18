@@ -195,11 +195,11 @@ class Relatorio
                 $simNao = fn($v) => (int) $v ? 'Sim' : 'Não';
                 return [
                     'titulo' => 'Relatório de Famílias e Entregas', 'subtitulo' => 'Lista para conferência no dia da entrega',
-                    'resumo' => [['Famílias', num($t['total'])], ['Cestas destinadas', num($t['destinadas'])], ['Cestas entregues', num($t['entregues'])], ['Com as escolas', num(max(0, $t['destinadas'] - $t['entregues']))]],
+                    'resumo' => [['Famílias', num($t['total'])], ['Cestas destinadas', num($t['destinadas'])], ['Cestas entregues', num($t['cestas_entregues'])], ['Com as escolas', num(max(0, $t['destinadas'] - $t['cestas_entregues']))]],
                     'secoes' => [[
                         'titulo' => 'Famílias',
-                        'colunas' => [['Responsável', 'text'], ['Documento', 'text'], ['Escola', 'text'], ['Integrantes', 'int'], ['Veio', 'text'], ['Entregue', 'text'], ['Entregue em', 'text']],
-                        'linhas' => array_map(fn($r) => [$r['responsavel_nome'], $r['responsavel_documento'], $r['escola_nome'], $r['integrantes'], $simNao($r['compareceu']), $simNao($r['entregue']), $r['entregue_em'] ? br_datetime($r['entregue_em']) : ''], $rows),
+                        'colunas' => [['Responsável', 'text'], ['Documento', 'text'], ['Escola', 'text'], ['Integrantes', 'int'], ['Cestas', 'int'], ['Veio', 'text'], ['Entregue', 'text'], ['Entregue em', 'text']],
+                        'linhas' => array_map(fn($r) => [$r['responsavel_nome'], $r['responsavel_documento'], $r['escola_nome'], $r['integrantes'], (int) $r['cestas'], $simNao($r['compareceu']), $simNao($r['entregue']), $r['entregue_em'] ? br_datetime($r['entregue_em']) : ''], $rows),
                     ]],
                 ];
 

@@ -258,6 +258,7 @@ function schema_statements(string $driver): array
         endereco VARCHAR(255) NULL,
         ilha_turma_id INT NULL,
         ilha_seq INT NULL,
+        cestas INT NOT NULL DEFAULT 1,
         compareceu INT NOT NULL DEFAULT 0,
         entregue INT NOT NULL DEFAULT 0,
         entregue_em DATETIME NULL,
