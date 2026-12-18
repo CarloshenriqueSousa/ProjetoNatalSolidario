@@ -236,13 +236,18 @@ class RifasController extends Controller
     public function acertoGeral(): void
     {
         $this->exige('receber');
+        $segunda = input_int('segunda') === 1;
+        if ($segunda && Settings::get('rifa_segunda_prestacao', '0') !== '1') {
+            flash('error', 'A segunda prestação de contas geral está desligada nas configurações.');
+            redirect('rifas');
+        }
         Rifa::sincronizarStatus();
         $lotes = array_values(array_filter(Database::all(
             "SELECT r.*, t.nome AS turma_nome FROM lotes_rifas r JOIN turmas t ON t.id = r.turma_id
-             WHERE r.status IN ('com_turma','atrasado','pendente') ORDER BY t.nome, r.codigo"
+             WHERE r.status " . ($segunda ? "= 'pendente'" : "IN ('com_turma','atrasado')") . " ORDER BY t.nome, r.codigo"
         ), [Rifa::class, 'podeAcertar']));
         if (!is_post()) {
-            $this->view('rifas/acerto_geral', ['title' => 'Prestação de contas geral', 'lotes' => $lotes]);
+            $this->view('rifas/acerto_geral', ['title' => $segunda ? 'Segunda prestação de contas geral' : 'Prestação de contas geral', 'lotes' => $lotes, 'segunda' => $segunda]);
             return;
         }
         csrf_verify();
@@ -259,7 +264,7 @@ class RifasController extends Controller
             $selecionados[] = [$l, $dados];
         }
         if (!$selecionados && !$errors) $errors[] = 'Marque ao menos uma turma para prestar contas.';
-        if ($errors) $this->fail($errors, 'rifas/acerto-geral');
+        if ($errors) $this->fail($errors, 'rifas/acerto-geral', $segunda ? ['segunda' => 1] : []);
 
         // Tudo ou nada: se um lote falhar, nenhum acerto é gravado.
         $resultado = Database::transaction(function () use ($selecionados) {
@@ -271,11 +276,37 @@ class RifasController extends Controller
             }
             return $r;
         });
-        Audit::log('rifas', 'acerto_geral', null, count($selecionados) . ' lote(s) · ' . $resultado['encerrado'] . ' encerrado(s) · ' . $resultado['pendente'] . ' com pendência');
+        Audit::log('rifas', $segunda ? 'segunda_prestacao_geral' : 'acerto_geral', null, count($selecionados) . ' lote(s) · ' . $resultado['encerrado'] . ' encerrado(s) · ' . $resultado['pendente'] . ' com pendência');
         flash($resultado['pendente'] ? 'warning' : 'success', 'Prestação de contas registrada para ' . count($selecionados) . ' lote(s): ' . $resultado['encerrado'] . ' encerrado(s)'
             . ($resultado['pendente'] ? ', ' . $resultado['pendente'] . ' com pendência' : '')
             . ($resultado['falta'] ? ' · faltam ' . money(money_from_cents($resultado['falta'])) . ', descontados da parte das salas até o pagamento' : '') . '.');
         redirect('rifas');
+    }
+
+    public function excluir(): void
+    {
+        $this->exige('entregar');
+        $this->post();
+        $l = $this->lote();
+        if (strtoupper(trim((string) input('confirmacao'))) !== 'EXCLUIR') {
+            flash('error', 'Digite EXCLUIR para confirmar a exclusão.');
+            redirect('rifas/ver', ['id' => $l['id']]);
+        }
+        $excluido = Database::transaction(function () use ($l): bool {
+            $lock = Database::driver() === 'mysql' ? ' FOR UPDATE' : '';
+            if (!Database::one('SELECT id FROM lotes_rifas WHERE id = :id' . $lock, [':id' => $l['id']])) {
+                return false;
+            }
+            Rifa::excluir((int) $l['id']);
+            return true;
+        });
+        if (!$excluido) {
+            flash('error', 'Este lote já foi excluído.');
+            redirect('rifas');
+        }
+        Audit::log('rifas', 'excluiu_lote', (int) $l['id'], $l['codigo'] . ' · ' . $l['turma_nome'] . ' · entrega, histórico e lançamentos financeiros removidos');
+        flash('success', 'Entrega do lote ' . $l['codigo'] . ' excluída, incluindo seu histórico e lançamentos financeiros.');
+        redirect('rifas', ['turma_id' => $l['turma_id']]);
     }
 
     /** Recalcula valores após alterações; retorna o status resultante. */

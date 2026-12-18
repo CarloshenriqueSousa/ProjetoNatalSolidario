@@ -66,7 +66,9 @@ class FamiliasController extends Controller
              FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id
              ORDER BY t.ilha IS NULL, t.ilha, e.nome, f.responsavel_nome'
         );
-        View::render('familias/fichas-todas', ['familias' => $familias], '');
+        $porFolha = input_int('por_folha', 7);
+        if ($porFolha < 1 || $porFolha > 7) $porFolha = 7;
+        View::render('familias/fichas-todas', ['familias' => $familias, 'porFolha' => $porFolha], '');
     }
 
     /** Situação exibida para a família: [rótulo, tom]. */

@@ -34,7 +34,7 @@ $link = fn(array $o) => url('familias/fichas', ['id' => $fam['id']] + $o + array
   .ficha .cod { font: 700 22pt ui-monospace, Consolas, monospace; color: var(--cor); margin: 1mm 0; }
   .ficha b { font-size: 13pt; line-height: 1.15; }
   .ficha small { font-size: 8pt; color: #4a5568; margin-top: auto; }
-  @page { size: A4; margin: 8mm; }
+  @page { size: A4 landscape; margin: 5mm; }
   @media print {
     body { background: #fff; }
     .barra, .aviso { display: none; }

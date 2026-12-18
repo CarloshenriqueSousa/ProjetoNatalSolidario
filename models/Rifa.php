@@ -79,6 +79,14 @@ class Rifa
         );
     }
 
+    public static function excluir(int $id): void
+    {
+        Database::run('DELETE FROM financeiro WHERE lote_rifa_id = :l', [':l' => $id]);
+        Database::run('DELETE FROM rifas_devolucoes WHERE lote_id = :l', [':l' => $id]);
+        Database::run('DELETE FROM rifas_historico WHERE lote_id = :l', [':l' => $id]);
+        Database::run('DELETE FROM lotes_rifas WHERE id = :l', [':l' => $id]);
+    }
+
     public static function list(array $f = []): array
     {
         $where = ['1=1'];

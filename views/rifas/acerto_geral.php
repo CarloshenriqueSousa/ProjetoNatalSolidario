@@ -1,20 +1,20 @@
-<?php $cobrar = Settings::get('rifa_perdida_cobrar') === '1'; $segunda = Settings::get('rifa_segunda_prestacao') === '1'; $old = old('lotes', []); ?>
+<?php $cobrar = Settings::get('rifa_perdida_cobrar') === '1'; $segundaAtiva = Settings::get('rifa_segunda_prestacao') === '1'; $old = old('lotes', []); ?>
 <div class="page-head">
   <div><a href="<?= url('rifas') ?>" class="btn btn-ghost btn-sm" style="margin-left:-10px"><?= icon('arrow-left') ?> Rifas</a>
-    <h1 class="mt-1">Prestação de contas geral</h1>
-    <p>Acerte as contas de todas as turmas de uma vez. Marque as linhas que vão ser registradas agora; as demais ficam como estão.</p></div>
+    <h1 class="mt-1"><?= $segunda ? 'Segunda prestação de contas geral' : 'Prestação de contas geral' ?></h1>
+    <p><?= $segunda ? 'Registre um novo acerto para os lotes que ficaram com pendência.' : 'Acerte as contas das turmas de uma vez. Marque as linhas que vão ser registradas agora; as demais ficam como estão.' ?></p></div>
 </div>
 
-<div class="alert alert-info mb-3"><?= icon('info') ?><div><b>Segunda prestação de contas <?= $segunda ? 'ligada' : 'desligada' ?></b><?= $segunda
-  ? 'Lotes com diferença ficam "Com pendência" e podem ser acertados de novo.'
-  : 'Lotes sem falta de dinheiro são encerrados neste acerto.' ?>
+<div class="alert alert-info mb-3"><?= icon('info') ?><div><b>Segunda prestação de contas <?= $segundaAtiva ? 'ligada' : 'desligada' ?></b><?= $segunda
+  ? 'Esta tela apresenta somente os lotes com pendência.'
+  : 'Este fluxo apresenta lotes ainda sem prestação; lotes com pendência ficam disponíveis na opção de segunda prestação, se ativada.' ?>
   Se faltar dinheiro, o lote fica "Com pendência" e o valor faltante sai da parte da sala até o pagamento ser registrado.
   <?= $cobrar ? 'Rifas perdidas são cobradas.' : 'Rifas perdidas não são cobradas.' ?></div></div>
 
 <?php if (!$lotes): ?>
   <div class="card"><?= empty_state('Nenhum lote aguardando prestação de contas', 'Todos os lotes entregues já foram acertados.', 'check-circle') ?></div>
 <?php else: ?>
-<form method="post" action="<?= url('rifas/acerto-geral') ?>" class="card">
+<form method="post" action="<?= url('rifas/acerto-geral', $segunda ? ['segunda' => 1] : []) ?>" class="card">
   <?= csrf_field() ?>
   <div class="table-toolbar"><label class="check"><input type="checkbox" data-check-rows> <span>Marcar todas as turmas</span></label>
     <span class="small muted">Registrado em <b><?= date('d/m/Y') ?></b> por <b><?= e(Auth::user()['nome']) ?></b></span></div>

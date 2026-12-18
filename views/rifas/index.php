@@ -21,7 +21,10 @@ $oQueFazer = function (array $l): string {
     <p>Entregar → Acertar contas → Encerrado. O sistema calcula tudo e avisa o que falta.</p></div>
   <div class="page-actions">
     <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'rifas', 'formato' => 'pdf']) ?>"><?= icon('download') ?> PDF</a><?php endif; ?>
-    <?php if (!$scoped && Auth::canHandleRifas('receber')): ?><a class="btn btn-secondary" href="<?= url('rifas/acerto-geral') ?>"><?= icon('receipt') ?> Prestação de contas geral</a><?php endif; ?>
+    <?php if (!$scoped && Auth::canHandleRifas('receber')): ?>
+      <a class="btn btn-secondary" href="<?= url('rifas/acerto-geral') ?>"><?= icon('receipt') ?> Prestação de contas geral</a>
+      <?php if (Settings::get('rifa_segunda_prestacao', '0') === '1'): ?><a class="btn btn-secondary" href="<?= url('rifas/acerto-geral', ['segunda' => 1]) ?>"><?= icon('receipt') ?> 2ª prestação geral</a><?php endif; ?>
+    <?php endif; ?>
     <?php if ($podeEntregar): ?><a class="btn btn-primary" href="<?= url('rifas/novo') ?>"><?= icon('plus') ?> Entregar rifas</a><?php endif; ?>
   </div>
 </div>

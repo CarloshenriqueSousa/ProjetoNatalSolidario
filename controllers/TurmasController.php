@@ -130,6 +130,25 @@ class TurmasController extends Controller
         back();
     }
 
+    public function salvarCor(): void
+    {
+        Auth::require('turmas');
+        if (!Auth::canManageIslandColor()) Auth::deny('Somente o administrador e o sub-administrador podem alterar a cor das ilhas.');
+        $this->post();
+        $id = input_int('id');
+        $turma = Database::one('SELECT id, nome, ilha FROM turmas WHERE id = :id', [':id' => $id]);
+        if (!$turma || !$turma['ilha']) {
+            flash('error', 'Ilha não encontrada.');
+            redirect('turmas');
+        }
+        $cor = valid_hex_color((string) input('ilha_cor', ''));
+        if ($cor === null) $this->fail(['Escolha uma cor válida para a ilha.'], 'turmas');
+        Database::update('turmas', $id, ['ilha_cor' => $cor]);
+        Audit::log('turmas', 'alterou_cor_ilha', $id, 'Ilha ' . $turma['ilha'] . ' · ' . $turma['nome'] . ' · ' . $cor);
+        flash('success', 'Cor da ilha atualizada.');
+        redirect('turmas');
+    }
+
     public function status(): void
     {
         Auth::require('turmas', 'editar');

@@ -1,4 +1,5 @@
 <?php $edit = Auth::can('turmas', 'editar'); ?>
+<?php $editarCorIlha = Auth::canManageIslandColor(); ?>
 <div class="page-head">
   <div><div class="eyebrow"><?= icon('school', 'icon-sm') ?> Estrutura</div><h1>Turmas</h1><p>Turmas participantes, responsáveis de coleta e desempenho na arrecadação.</p></div>
   <?php if ($edit): ?><div class="page-actions"><button class="btn btn-primary" data-open="#modal-turma" data-fill='{"id":"","nome":"","serie":"","curso":"","turno":"","lider_nome":"","lider_contato":"","ilha_de":"","ilha":"","vinculadas[]":[]}'><?= icon('plus') ?> Nova turma</button></div><?php endif; ?>
@@ -44,6 +45,9 @@
                 <button class="btn btn-ghost btn-icon btn-sm" title="<?= $t['ativo'] ? 'Desativar' : 'Reativar' ?>"><?= icon($t['ativo'] ? 'ban' : 'refresh') ?></button>
               </form>
             <?php endif; ?>
+            <?php if ($editarCorIlha && $t['ilha']): ?>
+              <button class="btn btn-ghost btn-icon btn-sm" title="Alterar cor da Ilha <?= (int) $t['ilha'] ?>" data-open="#modal-cor-ilha" data-fill='<?= e(json_encode(['id' => $t['id'], 'ilha_cor' => $t['ilha_cor'] ?: '#35874a'])) ?>' style="color:<?= e(valid_hex_color((string) $t['ilha_cor']) ?? '#35874a') ?>"><?= icon('edit') ?></button>
+            <?php endif; ?>
           </td>
         </tr>
       <?php endforeach; ?>
@@ -77,6 +81,16 @@
         <span class="hint">A turma entra na ilha do 3º ano escolhido: o responsável de coleta desse 3º ano registra as doações dela (os pontos continuam da turma).</span></div>
     </div>
     <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary" type="submit"><?= icon('check') ?> Salvar</button></div>
+  </form>
+</dialog>
+<?php endif; ?>
+<?php if ($editarCorIlha): ?>
+<dialog class="modal" id="modal-cor-ilha">
+  <form method="post" action="<?= url('turmas/salvar-cor') ?>">
+    <?= csrf_field() ?><input type="hidden" name="id">
+    <div class="modal-head"><div><h3>Cor da ilha</h3><p>Essa cor será usada nas fichas e pulseiras vinculadas.</p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+    <div class="modal-body"><div class="field"><label class="req">Cor</label><input type="color" name="ilha_cor" value="#35874a" required></div></div>
+    <div class="modal-foot"><button class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary" type="submit"><?= icon('check') ?> Salvar cor</button></div>
   </form>
 </dialog>
 <?php endif; ?>

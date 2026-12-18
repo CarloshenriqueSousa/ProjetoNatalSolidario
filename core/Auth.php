@@ -120,6 +120,11 @@ class Auth
         return self::role() === 'admin';
     }
 
+    public static function canManageIslandColor(): bool
+    {
+        return in_array(self::role(), ['admin', 'subadmin'], true);
+    }
+
     /** O perfil organizador (contas de 3º ano) só existe quando o diretor o habilita. */
     public static function perfilHabilitado(string $perfil): bool
     {

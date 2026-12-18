@@ -20,6 +20,7 @@ $routes = [
     'turmas'                => ['TurmasController', 'index'],
     'turmas/ver'            => ['TurmasController', 'ver'],
     'turmas/salvar'         => ['TurmasController', 'salvar'],
+    'turmas/salvar-cor'     => ['TurmasController', 'salvarCor'],
     'turmas/status'         => ['TurmasController', 'status'],
 
     'usuarios'              => ['UsuariosController', 'index'],
@@ -55,6 +56,7 @@ $routes = [
     'rifas/encerrar'        => ['RifasController', 'encerrar'],
     'rifas/pagar'           => ['RifasController', 'pagar'],
     'rifas/cancelar'        => ['RifasController', 'cancelar'],
+    'rifas/excluir'         => ['RifasController', 'excluir'],
 
     'financeiro'            => ['FinanceiroController', 'index'],
     'financeiro/salvar'     => ['FinanceiroController', 'salvar'],

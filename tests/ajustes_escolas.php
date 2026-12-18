@@ -178,10 +178,25 @@ Database::update('turmas', $t3, ['vinculada_a' => $t1]);
 $vinc = TurmasController::vinculadas($t1);
 $assert(count($vinc['turmas']) === 2, 'um 3º ano pode ter várias turmas vinculadas');
 $assert(TurmasController::ilhas() === [$t1 => 'Ilha 2 · 3º A'], 'lista as ilhas dos 3º anos');
+$subadmin = Database::insert('usuarios', ['nome' => 'Sub', 'email' => 'sub@teste.local', 'senha_hash' => 'x', 'perfil' => 'subadmin', 'ativo' => 1, 'criado_em' => now()]);
+$login($subadmin);
+$assert(Auth::canManageIslandColor(), 'sub-administrador pode alterar a cor da ilha');
 $org = Database::insert('usuarios', ['nome' => 'Org', 'email' => 'org@teste.local', 'senha_hash' => 'x', 'perfil' => 'organizador', 'turma_id' => $t1, 'ativo' => 1, 'criado_em' => now()]);
 $login($org);
+$assert(!Auth::canManageIslandColor(), 'perfil de turma não pode alterar a cor da ilha');
 $assert(Auth::podeVerTurma($t2) && Auth::podeVerTurma($t3) && Auth::podeVerTurma($t1), 'a conta do 3º ano vê as turmas vinculadas sem marcá-las uma a uma');
 $login($admin);
+$assert(Auth::canManageIslandColor(), 'administrador pode alterar a cor da ilha');
+$loteExcluir = $novoLote($t1);
+Database::transaction(fn() => Rifa::registrarAcerto($loteExcluir, $acerto(10, '50,00')));
+Database::insert('rifas_devolucoes', ['lote_id' => $loteExcluir['id'], 'quantidade' => 1, 'data_devolucao' => today(), 'criado_em' => now()]);
+Rifa::historico((int) $loteExcluir['id'], 'Teste', 'com_turma', 'encerrado');
+Rifa::excluir((int) $loteExcluir['id']);
+$assert(!Database::value('SELECT COUNT(*) FROM lotes_rifas WHERE id = :l', [':l' => $loteExcluir['id']])
+    && !Database::value('SELECT COUNT(*) FROM financeiro WHERE lote_rifa_id = :l', [':l' => $loteExcluir['id']])
+    && !Database::value('SELECT COUNT(*) FROM rifas_historico WHERE lote_id = :l', [':l' => $loteExcluir['id']])
+    && !Database::value('SELECT COUNT(*) FROM rifas_devolucoes WHERE lote_id = :l', [':l' => $loteExcluir['id']]),
+    'exclusão de lote remove histórico, devoluções e lançamentos financeiros vinculados');
 $assert(FamiliasController::codigo(['ilha_numero' => 2, 'ilha_seq' => 7]) === 'i2-007' && FamiliasController::codigo(['ilha_numero' => null, 'ilha_seq' => null]) === null, 'código da família na ilha: i2-007');
 $assert(FamiliasController::nomeCurto('  Ana Maria de Souza ') === 'Ana Souza' && FamiliasController::nomeCurto('Ana') === 'Ana', 'ficha mostra nome e sobrenome');
 $assert(Settings::DEFAULTS['tema_cor'] === '#35874a', 'cor padrão do site é rgb(53, 135, 74)');
