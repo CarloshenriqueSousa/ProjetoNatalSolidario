@@ -64,6 +64,7 @@ class FamiliasController extends Controller
         $familias = Database::all(
             'SELECT f.*, e.nome AS escola_nome, t.ilha AS ilha_numero, t.ilha_cor
              FROM familias f LEFT JOIN escolas e ON e.id = f.escola_id LEFT JOIN turmas t ON t.id = f.ilha_turma_id
+             WHERE f.ativo = 1
              ORDER BY t.ilha IS NULL, t.ilha, e.nome, f.responsavel_nome'
         );
         $porFolha = input_int('por_folha', 7);

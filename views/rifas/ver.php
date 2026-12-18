@@ -1,6 +1,7 @@
 <?php
 $st = $l['status'];
 $entregar = Auth::canHandleRifas('entregar');
+$podeExcluir = Rifa::podeExcluir((int) $l['id']);
 $editar = Auth::can('rifas', 'editar') && !Auth::isScoped();
 $prest = (bool) $l['data_prestacao'];
 $passo = Rifa::proximoPasso($l);
@@ -39,7 +40,7 @@ $situacao = match ($st) {
         <?php if (Auth::can('relatorios')): ?><a href="<?= url('relatorios/exportar', ['tipo' => 'lote_rifa', 'id' => $l['id'], 'formato' => 'pdf']) ?>"><?= icon('download') ?> Comprovante (PDF)</a><?php endif; ?>
         <button type="button" data-print><?= icon('printer') ?> Imprimir</button>
         <?php if ($entregar && $aberto): ?><div class="sep"></div><button data-open="#m-cancelar" style="color:var(--danger)"><?= icon('ban') ?> Cancelar lote</button><?php endif; ?>
-        <?php if ($entregar): ?><div class="sep"></div><button data-open="#m-excluir-lote" style="color:var(--danger)"><?= icon('trash') ?> Excluir entrega</button><?php endif; ?>
+        <?php if ($podeExcluir): ?><div class="sep"></div><button data-open="#m-excluir-lote" style="color:var(--danger)"><?= icon('trash') ?> Excluir entrega</button><?php endif; ?>
       </div>
     </div>
     <?php endif; ?>
@@ -152,7 +153,7 @@ $situacao = match ($st) {
     <?php if ($l['valor_entregue'] > 0): ?><div class="alert alert-warning mt-2"><?= icon('alert') ?><div class="small">O lançamento financeiro de <?= money($l['valor_entregue']) ?> deste lote será removido.</div></div><?php endif; ?></div>
   <div class="modal-foot"><button class="btn btn-secondary" data-close>Voltar</button><button class="btn btn-danger"><?= icon('ban') ?> Cancelar lote</button></div></form></dialog>
 <?php endif; ?>
-  <?php if ($entregar): ?>
+  <?php if ($podeExcluir): ?>
   <dialog class="modal" id="m-excluir-lote"><form method="post" action="<?= url('rifas/excluir', ['id' => $l['id']]) ?>">
     <?= csrf_field() ?>
     <div class="modal-head"><div><h3>Excluir entrega de rifas</h3><p><?= e($l['codigo']) ?> · <?= e($l['turma_nome']) ?></p></div><button class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>

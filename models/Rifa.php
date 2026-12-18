@@ -79,6 +79,18 @@ class Rifa
         );
     }
 
+    /** O lote já tem dinheiro lançado no financeiro? Excluí-lo apaga esses lançamentos. */
+    public static function temFinanceiro(int $id): bool
+    {
+        return (bool) Database::value('SELECT COUNT(*) FROM financeiro WHERE lote_rifa_id = :l', [':l' => $id]);
+    }
+
+    /** Excluir apaga também os lançamentos financeiros: com dinheiro lançado, precisa poder entregar e receber. */
+    public static function podeExcluir(int $id): bool
+    {
+        return Auth::canHandleRifas('entregar') && (!self::temFinanceiro($id) || Auth::canHandleRifas('receber'));
+    }
+
     public static function excluir(int $id): void
     {
         Database::run('DELETE FROM financeiro WHERE lote_rifa_id = :l', [':l' => $id]);
