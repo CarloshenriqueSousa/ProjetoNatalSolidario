@@ -4,6 +4,7 @@
   <div class="page-actions">
     <?php if (Auth::can('relatorios')): ?><a class="btn btn-secondary" href="<?= url('relatorios/exportar', ['tipo' => 'familias', 'formato' => 'pdf']) ?>"><?= icon('download') ?> Lista (PDF)</a><?php endif; ?>
     <a class="btn btn-secondary" href="<?= url('familias/fichas-todas') ?>" target="_blank" rel="noopener"><?= icon('printer') ?> Imprimir pulseiras</a>
+    <?php if ($edit): ?><button class="btn btn-secondary" data-open="#modal-cestas"><?= icon('package') ?> Cestas para todas</button><?php endif; ?>
     <?php if ($edit): ?><a class="btn btn-primary" href="<?= url('familias/form') ?>"><?= icon('plus') ?> Cadastrar família</a><?php endif; ?>
   </div>
 </div>
@@ -85,3 +86,16 @@
   </div>
 <?php endif; ?>
 </div>
+
+<?php if ($edit): ?>
+<dialog class="modal" id="modal-cestas"><form method="post" action="<?= url('familias/cestas-todas') ?>"><?= csrf_field() ?>
+  <div class="modal-head"><div><h3>Cestas para todas as famílias</h3><p>Define quantas cestas cada família recebe, de uma vez.</p></div><button type="button" class="btn btn-ghost btn-icon btn-sm" data-close><?= icon('x') ?></button></div>
+  <div class="modal-body form-grid">
+    <div class="field col-4"><label class="req">Cestas por família</label><input type="number" name="cestas" min="1" max="<?= FamiliasController::CESTAS_MAX ?>" value="3" required></div>
+    <div class="field col-8"><label>Famílias de</label><select name="escola_id"><option value="">Todas as escolas</option><?php foreach ($escolas as $es): ?><option value="<?= $es['id'] ?>" <?= selected($f['escola_id'], $es['id']) ?>><?= e($es['nome']) ?></option><?php endforeach; ?></select></div>
+    <label class="switch col-12"><input type="checkbox" name="incluir_entregues" value="1"><span class="track"></span> Incluir as famílias que já receberam a cesta</label>
+    <p class="small muted col-12" style="margin:0">Sem essa opção, só mudam as famílias que ainda não receberam. Com ela, o estoque é ajustado pela diferença; se a escola passar do total de cestas separadas, nada é alterado. Famílias desativadas ficam de fora. Depois dá para mudar uma família específica no cadastro dela.</p>
+  </div>
+  <div class="modal-foot"><button type="button" class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary"><?= icon('check') ?> Aplicar</button></div>
+</form></dialog>
+<?php endif; ?>

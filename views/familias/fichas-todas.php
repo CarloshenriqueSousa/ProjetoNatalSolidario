@@ -17,7 +17,7 @@ $formato = $opc['formato'];
   <form method="get" data-autosubmit>
     <input type="hidden" name="r" value="familias/fichas-todas">
     <label>Formato <select name="formato"><option value="pulseira" <?= selected($formato, 'pulseira') ?>>Pulseira</option><option value="ficha" <?= selected($formato, 'ficha') ?>>Ficha (cartão)</option></select></label>
-    <label>Para <select name="quem"><?php foreach (FamiliasController::QUEM as $k => $l): ?><option value="<?= $k ?>" <?= selected($opc['quem'], $k) ?>><?= $l ?></option><?php endforeach; ?></select></label>
+    <fieldset class="segmento"><legend>Imprimir para</legend><?php foreach (FamiliasController::QUEM as $k => $l): ?><label><input type="radio" name="quem" value="<?= $k ?>" <?= $opc['quem'] === $k ? 'checked' : '' ?>><span><?= $l ?></span></label><?php endforeach; ?></fieldset>
     <label>Ilha <select name="ilha"><option value="">Todas</option><?php foreach ($ilhas as $n): ?><option value="<?= $n ?>" <?= selected($opc['ilha'], (string) $n) ?>>Ilha <?= $n ?></option><?php endforeach; ?><option value="sem" <?= selected($opc['ilha'], 'sem') ?>>Sem ilha</option></select></label>
   </form>
   <div class="ajustes">

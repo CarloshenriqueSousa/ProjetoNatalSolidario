@@ -78,6 +78,7 @@ $routes = [
     'familias/fichas'       => ['FamiliasController', 'fichas'],
     'familias/fichas-todas' => ['FamiliasController', 'fichasTodas'],
     'familias/entrega'      => ['FamiliasController', 'entrega'],
+    'familias/cestas-todas' => ['FamiliasController', 'cestasTodas'],
     'familias/excluir'      => ['FamiliasController', 'excluir'],
     'familias/apagar-todas' => ['FamiliasController', 'apagarTodas'],
     'familias/escolas'      => ['FamiliasController', 'escolas'],

@@ -9,6 +9,15 @@ body { margin: 0; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
 .barra label { display: inline-flex; align-items: center; gap: 6px; }
 .barra select, .barra input[type=number] { padding: 6px 8px; border: 1px solid #c8d0d6; border-radius: 8px; font: inherit; background: #fff; }
 .barra input[type=number] { width: 64px; }
+.segmento { display: inline-flex; align-items: center; gap: 0; border: 0; margin: 0; padding: 0; }
+.segmento legend { float: left; margin-right: 8px; padding: 0; }
+.segmento label { gap: 0; }
+.segmento input { position: absolute; opacity: 0; pointer-events: none; }
+.segmento span { display: inline-block; padding: 6px 12px; border: 1px solid #c8d0d6; margin-left: -1px; background: #fff; cursor: pointer; white-space: nowrap; }
+.segmento label:first-of-type span { border-radius: 8px 0 0 8px; margin-left: 0; }
+.segmento label:last-of-type span { border-radius: 0 8px 8px 0; }
+.segmento input:checked + span { background: var(--tema); border-color: var(--tema); color: #fff; font-weight: 600; position: relative; }
+.segmento input:focus-visible + span { outline: 2px solid #2b6cb0; outline-offset: 1px; position: relative; }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .btn { display: inline-block; border: 1px solid #c8d0d6; border-radius: 8px; background: #fff; color: #17212b; padding: 8px 14px; font: inherit; text-decoration: none; cursor: pointer; }
 .btn.primary { color: #fff; border-color: var(--tema); background: var(--tema); }

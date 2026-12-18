@@ -47,7 +47,7 @@ class FamiliasController extends Controller
     }
 
     /** Quem ganha ficha/pulseira: responsável e filhos (padrão), só o responsável ou todos os integrantes. */
-    public const QUEM = ['resp_filhos' => 'Responsável e filhos', 'responsaveis' => 'Só o responsável', 'todos' => 'Todos os integrantes'];
+    public const QUEM = ['todos' => 'Todos os membros', 'responsaveis' => 'Apenas responsáveis', 'resp_filhos' => 'Responsáveis e filhos'];
 
     /** Opções da impressão vindas da URL: formato (pulseira|ficha) e quem. */
     private static function opcoesImpressao(): array
@@ -428,6 +428,47 @@ class FamiliasController extends Controller
             flash('success', 'Cadastro excluído.');
         }
         redirect('familias');
+    }
+
+    /**
+     * Define de uma vez quantas cestas cada família recebe (ex.: 3 para todas), em todas as escolas ou em uma.
+     * Famílias desativadas ficam de fora. As que já receberam só mudam se pedido: o estoque e o limite da escola são reajustados.
+     */
+    public function cestasTodas(): void
+    {
+        Auth::require('familias', 'editar');
+        $this->post();
+        $cestas = input_int('cestas');
+        $escolaId = input_int('escola_id');
+        $entregues = (bool) input('incluir_entregues');
+        if ($cestas < 1 || $cestas > self::CESTAS_MAX) {
+            flash('error', 'Escolha de 1 a ' . self::CESTAS_MAX . ' cestas por família.');
+            back();
+        }
+        $w = ['ativo = 1', 'cestas <> :c'];
+        $p = [':c' => $cestas];
+        if ($escolaId) { $w[] = 'escola_id = :e'; $p[':e'] = $escolaId; }
+        if (!$entregues) $w[] = 'entregue = 0';
+        try {
+            $n = Database::transaction(function () use ($w, $p, $entregues): int {
+                $n = (int) Database::value('SELECT COUNT(*) FROM familias WHERE ' . implode(' AND ', $w), $p);
+                Database::run('UPDATE familias SET cestas = :c, atualizado_em = :agora WHERE ' . implode(' AND ', $w), $p + [':agora' => now()]);
+                if ($entregues) self::sincronizarEntregas();
+                return $n;
+            });
+        } catch (RuntimeException $e) {
+            flash('error', 'Nada foi alterado. ' . $e->getMessage());
+            back();
+        }
+        $escola = $escolaId ? Database::value('SELECT nome FROM escolas WHERE id = :e', [':e' => $escolaId]) : null;
+        Audit::log('familias', 'definiu_cestas', null, "$n família(s) com $cestas cesta(s)" . ($escola ? " · $escola" : '') . ($entregues ? ' · incluindo as já entregues' : ''));
+        flash('success', $n ? "$n família(s) passaram a receber $cestas cesta(s)." : "Nenhuma família mudou: todas já estavam com $cestas cesta(s).");
+        // Aviso (não bloqueia): escolas cujas famílias somam mais cestas do que as separadas.
+        foreach (Database::all('SELECT e.nome, e.cestas_destinadas, SUM(f.cestas) AS total FROM escolas e JOIN familias f ON f.escola_id = e.id AND f.ativo = 1
+                                GROUP BY e.id, e.nome, e.cestas_destinadas HAVING SUM(f.cestas) > e.cestas_destinadas') as $es) {
+            flash('warning', "Atenção: as famílias de {$es['nome']} somam {$es['total']} cestas para {$es['cestas_destinadas']} separadas.");
+        }
+        back();
     }
 
     public function apagarTodas(): void

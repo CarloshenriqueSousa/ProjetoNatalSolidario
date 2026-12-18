@@ -17,7 +17,7 @@ $formato = $opc['formato'];
   <form method="get" data-autosubmit>
     <input type="hidden" name="r" value="familias/fichas"><input type="hidden" name="id" value="<?= (int) $fam['id'] ?>">
     <label>Formato <select name="formato"><option value="pulseira" <?= selected($formato, 'pulseira') ?>>Pulseira</option><option value="ficha" <?= selected($formato, 'ficha') ?>>Ficha (cartão)</option></select></label>
-    <label>Para <select name="quem"><?php foreach (FamiliasController::QUEM as $k => $l): ?><option value="<?= $k ?>" <?= selected($opc['quem'], $k) ?>><?= $l ?></option><?php endforeach; ?></select></label>
+    <fieldset class="segmento"><legend>Imprimir para</legend><?php foreach (FamiliasController::QUEM as $k => $l): ?><label><input type="radio" name="quem" value="<?= $k ?>" <?= $opc['quem'] === $k ? 'checked' : '' ?>><span><?= $l ?></span></label><?php endforeach; ?></fieldset>
   </form>
   <div class="ajustes">
     <label>Cópias de cada <input type="number" id="copias" min="1" max="20" value="1"></label>
@@ -33,7 +33,7 @@ $formato = $opc['formato'];
 <?php if (!FamiliasController::codigo($fam)): ?><div class="aviso">Esta família ainda não tem ilha. Edite a família e escolha a ilha para a identificação (ex.: i1-001) sair na <?= $formato ?>.</div><?php endif; ?>
 
 <div class="fonte" id="pecas"><?php foreach ($pecas as $pc) require __DIR__ . '/_peca.php'; ?></div>
-<?php if (!$pecas): ?><div class="vazio">Nenhum integrante para este filtro. Escolha “Todos os integrantes” ou cadastre os filhos na família.</div><?php endif; ?>
+<?php if (!$pecas): ?><div class="vazio">Nenhum integrante para esta opção. Escolha “Todos os membros” ou cadastre os filhos na família.</div><?php endif; ?>
 <div class="impressao" id="impressao" data-por-folha="<?= $formato === 'pulseira' ? 7 : 10 ?>"></div>
 <script src="<?= asset('js/fichas.js') ?>"></script>
 <script src="<?= asset('js/imprimir.js') ?>"<?= $auto ? ' data-auto' : '' ?>></script>
