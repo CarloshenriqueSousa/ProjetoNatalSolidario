@@ -45,8 +45,8 @@
                 <button class="btn btn-ghost btn-icon btn-sm" title="<?= $t['ativo'] ? 'Desativar' : 'Reativar' ?>"><?= icon($t['ativo'] ? 'ban' : 'refresh') ?></button>
               </form>
             <?php endif; ?>
-            <?php if ($editarCorIlha && $t['ilha']): ?>
-              <button class="btn btn-ghost btn-icon btn-sm" title="Alterar cor da Ilha <?= (int) $t['ilha'] ?>" data-open="#modal-cor-ilha" data-fill='<?= e(json_encode(['id' => $t['id'], 'ilha_cor' => valid_hex_color((string) $t['ilha_cor']) ?? '#35874a'])) ?>' style="color:<?= e(valid_hex_color((string) $t['ilha_cor']) ?? '#35874a') ?>"><?= icon('edit') ?></button>
+            <?php if ($editarCorIlha && TurmasController::terceiroAno($t)): ?>
+              <button class="btn btn-ghost btn-icon btn-sm" title="Alterar cor da <?= $t['ilha'] ? 'Ilha ' . (int) $t['ilha'] : 'ilha' ?>" data-open="#modal-cor-ilha" data-fill='<?= e(json_encode(['id' => $t['id'], 'ilha_cor' => valid_hex_color((string) $t['ilha_cor']) ?? '#35874a'])) ?>' style="color:<?= e(valid_hex_color((string) $t['ilha_cor']) ?? '#35874a') ?>"><?= icon('edit') ?></button>
             <?php endif; ?>
           </td>
         </tr>
